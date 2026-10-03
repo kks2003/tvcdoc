@@ -3,7 +3,8 @@
 
 > **Cél.** Ez a dokumentum arra készült, hogy egy MI (vagy programozó) ennek alapján tudjon **TRSE-ben (Turbo Rascal) programot írni a TVC-re**, és értse, hogy a nyelv **miben más, mint a szokásos Pascal**.
 > **Alapelv.** Csak dokumentált dolgot írok le. Ahol a források **ellentmondanak**, ott `⚠ ELLENTMONDÁS` áll (a 8. fejezetben összegyűjtve); ahol valami **nincs dokumentálva**, azt kimondom (9. fejezet). A saját levezetéseimet `(levezetés)` jelöli.
-> **Fontos korlát.** A TRSE GitHub-repója (`leuat/TRSE`) kéri, hogy MI-ügynökök ne olvassák, ezért **a repó tartalmát nem használtam fel**. A forrásaim: a szerző saját szintaxis-oldala, a nyilvános dokumentáció, egy blogbejegyzés és a TVC Game Engine leírás (lásd 0.). A **`tvc.tru` / `GE.tru` unitok tényleges forrása még nincs a tvcdoc repóban**, ezért azok pontos metódus-szignatúrái a 6.6 szakaszban `(függőben)` jelöléssel szerepelnek.
+> **Fontos korlát.** A TRSE GitHub-repója (`leuat/TRSE`) kéri, hogy MI-ügynökök ne olvassák, ezért **a repó tartalmát nem használtam fel**. A forrásaim: a szerző saját szintaxis-oldala, a nyilvános dokumentáció, egy blogbejegyzés, a TVC Game Engine leírás, és **a `tvcdoc/TRSE/` könyvtárba feltöltött valódi unitok** (`TVC.tru`, `GE.tru`, `TVC256K.tru`, `music.tru`, `TRSE bitwise operations.txt`, hangmagasság-táblázat) – ezekből a **szintaxist valódi, működő kódon ellenőriztem** (lásd 2.13).
+> **Szám-modell (a felhasználó megerősítése): a TRSE-ben csak pozitív (előjel nélküli) egész számok vannak.** `byte` 0–255, `integer` 0–65535; **nincs negatív szám**, nincs előjeles típus.
 > **Nyelv.** Magyar; a kulcsszavak, azonosítók eredetiek.
 > **Társdokumentumok.** A TVC hardver (lapozás, videó, portok): `TVC_Assembly_Programozas_AI_tananyag.md` [ASM]; a TVC BASIC: `TVC_BASIC_Programozas_AI_tananyag.md`.
 
@@ -19,7 +20,12 @@
 | **[WEB]** | <https://8bitnews.io/article/turbo-rascal-syntax-error> és <https://docs.retrogamecoders.com/trse/> keresési-találati kivonata | Csak az „ASM-fájl → OrgAsm/DASM” állítás forrása; az oldalakat nem olvastam végig. |
 | **[GE]** | `TVC Game Engine v0.1.md` (Bertók Zsolt, 2023) | A TVC-s Game Engine unit leírása (a repóban). |
 | **[ASM]** | `ai_tananyag/TVC_Assembly_Programozas_AI_tananyag.md` | TVC hardver, lapozás, videómemória. |
-| **[TVC-UNITS]** | `tvc.tru`, `GE.tru` | **még nincs feltöltve** – lásd 6.6. |
+| **[TVC.tru]** | `TRSE/TVC.tru` (Bery – Bertók Zsolt, 2023–2025, v. 2025-12-16) | A TV-Computer ROM-rutinjait és segédeljárásokat adó unit; **valódi Rascal+asm kód**. |
+| **[GE.tru]** | `TRSE/GE.tru` (BerySoft, 2023–2026, v. 2026-08-18) | A Game Engine unit **jelenlegi** változata (a [GE] leírás v0.1-nél jóval többet tud). |
+| **[256K]** | `TRSE/TVC256K.tru` (2026.09.03, firmware v0.22) | A „TVC256k++” bővítőkártya unitja. |
+| **[MUSIC]** | `TRSE/music.tru` (Fast&Force – Szalontai Béla, 2024) | 3 csatornás zenelejátszó. |
+| **[BIT]** | `TRSE/TRSE bitwise operations.txt` | A bitműveletek leírása. |
+| **[PITCH]** | `TRSE/TVC sound hangmagasság értékek.txt` | Hangnév → PITCH táblázat. |
 
 ---
 
@@ -72,7 +78,7 @@ end.
 | Típus | Jelentés |
 |---|---|
 | `byte` | 0–255; minden rendszeren |
-| `integer` | 16 bit; „0–65535” [LS] ⚠ előjel kérdése: lásd 8. |
+| `integer` | 16 bit, **előjel nélküli: 0–65535** [LS][RB], a felhasználó is megerősítette; **negatív szám nincs** |
 | `long` | 32 bit x86/m68k-n; 6502-n 24 bit; **Z80-ra a [LS] nem említi** |
 | `pointer` | címet tartalmaz; **Z80-n sima 16 bites egész** |
 | `boolean` | szintaktikailag **azonos a `byte`-tal** |
@@ -131,7 +137,7 @@ fori i:=0 to 10 do begin … end;       // i = 0..10 (inkluzív változat)
 for i:=0 to 10 step 2 do …            // 0,2,4,6,8
 for i:=0 to 5 unroll do doSomething(i+1);   // fordításkor kibontva (gyorsabb, nagyobb kód)
 ```
-A `downto` nem szerepel a dokumentációban (lásd 9.).
+A `downto` nem szerepel a dokumentációban, a `fori`, `step`, `unroll` pedig a valódi TVC-s unitokban nem fordul elő (lásd 2.13, 9.).
 
 ### 2.7 Eljárások és függvények [LS]
 ```
@@ -145,6 +151,7 @@ begin
 end;
 ```
 - **Visszatérési típus csak `byte`, `integer` vagy `boolean`.**
+- **A függvény visszatérési értéke csak egyszer adható meg**: a függvénynévnek (`Calc := …;`) egyetlen értékadás felel meg, és a törzsben nem lehet több helyen/ágon értéket adni (a `return;` értéket nem visz). Ha az érték feltételtől függ, számold ki egy lokális változóban, és a végén add át egyszer. [felhasználói szabály; a [LS] példái egyetlen értékadást mutatnak] (A sima `return;` – a függvényből/eljárásból való kilépés – a unitokban csak eljárásokban fordul elő.)
 - `forward;` előre-deklaráció: `function Calc( p : byte ) : byte; forward;`
 - **`inline`:** a törzs közvetlenül beszúródik a hívás helyére (makró-szerű); a paraméterek **kiértékelés nélkül, szövegesen** helyettesítődnek, ezért összetett kifejezéssel többször kiértékelődhetnek (`Calc(i*3+j)` a `p*p`-ben kétszer). Inline eljárásban a paraméterek assemblerből nem érhetők el. Védelem: `p : pure byte` – csak sima változó vagy szám adható, különben fordítási hiba.
 - **`ReturnValue(érték)`** (félig elavult): bájt/integer értéket tölt a CPU regiszterébe és visszatér; hátránya, hogy a fordító nem tudja a típust – a Z80-on **végzetes** lehet (bájt az `A`-ban, integer a `HL`-ben). A függvények használata a javasolt.
@@ -181,7 +188,70 @@ JavaScript-tel generált Rascal kód az első elemzés előtt: `@macro "név" pa
 `// egy sor`, `/* több sor */`, `/** dokumentációs megjegyzés **/` (az IDE súgóba kerül). (A Pascal `{ }` és `(* *)` megjegyzésekről a források nem szólnak.)
 
 ### 2.12 Operátorok [RGC][LS]
-Értékadás `:=`; összetett `+=`, `-=`; aritmetika `+ - * /`; **bitenkénti `&` `|` `^`** [RGC]; feltételben `and`, `or`, `not` szavakkal [LS] (a `not` szót a [LS] példái nem mutatják – lásd 9.); `mod` **függvényként**: `i := mod(i+1,10);` (Z80-on támogatott). Összehasonlítás: `= <> < > <= >=`.
+Értékadás `:=`; összetett `+=`, `-=`; aritmetika `+ - * /` (a `/` egész osztás: `currX / 4` [TVC.tru]); **bitműveletek: `&` (AND), `|` (OR), `xor` (XOR – szóként!)** [BIT][TVC.tru], eltolás **`shl`** (pl. `(Slot + 1) shl 4`, `lByte | (hByte shl 8)`) [256K]; feltételben `and`, `or`, `not` szavakkal [LS][TVC.tru]; `mod` **függvényként**: `i := mod(i+1,10);` [RGC][TVC.tru]. Összehasonlítás: `= <> < > <= >=`; a reláció értéke értékadásban is használható: `this.UseBackground := BackgoundBuffer <> 0;` [GE.tru].
+**Nincs negatív szám**, ezért nincs egyoperandusú mínusz sem; az `x := -1` típusú példák (pl. [RGC]) a TRSE előjel nélküli modelljével nem összeegyeztethetők – lásd 8.
+
+### 2.13 Példák a valódi TVC-s unitokból (a szintaxis szemléltetésére) [TVC.tru][GE.tru][256K][MUSIC]
+
+Ez a szakasz **nem szűkíti** a nyelvet: a 2.1–2.12 szakaszok minden utasítása (`for`/`fori`/`step`/`unroll`, `while`, `if`/`else`, `case`, `break`, `continue`, `return`, inline asm, preprocesszor, makrók, rekord, class, unit, típusmódosítók stb.) érvényes. A feltöltött unitokban látható, működő felhasználások:
+
+```
+for i := 0 to 5 do NumStr[i] := 0;                 // a végérték nincs benne
+while (Nr >= 100) do begin Nr := Nr - 100; Inc(X); end;
+if (py1 < 0 or py1 > 239) then return;              // return; – kilépés az eljárásból
+if (px1 > px2) then begin tmp := px1; px1 := px2; px2 := tmp; end;
+case (Color) of
+   0: pat := 0;
+   1: pat := 240;
+   2: begin cMask := 119; sMask := 8; end;
+end;
+addr[0] := (addr[0] & cMask) | sMask;               // bitműveletek: &  |  (és xor, shl)
+addr := $8000 + py1 * 64 + (currX / 4);             // egész osztás: /
+BasePort := (Slot + 1) shl 4;
+IntNum -= IntNum2;   Inc(addr);   inc (len);
+this.UseBackground := BackgoundBuffer <> 0;         // reláció értéke értékadásban
+call(GE_Sprite_Put);                                // assembly-címke / class-metódus hívása
+x : byte at $0E48;                                  // abszolút címre rendelt változó
+const SYS_BORDER_PORT : address = $0;               // `address` konstanstípus is van
+GAME_CARD_ID : string no_term = (6,"JOY+SN");
+procedure Volume(SoundVolume : global byte); forward;
+Player.Init(#PlayerBitmap, 0, 0, True);   Player.X := 30;     // class-metódus, mező
+```
+- A kulcsszavak és beépített nevek **kis-nagybetűtől függetlenek** (a unitokban `Asm`/`asm`, `Inc`/`inc`, `Unit`/`unit` vegyesen szerepel – levezetés).
+- A unitok **minden** eljárás-paraméterét `global`-ként deklarálják; az argumentumot a hívás előtt a unit globális változójába kell tenni, az asm onnan olvassa (`ld A,[TVC_Mode]`) – lásd 6.2.
+- Egyes unit-sorok a dokumentált formától eltérő írásmódot használnak (pl. a paramétercsoportok vesszős elválasztása `SoundEx(Pitch : global integer, Duration, SoundVolume : global byte)`, záró `;` a paraméterlistában `Init(a : global byte; )`); a **dokumentált** forma a pontosvesszős elválasztás.
+- **Előjel nélküli számok:** mivel nincs negatív szám, az integer paramétereken írt `< 0` vizsgálat (pl. `if (px1 < 0 …)` a [TVC.tru]-ban) soha nem teljesül – csak a felső határ számít (levezetés).
+
+---
+
+### 2.14 Bitműveletek [BIT] (`TRSE bitwise operations.txt`)
+
+„Turbo Rascal supports bitwise operations” – a fájl példája szóról szóra:
+
+```
+var
+  a : byte = %11001100;
+  b : byte = %10101010;   // (a fájlban: $10101010 – elírás, a megjegyzések %10101010-et feltételeznek)
+  c : byte;
+
+begin
+  c := a & b;    // bitenkénti ÉS  (AND)  -> %10001000
+  c := a | b;    // bitenkénti VAGY (OR)  -> %11101110
+  c := a xor b;  // bitenkénti KIZÁRÓ VAGY (XOR, EOR) -> %01100110
+end;
+```
+| Művelet | Jel | Megjegyzés |
+|---|---|---|
+| ÉS | `&` | `x := x & $0F;` |
+| VAGY | `\|` | `x := x \| $80;` |
+| KIZÁRÓ VAGY | **`xor`** (szóként) | `c := a xor b;` |
+| balra tolás | **`shl`** | `(Slot + 1) shl 4`; `lByte \| (hByte shl 8)` [256K] |
+| jobbra tolás | – | a források `shr`-t nem említenek; a 6502-es `RightBitShift`/`LeftBitShift` metódusok nem Z80-asak |
+| bit lekérdezés/váltás | – | `GetBit`, `ToggleBit` csak 6502/6809 |
+
+- A [RGC] a XOR-t `^`-ként írja (`x := x ^ $FF;`), a [BIT] és a unitok viszont **`xor`** szót használnak – a TRSE-ben a `^` a mutató-típus (`^byte`) jele; **bitmuvelethez a `xor` szót használd** (⚠ lásd 8.).
+- A bitműveletek **előjel nélküli** értékeken dolgoznak (nincs negatív szám; a NOT-nak megfelelő műveletet a források nem adnak meg – a `not` a logikai feltételekben van).
+- Bináris kifejezések (`j := (a>b);`) 0/1 értéket adnak [LS].
 
 ---
 
@@ -216,7 +286,7 @@ A többi (`Sqrt`, `Min`, `Max`, `Random`, `Rand`, `Swap`, `Atan2`, `LeftBitShift
 |---|---|---|---|---|
 | 1 | Cél | tetszőleges futtatás | **natív kód 8/16 bites retro gépre**, assembly-n át, beépített assemblerrel | [RGC][RB] |
 | 2 | Típusok | `integer` előjeles, `real`, `char`, `set`, `file`, `record`… | csak `byte`, `integer`, `long`*, `pointer`, `boolean`(=byte), `string`(=bájttömb), `incbin`, tömb, record, class. **Nincs `real`/`char`/`set`/`file`** (nem szerepel a típuslistában) | [LS] |
-| 3 | `integer` | 16 bit előjeles (Turbo Pascal) | 16 bit; **előjelezettsége forrásonként ellentmond** (lásd 8.) | [LS][RB][RGC] |
+| 3 | `integer`, negatív számok | 16 bit **előjeles** (Turbo Pascal) | **16 bit előjel nélküli (0–65535); a TRSE-ben nincsenek negatív számok** (a `byte` is 0–255). Kivonás alulcsordul (pl. `0-1` = 255 / 65535) – **levezetés** | [LS][RB][user] |
 | 4 | Értékadás | `:=` | `:=`, emellett `+=`, `-=` | [RGC] |
 | 5 | Tömb | `array[1..n] of T`, többdimenziós | **`array[n] of T`, 0-tól**, **tömbök tömbje tilos** (lapítás), nincs határellenőrzés, `array[]` + kezdőlista, `BuildTable` | [LS][RB] |
 | 6 | `for` | `for i:=a to b` – a `b` **benne van** | **a végérték NINCS benne**; `fori` az inkluzív; `step`, `unroll` | [LS][RB] |
@@ -239,7 +309,7 @@ A többi (`Sqrt`, `Min`, `Max`, `Random`, `Rand`, `Swap`, `Atan2`, `LeftBitShift
 | 23 | Memóriakezelés | – | `at` (abszolút cím), `volatile`, `incbin("fájl"[,cím])`, `compressed` | [LS][RGC] |
 | 24 | Eljáráshívás | `P;` | **`P();`** zárójellel mindig | [LS] |
 | 25 | Határok | futásidejű ellenőrzés lehet | **nincs** index- és tartomány-ellenőrzés | [LS][RGC] |
-| 26 | Nyelvi hiányok (nem dokumentált) | `repeat…until`, `with`, `goto`, `downto`, halmazok, valós számok, rekurzió | a források nem említik – **ne használd** (9. fejezet) | – |
+| 26 | Pascal-elemek, amelyekről a források nem szólnak | `repeat…until`, `with`, `goto`, `downto`, halmazok, valós számok, rekurzió | **nincsenek leírva** – a leírt nyelv teljes utasításkészlete a 2. fejezetben van; ezekről nincs információ (9. fejezet) | – |
 
 ---
 
@@ -294,115 +364,194 @@ Használat: `@use "MyUnit"`, `MyUnit::Proc1(10);`, `array[ MyUnit::ANumber ] of 
 
 ---
 
-## 6. TVC-specifikus rész: a Game Engine és a TVC unit [GE]
+## 6. TVC-specifikus rész: a feltöltött unitok (`TRSE/` könyvtár)
 
-### 6.1 Az unitok
-- **`GE.tru` – Game Engine (GE):** TVC-s játékfejlesztést támogató unit; elérés a unit nevével: `GE::Init();`. A [GE] szerint támogatja: grafikus beállítások (`SetGraphics`, `SetPalette`, `SetBorder`), memórialapozás (`SetMemory`), sprite-kezelés (inicializálás, mozgatás, megjelenítés, csoportosan is), kiegészítő grafikus utasítások (`ClearScreen`, `FillRect`, `HbytesLine`, `VbytesLine`), raszter-műveletek (`WaitForSync`, `SetRasterInterruptPos`), billentyűzet/botkormány (`GetJoysticks`, `Joystick`, `KeyPressed`, `SpacePressed` stb.), alapszintű hang (`SoundOn`, `SoundOff`, `Sound`, `NoSound`, `Volume`), szövegkiírás saját karakterkészlettel (`WriteText`), egyebek (`In`, `Out`, `Rnd`, `Delay`, `Odd`, `IntToStr`, `ByteToStr`, `FillMem`, `MemCopy`), **függőleges hardveres scroll** (`ScrollUp`, `ScrollDown`), **ZX7-tömörített adat kicsomagolása** (`ZX7Decompress`).
-- **Tervben (v0.1-ben nincs):** vízszintes hardveres scroll (speciális sprite-kirakót igényel), digitalizált hangeffektek lejátszása.
-- **`tvc.tru`:** a **TV-Computer ROM rutinjait** (OS) csomagolja: grafikus mód, paletta, keretszín, szöveg az eredeti karakterkészlettel, színek, vonalrajzolás, vonaltípus, alakzat-kitöltés, karakterek áttervezése, billentyűzet/botkormány, hangkeltés, fájlkezelés, `In`/`Out`; plusz kiegészítők: négyzet- és kitöltött négyzet-rajzolás, várakozás a cursor-megszakításra. [GE 2] (A ROM-hívásokról: [ASM] 5. fejezet.)
-- **A TVC-n a Game Engine + `tvc.tru` pótolja a hiányzó rendszer-metódusokat** (nincs `moveto`/`printstring`).
-
-### 6.2 Üzemmódok: direkt képernyő vs háttérképernyő [GE 3]
-| | Direkt képernyős | Háttérképernyős |
+### 6.1 Fájlok, verziók
+| Unit / fájl | Szerző, verzió | Tartalom |
 |---|---|---|
-| Hová rajzol | közvetlenül a VIDEORAM-ba | a legfelső 16 kB-ra (3. lap), onnan csak a változások másolódnak a képernyőre |
-| Gép | **32K-n is megy** | **64K vagy 64K+** kell |
-| Előny | gyorsabb; +16 kB nem kell; képfrissítéshez szinkronizálva szép mozgás | több maszkolt sprite; nincs villogás |
-| Hátrány | képfrissítésenként max. ~4–6 közepes maszkolt sprite villogás nélkül | +16 kB; lassabb a másolás miatt |
-Választás: ha nincs maszkolt sprite, csak felülíró, vagy kevés maszkolt mozog, vagy hardveres scroll van → **direkt**; ha 4–5-nél több maszkolt sprite vagy bárhol megjelenhetnek → **háttérképernyős**.
+| `TVC.tru` | Bery (Bertók Zsolt), 2023–2025, v. 2025-12-16 | A **TV-Computer ROM-rutinjait** (OS-hívások, `RST 30H`) és segédeljárásokat csomagolja: grafikus mód, paletta, keret, szöveg, vonalrajzolás, karakterdefiniálás, billentyű/botkormány, hang, fájlkezelés, I/O |
+| `GE.tru` | BerySoft (Bertók Zsolt), 2023–2026, v. 2026-08-18 | **Game Engine**: sprite/image/list osztályok, háttérképernyő, hardveres scroll, raszter-IT, digitális hang, billentyű/botkormány/GameCard, szövegkiírás saját karakterkészlettel – **bővebb, mint a [GE] v0.1 leírás** |
+| `TVC256K.tru` | v. 2026.09.03 (firmware v0.22) | A **„TVC256k++” bővítőkártya** unitja (kártya-regiszterek, sprite, SID, PSRAM/flash/DSK fájlrendszer, egér, BMP-betöltés, matematikai kiértékelő) |
+| `music.tru` | Fast&Force – Szalontai Béla, 2024 (kódrészletek a GE-ből; a zenei adatot a kks által fejlesztett *SidDumpTVCGUI* állítja elő) | **3 csatornás zenelejátszó** hang-megszakítással |
+| `TRSE bitwise operations.txt` | – | Bitműveletek (lásd 2.14) |
+| `TVC sound hangmagasság értékek.txt` | – | Hangnév → PITCH táblázat (lásd 6.8) |
 
-### 6.3 Alapok
+A unitok `@use` elérési útját a fájlok nem tartalmazzák (a unitok a TRSE egy unit-szintjén helyezhetők el, lásd 5. fejezet); a hívás a unit nevével történik: `TVC::SetGraphicsMode(...)`, `GE::Init(...)`.
+
+### 6.2 Hogyan van megírva egy TRSE-unit a Z80-on – a konvenciók (ebből látszik a TRSE működése)
+1. **Paraméterátadás globális változókon keresztül.** Minden eljárás paramétere `global`. A unit a paramétereket **rögzített RAM-címekre** képezi le az `at` módosítóval, a TVC szövegszerkesztő munkaterületén (`$0E48–$0E97`, 80 bájt; a [TVC.tru] a `$0E48–$0E6C`-t, a [GE.tru] a `$0E70–$0EA7`-et használja):
 ```
-GE::Init(GE::DIRECT_TO_SCREEN);      // vagy GE::USE_BACK_SCREEN (UseBackScreen : boolean)
-GE::SetGraphics(GE::GRAPHICS2);      // GRAPHICS2 / GRAPHICS4 / GRAPHICS16
-if ( GE::GetGraphics() = GE::GRAPHICS4 ) then begin end;     // GetGraphics() : byte
-GE::SetPalette(Nr, Color : byte);    // G2: Nr 0..1; G4: Nr 0..3
-GE::SetBorder(Color : global byte);
+Mode  : byte    at $0E48;     // $0E48 - $0E97: a TVC szövegszerkesztő munkaterülete
+X1    : integer at $0E4E;
+procedure SetGraphicsMode(Mode : global byte);
+begin
+   GraphMode := Mode;
+   asm("
+        ld  A,[TVC_Mode]       // a paramétert a unit globális változójából olvassa
+        ld  C,A
+        rst $30                // TVC OS-hívás
+        db  $4                 // VMODE
+   ");
+end;
 ```
-- **`Init`** meg kell előzze a sprite-kirakó/rajzoló utasításokat; a sprite-inicializálás, a grafikus mód/paletta/keret és a billentyű/hang hívások az `Init` előtt is megtörténhetnek. Háttérképernyős `Init` automatikusan a **teljes 64 kB RAM-ot** belapozza. [GE 5, 6]
-- **Paletta-konstansok:** `PALETTE_BLACK, _DARKBLUE, _DARKRED, _DARKMAGENTA, _DARKGREEN, _DARKCYAN, _DARKYELLOW, _GRAY, _BLACK2, _BLUE, _RED, _MAGENTA, _GREEN, _CYAN, _YELLOW, _WHITE` (a TVC 16 színe; palettakódjai: [ASM] 4. fejezet, [BASIC] 7.3). **Keret-konstansok:** ugyanezek `BORDER_…` előtaggal (pl. `GE::SetBorder(GE::BORDER_DARKBLUE);`).
-- Példa: `GE::SetPalette(0, GE::PALETTE_BLACK); GE::SetPalette(1, GE::PALETTE_WHITE); GE::SetPalette(2, GE::PALETTE_DARK_CYAN); GE::SetPalette(3, GE::PALETTE_RED);` (a példában a `PALETTE_DARK_CYAN` alakú név szerepel, a konstanslistában `PALETTE_DARKCYAN` – ⚠ lásd 8.)
+2. **Elnevezés az assemblyben:** a unit változója `Unit_Változó` (`TVC_Mode`, `GE_ImagePtr`, `TVC256K_BasePort`); a unit konstansa is így (`TVC_SYS_BORDER_COLOR`); osztály-példány mutatója `GE_Sprite_this` (az `IX` regiszterbe töltve, a mezők `(IX+n)`-nel érhetők el); osztály-metódus címkéje `GE_Sprite_Put`.
+3. **Címzési forma:** az asmben a változó értéke `ld A,[TVC_X]`, tárolás `ld (TVC_X),A`; a **szögletes és a kerek zárójeles forma egyaránt előfordul**, és az asm-sztringben a megjegyzés `//` vagy `;//` is lehet.
+4. **Visszatérési érték Z80-on:** **bájt/boolean az `A`-ban**, **integer a `HL`-ben** (pl. `BlockRead`: `ld H,B / ld L,C`); a boolean 0/1. A függvény asm-törzse az `A`/`HL` értékkel végződik; néhány törzs explicit `ret`-tel zár, másoknál a fordító adja a visszatérést.
+5. **OS-hívás:** `rst $30` + `db kód` az asm-blokkban (a hívási kódokat lásd 6.3 és [ASM] 5. fejezet).
+6. **Lapozás:** az `OUT ($02),A` előtt a `($0003)` változóba is be kell írni a lapozókódot (P_SAVE): `ld ($3),A` + `out ($2),A` – minden unit így csinálja ([ASM] 2. fejezet).
+7. **Optimalizáló:** a fordító a nem hivatkozott eljárásokat kihagyhatja; ezért a [GE.tru] az `Init` végén `call(GE_Sprite_SetPosition);`-t hív, hogy a `SetPosition` bekerüljön.
+8. **Önmódosító kód:** a `WriteText` az `InitCharSet` paramétereit az utasítások operandusaiba írja (`ld (write_text_char_loop+1),BC`).
+9. **Dokumentációs megjegyzések:** a `/** … **/` blokkok HTML-szerű jelölést (`<br/>`, `<ul><li>`) tartalmaznak, magyarul és angolul (`ENGLISH:`) – ezek az IDE súgójába kerülnek.
+10. **Rendszer-RAM-használat (a unitok fejlécéből, decimális címek):** `255–2815` sprite-háttér pufferek (a szövegszerkesztő/ASCII képernyő és a definiálható karakterek területe), `3056–3655` kazetta-munkaterület (fájlkezelés nélkül szabad), `3696–3735` és `3736–3755` GE-változók, `5300–5803` stack (5803→5300), `5888–6143` tükör-tábla (sprite-tükrözés), `6144–6343` sprite-lista, `6344–6623` `List` objektumok, `5804–5887` és `6624–6638` BASIC munkaterület (szabad). A TVC-s karakterképek (`CreateCharImage`) a `$100`-tól kezdődnek.
 
-### 6.4 Memórialapozás: `GE::SetMemory(Mode : byte)` [GE 6]
-| Konstans | Lapok (0 / 1 / 2 / 3) | Port 02H érték [ASM] |
-|---|---|---|
-| `MEM_DEFAULT` | U0, U1, U2, SYS | 70H |
-| `MEM_VID_ON` | U0, U1, **VID**, SYS | 50H |
-| `MEM_FULL_64K` | U0, U1, U2, U3 | B0H |
-| `MEM_48K_VID` | U0, U1, **VID**, U3 | 90H |
-Más lapozás is megadható a számértékkel (a [GE] táblázata a forrásban nem olvasható; a port 02H bitjei: [ASM] 2. fejezet).
+### 6.3 `TVC.tru` – a TV-Computer ROM-rutinjai és segédek
+**Konstansok:** `MEM_DEFAULT`=`$70`, `MEM_VID_ON`=`$50`, `MEM_FULL_64K`=`$B0`, `MEM_48K_VID`=`$90`; `GRAPHICS2`/`4`/`16` = 0/1/2; `PALETTE_*` (16 szín: `BLACK $00, DARK_BLUE $01, DARK_RED $04, DARK_MAGENTA $05, DARK_GREEN $10, DARK_CYAN $11, DARK_YELLOW $14, GRAY $15, BLACK2 $40, BLUE $41, RED $44, MAGENTA $45, GREEN $50, CYAN $51, YELLOW $54, WHITE $55`); `BORDER_*` (`BLACK 0, DARKBLUE 2, DARKRED 8, DARKMAGENTA 10, DARKGREEN 32, DARKCYAN 34, DARKYELLOW 40, GRAY 42, BLACK2 128, BLUE 130, RED 136, MAGENTA 138, GREEN 160, CYAN 162, YELLOW 168, WHITE 170`); `GR16_*` (0–15 színsorszám); `TEXT_STYLE_DEFAULT/NO_INK/TRANSPARENT/INVISIBLE` (0–3); `LINE_MODE_DEFAULT/OR/AND/XOR` (0–3); `JOY_UP`=2, `JOY_DOWN`=4, `JOY_FIRE`=8, `JOY_RIGHT`=32, `JOY_LEFT`=64; `SILENT_SOUND`=4095, `MAX_VOLUME`=15; rendszercímek: `SYS_TIMER`=`$0B1D`, `SYS_GRAPH_MODE`=`$0B13`, `SYS_BORDER_COLOR`=`$0B4F`, `SYS_INK_COLOR`=`$0B4D`, `SYS_PAPER_COLOR`=`$0B4E`, `SYS_TEXT_STYLE_FLAG`=`$0B50`, `SYS_LINE_MODE`=`$0B4B`, `SYS_LINE_STYLE`=`$0B4C`, portmásolatok `$0B11`/`$0B12`/`$0B13`, `FILE_BUFFER_TYPE`=`$0B6B`.
 
-**Szabályok (a TRSE-programra különösen fontosak!):**
-- A **VIDEORAM csak a 2. lapra** lapozható.
-- **Direkt képernyőnél minden képernyőműveletet megelőzően be kell lapozni a VIDEORAM-ot.** Ha a **program mérete ≤ 25 kB**, elég a program elején egyszer `MEM_VID_ON`/`MEM_48K_VID`. **Ha nagyobb**, a program a 2. lapra is „ráfordul” – ekkor csak a képernyőműveletek idejére szabad belapozni a VID-et, utána vissza `MEM_DEFAULT`/`MEM_FULL_64K`-ra, különben a program másik fele kilapozódik és „csúnya hibák” lesznek.
-- A **képernyőműveleteket tartalmazó eljárásokat a forráskód elejére kell tenni**, hogy a 0. vagy legfeljebb az 1. lapra fordulnak, és **semmiképp ne a 2. lapra**. (A TRSE a kódot a forrásbeli sorrendben helyezi el – levezetés a [GE] tanácsából.)
-- Háttérképernyős módban a GE másoló rutinjai maguktól belapozzák a VID-et, majd visszaállítják a 64K RAM-ot; **kézi** képernyőírásnál (pálya, pontszám) a VID belapozást magadnak kell elvégezned.
-- A lapozás rendszerfunkcióval gyors, játékciklusban is használható; a lapozás szabályairól (P_SAVE, stack elhelyezése): [ASM] 2. fejezet.
+**Képernyő / memória / raszter:**
+| Eljárás | Hatás (ROM-hívás kódja, ha van) |
+|---|---|
+| `SetGraphicsMode(Mode)` / `GetGraphicsMode() : byte` | OS `VMODE` (`$04`), töröl; a lekérdezés a `$0B13` alsó biteit adja |
+| `ClearScreen()` | a `FillPattern` bájttal tölti a 16 kB VRAM-ot (VID belapozva); a mintát a `TextBackground` állítja |
+| `Cls()` | OS `CLS` (`$05`) |
+| `VRAMON()` / `VRAMOFF()` | lapozás `$50` / `$70` |
+| `SetPalette(Nr, Color)` | `OUT ($60+Nr),Color` (Nr 0–3, Color ≤ 85) |
+| `SetBorder(Color)` | a `$0B4F` változóba és a `00H` portra írja |
+| `WaitForSync()` | `HALT` (a megszakításra vár; a `Delay` erre épül) |
+| `SetRasterInterruptPos(LineNr)` | CRTC R14/R15 (`$70`/`$71` portok): `(LineNr div 4)·64+63` |
+| `SetMemory(Mode)` / `GetMemoryMapping() : byte` | lapozás (`ld ($3),A`, `out ($2),A`) |
+| `MemCopy(SourcePtr, DestPtr, Size)` | `LDIR` |
+| `FillMem(DestPtr, Size, Pattern)` | `LDIR`-es kitöltés |
+| `FastHLine(px1,py1,px2,Color)`, `FastVLine(px1,py1,py2,Color)`, `FastRect(px1,py1,px2,py2,Color)` | közvetlen VRAM-rajzolás **csak GRAPHICS 4**-ben (256×240) |
 
-### 6.5 A `GE::Sprite` osztály [GE 7–8]
-**Két sprite-fajta:** 1. **nem maszkolt** (négyzet alakú képdarab; `Put`); 2. **maszkolt** (a háttérszínnel rajzolt részek átlátszók; `Draw`/`FastDraw`).
-**Sprite-adat:** a `BMPToTVCSprite` segédprogram 24 bites `.bmp`-ből GE-formátumú bináris fájlt készít (maszkkal vagy anélkül); beillesztés: `PlayerSpriteBin : incbin("sprites/PlayerSpr.bin");`.
+**Szöveg (OS):**
+| Eljárás | Hatás |
+|---|---|
+| `GotoXY(X, Y)` | `BTEXT` (`$03`); X 1–64/32/16, Y 1–24 (bal felső = 1,1) |
+| `Write(Text)` / `WriteAt(X, Y, Text)` | `VID_BKOUT` (`$02`); a szöveg nullával lezárt `^byte`, 1–254 karakter |
+| `PlotTextAt(X1, Y1, Text)` | szöveg a logikai grafikus pozícióra (`BOFF`, `BABS`) |
+| `SetColor(Color)`, `TextBackground(Color)`, `TextStyle(Style)` | a `$0B4D`/`$0B4E`/`$0B50` rendszerváltozókat állítja; a `TextBackground` a `FillPattern`-t is beállítja |
+| `DefChar(CharCode, CharDataPtr)` | OS `DEFC` (`$0B`); 128–223, 10 bájt/karakter |
+| `CreateCharImage(CharCode, Count, Background, Color)` / `PutCharImage(X,Y,CharCode,Count)` / `PutTransparentCharImage(...)` | definiált karakterekből GRAPHICS 4-es „karakterkép” készítése (kód 154–223, Count 1–80) és kirakása (átlátszó változat OR-ral) |
 
-| Bájt | Nem maszkolt (1) | Maszkolt (2) |
-|---|---|---|
-| 0 | típus = 1 | típus = 2 |
-| 1 | szélesség **bájtban** | szélesség bájtban |
-| 2 | magasság **pixelekben** | magasság pixelekben |
-| további | a képernyőbájtok egymás után, TVC formátumban (szél·mag bájt) | **1 bájt maszk + 1 bájt kép** váltakozva (szél·mag·2 bájt) |
-Ha más program készíti a sprite-ot (nincs fej a fájl elején), a sprite adata elé 3 elemű bájttömb kell: `PlayerSpriteData : array[3] of byte = (1, 4, 10);` (típus, szélesség, magasság).
+**Grafika (OS, logikai 1024×960 koordináták):** `PutPixel(X1,Y1)`, `Line(X1,Y1,X2,Y2)`, `LineRel(X1,Y1)`, `MoveTo(X1,Y1)`, `MoveRel(X1,Y1)`, `Rectangle(X1,Y1,X2,Y2)`, `Fill()` (`$0A`, kitöltés az aktuális tollponttól), `SetLineStyle(Style)` (1–14), `SetLineMode(Mode)` (0–3), `FillRect(X,Y,Width,Height)` (bájt-koordináták: X 0–63, Y 0–239, a `FillPattern` mintával), `VerticalBytes(X,Y,Count,Pattern)`. OS-kódok: `BABS` `$06`, `BREL` `$07`, `BON` `$08`, `BOFF` `$09`.
 
-**Deklaráció:** `PlayerSprite : GE::Sprite;`
+**Billentyűzet / botkormány:** `ReadKey() : byte` (OS `KBD_CHIN` `$91`, várakozik), `IsPressed()`, `SpacePressed()`, `ReturnPressed()`, `EscPressed()`, `CtrlPressed()`, `AltPressed()`, `ShiftPressed()` (a `$0B51`… billentyűmátrix-változókat olvassák), `Joystick(Nr, KeyCode) : boolean` (Nr 1 vagy 2: `$0B59` / `$0B5A`). **Figyelem:** a mátrix-változókat a ROM megszakításkezelője tölti; ha a megszakításkezelőt lecseréled (pl. `GE::Init` megteszi!), ezek nem frissülnek – használd a `GE::GetKeyboard`/`GetJoysticks`-ot.
 
-**Változók:** `Visible` (boolean), `X` (0–63, bájtban), `Y` (0–239), `State`, `Direction`, `Timer`, `Counter` (szabadon használható), `LastX`, `LastY`, `Position`, `LastPosition`, `SpriteType`, `Width`, `Height`, `Size`, `Data`, `ToNextRow`, `AnimSet`, `AnimType`, `AnimPhaseCount`, `AnimPhaseNr`, `AnimDelayValue`, `AnimDelay` (**belső, ne módosítsd**), `Background` (pointer a háttérmentő pufferre). (Az X vízszintes egysége a videómemória **bájtja**; a képpontszám módonként 8/4/2 – [ASM] 4.)
+**Segédek:** `In(PortNr) : byte`, `Out(PortNr, Value)`, `Rnd() : byte` (`LD A,R`), `Delay(DelayTicks)` (× 20,096 ms, `WaitForSync` alapján), `IntToStr(X1)` / `ByteToStr(Nr)` (az eredmény a `TVC_NumStr` tömbben, kiírás: `TVC::Write(#TVC_NumStr)`), `Odd(Nr) : boolean`, `GetMemByte(MemAddr) : byte`.
 
-**Metódusok:**
+**Hang:** `Volume(SoundVolume)` (0–15, a `$0B13` port-6 másolaton át), `SoundOn()`, `SoundOff()`, `Sound(Pitch)` (0–4095; a hang szól `NoSound()`-ig), `SoundEx(Pitch, Duration, SoundVolume)` (OS `TONE_SET` `$33`; időtartam 20 ms-ban, 1–255), `NoSound()`. Frekvencia: `195312,5 / (4096 − Pitch)` Hz.
+
+**Fájlkezelés (OS kazetta/lemez hívások):** `CreateFile(FileName)` (`CAS_CRTE` `$53`, max. 16 karakter), `OpenFile(FileName) : boolean` (`CAS_OPEN` `$D3`), `CloseFile()` (`CAS_CLOSE` `$54`), `ByteRead() : byte` (`CAS_CHIN` `$D1`), `BlockRead(BlockData, BlockLength) : integer` (`CAS_BKIN` `$D2`; 0 = siker, különben a be nem olvasott bájtok száma), `BlockWrite(BlockData, BlockLength) : integer` (`CAS_BKOUT` `$52`; **fájlonként csak egyszer hívható**, nem lehet több részletben menteni).
+
+### 6.4 `GE.tru` – a Game Engine (2026-os verzió)
+**Fő fogalmak** ([GE] 3. fejezet is): *direkt képernyős* (`DIRECT_TO_SCREEN`, 32K-n is) és *háttérképernyős* (`USE_BACK_SCREEN`, a felső 16 kB-ra rajzol, 64K+ kell) működés – összehasonlítás: 6.5. **`GE::Init(UseBackScreen)` átírja a `$0038` megszakítási belépést** egy minimális kezelőre (`out ($07),A / ei / ret`), így a rendszer megszakításkezelője (billentyűmátrix, óra) **nem fut**; ezt `EnableTVCITHandler` állítja vissza (kell fájlműveletekhez), `DisableTVCITHandler` kapcsolja ki újra (1–2 sprite rajzolási idejét takarítja meg képkockánként).
+
+**Konstansok (válogatás):** `SCREEN_WIDTH`=64 (bájt), `SCREEN_HEIGHT`=240, `SCREEN_SIZE`=15360, `SCREEN_ADDR`=`$8000`, `BACK_SCREEN_ADDR`=`$C000`, `DIRECT_TO_SCREEN`=0, `USE_BACK_SCREEN`=1; `MEM_*` (mint fent); `GRAPHICS2/4/16`; `PALETTE_*` (a GE-ben nincs aláhúzás: `PALETTE_DARKBLUE`, `…DARKRED`, `…DARKMAGENTA`, `…DARKGREEN`, `…DARKCYAN`, `…DARKYELLOW`, `…GRAY`, `…BLACK2` …), `BORDER_*`; `GR4_COLOR0..3` (0, 240, 15, 255); `GR16_COLOR_*` (pl. `…BLACK`=0, `…DARKBLUE`=3, `…RED`=204, `…GREEN`=240, `…WHITE`=255); `JOY_UP`=2, `JOY_DOWN`=4, `JOY_LEFT`=64, `JOY_RIGHT`=32, `JOY_FIRE`=8; `GAMECARD_JOY_UP/DOWN/LEFT/RIGHT/FIRE` = 1/2/4/8/16; `SCROLL_UP`=1 … `SCROLL_UP_LEFT`=8; animációtípusok `LOOP_FORWARD`=0, `LOOP_PINGPONG`=1, `LOOP_BACKWARD`=2; digitális hang: `DIGI_FREQ_8_KHZ`=232, `DIGI_FREQ_4_KHZ`=206, `DIGI_FREQ_2_KHZ`=158, `DIGI_TYPE_1x4BIT`=0, `DIGI_TYPE_2x4BIT`=1, `SOUND_IT_50HZ`=77; CRTC-portok `CRTC_REG_PORT`=`$70`, `CRTC_DATA_PORT`=`$71`; billentyűmátrix-sorok `KEYBOARD_0..7` = 2897–2904 (`$0B51`…), `JOY1_STATE`=2905, `JOY2_STATE`=2906.
+
+**Billentyűkódok:** a `KEY_*` konstansok 16 bitesek: a **felső bájt a sor bitmaszkja, az alsó bájt a mátrixsor száma** (pl. `KEY_4`=`$8000` (0. sor, 7. bit), `KEY_1`=`$4000`, `KEY_SPACE`=`$2007` (7. sor), `KEY_RET`=`$1005`, `KEY_ESC`=`$0807`, `JOY1_FIRE`=`$0808`, `JOY2_LEFT`=`$4009`) (levezetés a konstansokból és a mátrix-megjegyzésekből). A mátrix sorai: 0: `4 1 Í 6 0 2 3 5`; 1: `7 Ö Ó É Ü 9 8 ^`; 2: `R Q @ Z ; W E T`; 3: `U P Ú [ Ő O I ]`; 4: `F A < H \ S D G`; 5: `J É Ü Ret Á L K Del`; 6: `V Y Lock N Shift X C B`; 7: `M = Space Ctrl Esc : . ? , Alt`; 8: `Left Right Acc Fire Down Up Ins`; 9 (2. botkormány): `Left Right Acc Fire Down Up`.
+
+**Általános eljárások és függvények (aláírásuk a unitból):**
+| Csoport | Szignatúra – hatás |
+|---|---|
+| Init | `Init(UseBackScreen : boolean)`; `EnableTVCITHandler`; `DisableTVCITHandler` |
+| Memória | `SetMemory(Mode : byte)`; `GetMemoryMapping() : byte` |
+| Képernyő | `SetGraphics(Mode)` (OS-hívás, töröl); `GetGraphics() : byte`; `SetGraphMode(Mode)` (csak módváltás); `SetPalette(Nr, Color)`; `SetBorder(Color)`; `WaitForSync()`; `SetRasterInterruptPos(LineNr)` (0–239); `SetRasterInterruptPosEx(LineNr, CharNr)` (CharNr 0–63); `SetScreenLines(ScreenLines)` (4-gyel osztható); `SetVerticalSyncPos(VertSyncPos)` (alap 66) |
+| Scroll (CRTC, **csak direkt módban**) | `ScrollUp(UpdateSpritePos)`, `ScrollDown(UpdateSpritePos)` (egységenként 4 pixelsor), `Scroll(ScrollDirection, UpdateSpritePos)` (8 irány), `ResetScroll()` |
+| Grafika | `ClearScreen(Pattern)`; `FillRect(X,Y,Width,Height,Pattern)`; `FillRectAtPos(Position,Width,Height,Pattern)`; `VBytesLine(Position,Count,Pattern)`; `HBytesLine(Position,Count,Pattern)`; `PutByte(Position,Pattern)`; `GetMemByte(MemAddr) : byte`; `GetMemInt(MemAddr) : integer` |
+| Háttérképernyő | `CopyBackScreenToScreen`; `CopyBackScreenRectToScreen(X,Y,Width,Height)`; `CopyBackScreenRectFromPosToScreen(Position,Width,Height)` |
+| Billentyűzet | `GetKeyboard` (a mátrix beolvasása – **minden `Pressed`/`KeyPressed` előtt**); `Pressed(KeyCode : integer) : boolean`; `KeyPressed() : boolean` |
+| Botkormány | `GetJoysticks`; `Joystick(Nr, JoyCode) : boolean` (Nr: 1, 2 = alap/2. botkormány; **3, 4 = GameCard botkormányai**); `InitGameCard()` (a GameCard azonosítása a `"JOY+SN"` sztringről, a slotok kártya-RAM-területén; botkormány-portok `$12/$13`, `$22/$23`, `$32/$33`, `$42/$43`) |
+| Hang | `SoundOn`, `SoundOff`, `Sound(Pitch : integer)`, `NoSound`, `Volume(SoundVolume)` |
+| Digitális hang | `DigiSoundOn(Frequency, DigiSoundType)` (**hangmegszakítást** engedélyez, a raszter-megszakítást letiltja; 4 kHz/1×4 bit ≈ 12,6 %, 2×4 bit ≈ 20 % CPU); `DigiSoundOff`; `PlayDigiSound(SoundEffect : pointer)` (4 bites minta; előállítás: Audacity + a *TVC digi* segédprogram 8 bites WAV-ból); `WaitForDigiSoundSync` (a `WaitForSync` helyett); `IsDigiSoundPlaying : boolean` (1×4 bit); `Is2x4bitDigiSoundPlaying : boolean` |
+| Szöveg | `InitCharSet(CharSetPtr, CharSetImgWidth, CharWidth, CharHeight)` (a `WriteText` előtt kötelező); `WriteText(X, Y, Text)` (X 0–63 bájt, Y 0–239 pixel; a karakterkészlet-kép ASCII 32–90 (szóköztől Z-ig), a magyar ékezetes betűk kódjai 128–136 (nagy: Á É Í Ó Ö Ő Ú Ü Ű) és 144–152 (kicsi) – a unit megjegyzése szerint) |
+| Segédek | `In(Nr)`, `Out(Nr,Value)`, `Rnd() : byte`, `Delay(DelayTicks)`, `MicroDelay(Count)`, `Odd(Nr)`, `IntToStr(IntNum : integer) : integer` (eredmény a `GE_NumStr`-ben, `#GE_NumStr`), `ByteToStr(Nr)`, `FillMem(MemAddr, Size, Pattern)`, `MemCopy(SourcePtr, DestPtr, Size)`, `CopyLines(SourcePtr, DestPtr, ScreenLines)`, `ZX7Decompress(SourcePtr, DestPtr)` |
+
+**Sprite-kezelés – csoportos eljárások:** `ResetSpriteList()` (a lista törlése, bufferek felszabadítása), `InitSpriteMirroring()` (256 bájtos tükörtábla a `$1700`-on), `RenderAllSprites` (visszaállítja a hátterüket, kirajzolja őket, menti a háttereket), `RenderScrollSprites`, `CopyAllSpritesToScreen`, `SaveAllSpritesBackground`, `RestoreAllSpritesBackground`, `DrawAllSprites`, `PutAllSprites`, `PutScrollSprites`, `PutAllSpritesWithMirroring`. A sprite-lista kapacitása a unit megjegyzése szerint 100 elem (`6144…6343`, 2 bájt/elem).
+
+**`GE::Sprite` osztály** (39 bájt; mezők, a unit megjegyzései szerint): `Visible` (0), `SpriteType` (1: 1 = nem maszkolt, 2 = maszkolt), `Data` (2–3), `Background` (4–5), `Position` (6–7), `LastPosition` (8–9), `VisibleState` (10, belső), `Width` (11, bájt), `Height` (12, pixelsor), `Size` (13–14), `X` (15, 0–63), `Y` (16, 0–239), `LastX`, `LastY`, `ToNextRow`, `AnimSet`, `AnimType`, `AnimPhaseCount`, `AnimPhaseNr`, `WasAnimated`, `AnimDirection`, `UseBackground`, `GroupNr`, `AnimDelay`, `AnimDelayCountdown`, `LastAnimSprite`, `Mirrored`, és a szabadon használható `State`, `Direction`, `Timer`, `Counter`, `Delay`.
 | Metódus | Hatás |
 |---|---|
-| `Init(ImagePtr : pointer; X, Y : byte; GetBackgroundBuffer : boolean)` | inicializálás az első megjelenítés előtt; `True` esetén a GE automatikusan foglal háttér-puffert (a BASIC által használt `$100–$73F` terület, majd a memória tetejétől lefelé: `$BFFF` háttérképernyős, `$FFFF` (64K) / `$7FFF` (32K) direkt módban); egyszínű háttér előtt `False` |
-| `Put` | nem maszkolt sprite kirakása (direkt módban azonnal a képernyőre; háttérképernyős módban a háttérre, utána `CopyToScreen`) |
-| `Draw` | maszkolt sprite kirakása |
-| `FastDraw` | mint a `Draw`, gyorsabb, de **letiltja a megszakításokat** (az `SP`-t is használja) – csak ha ez nem gond (pl. nincs digitális hang; a kirakás nem vár a cursor-megszakításra, vagy egy képfrissítés alatt biztosan lefut) |
-| `SetPosition` | az `X`,`Y` alapján kiszámolja a fizikai pozíciót – a kirakás előtt kell, ha az `X`/`Y` változón át mozgatsz |
-| `UpdateLastPos` | az utolsó pozíció frissítése (a háttér visszaállításhoz); csak egyedi kirakásnál |
-| `MoveLeft`, `MoveRight` | 1 bájttal balra/jobbra |
-| `MoveUp`, `MoveDown` (+ `MoveUpBy2`, `MoveUpBy4`, `MoveDownBy2`, `MoveDownBy4`) | 1/2/4 pixellel fel/le; ezeknél nem kell `SetPosition` |
-| `SaveBackground` | a háttér elmentése (a játék indítása előtt legalább egyszer) |
-| `RestoreBackground` | a háttér visszaállítása a kirakás előtt (egyenkénti kirakásnál) |
-| `CopyToScreen` | háttérképernyőről a képernyőre másolás |
-| `InitAnimation(AnimPhaseCount, AnimDelay : byte)` | animáció (az adatban az összes fázis); `Animation` ciklikusan lép a következő fázisra minden `AnimDelay`-edik hívásra; csak a fázist állítja, nem rajzol |
-**Csoportos kirakás (ajánlott):** `GE::RenderAllSprites;` (összes sprite: háttér mentése/visszaállítása, `Put`/`Draw`, az utolsó pozíciók frissítése; figyeli a `Visible`-t; az `Init` sorrendjében rajzol – a később inicializált van „fentebb”), háttérképernyős módban utána `GE::CopyAllSpritesToScreen;`. Mozgatás előtte `X`/`Y` + `SetPosition`, vagy `Move…`. A főciklus előtt egyszer `SaveBackground` kell.
+| `Init(ImagePtr, X, Y, GetBackgroundBuffer)` | inicializálás |
+| `Put` / `SmallPut` / `PutMirrored` / `ScrollPut` | felülíró kirakás (gyors-nagy / kicsi-lassú / tükrözött / scrollhoz) – nem maszkolt sprite |
+| `Draw` / `DrawMirror` / `ScrollDraw` | maszkolt rajzolás, háttérmentéssel; **nem** használja az `SP`-t |
+| `FastDraw` / `FastDrawMirror` / `ScrollFastDraw` | gyors maszkolt rajzolás; **az `SP`-t használja, letiltja a megszakításokat** |
+| `Render` / `ScrollRender` / `ScrollFastRender` | típus szerinti kirakás (háttér visszaállítás + mentés + `Draw`/`Put`) |
+| `Show` / `Hide` | a `Visible` átállítása a következő `RenderAllSprites`-ra |
+| `SetBackground(Buffer)`, `SaveBackground`, `RestoreBackground`, `ScrollSaveBackground`, `ScrollRestoreBackground` | háttérkezelés |
+| `CopyToScreen` | háttérképernyőről a képernyőre |
+| `SetPosition()`, `UpdateLastPos` | pozíció átszámítás `X`,`Y`-ból; utolsó pozíció frissítése |
+| `MoveLeft`, `MoveRight` (+`By2`), `MoveUp`, `MoveDown` (+`By2`, `By4`, `By8`) | pozícióléptetés (nem kell `SetPosition`) |
+| `Collided(Sprite2 : pointer) : boolean` | ütközés egy sprite-tal |
+| `CollidedWith(GroupNr / List) : integer` | ütközés egy csoport/lista elemével; az eredmény a talált sprite címe, 0 ha nincs |
+| `InitAnimation(AnimPhaseCount, AnimDelay, AnimType)`, `Animation()`, `ResetAnimation(ImageSet)` | animáció; az adatban a fázisok egymás után; `ResetAnimation(#Anim+3)` – a +3 a sprite-adat fejléce (típus, szélesség, magasság) |
 
-### 6.6 A `tvc.tru` és `GE.tru` pontos felülete – **(függőben)**
-A feltöltött unitforrások alapján ebbe a szakaszba kerül: minden eljárás/függvény pontos szignatúrája (paraméter-típusok, `global`/`pure` jelölések), a konstansok értékei, a `WriteText`/karakterkészlet-formátum, a `tvc.tru` ROM-hívó eljárásai (grafikus mód, vonal, `PAINT`, hang, fájlkezelés), a billentyű-/botkormány-függvények visszatérő értékei, a hang- és raszter-megszakítás kezelése. **Amíg ez nincs meg, ne találgass szignatúrákat** – a fenti, [GE]-ből idézett hívások a biztosak.
+**`GE::Image` osztály** (11 bájt: `Bitmap`, `Position`, `Width`, `Height`, `Size`, `X`, `Y`, `ToNextRow`): `Init(ImagePtr, Width, Height)` (szélesség 1–64 bájt, magasság 1–255), `Put`, `FastPut`, `PutToPos`, `PutRect(StartX, StartY, Width, Height)`, `ScrollPut`, `ScrollPutToPos`, `SetPosition()`, `MoveLeft/Right/Up/Down` (+`By2`, `By4`).
+
+**`GE::List` osztály:** legfeljebb **20 elemű** címlista (sprite-ek, bármilyen változó/terület címe): `Init()`, `Add(ItemAddr)`, `Count : byte`, `Get(Nr) : integer`, `Clear()`; a lista memóriája a `ListsPtr`-től foglalódik (41 bájt/lista). Példa: `enemy := PlayerSprite.CollidedWith(EnemyList); if enemy > 0 then …`.
+
+### 6.5 A Game Engine két üzemmódja (a [GE] v0.1 leírás szerint)
+| | Direkt képernyős | Háttérképernyős |
+|---|---|---|
+| Hová rajzol | a VIDEORAM-ba | a felső 16 kB-ra (3. lap), onnan csak a változások másolódnak |
+| Gép | 32K-n is megy | 64K vagy 64K+ |
+| Előny | gyorsabb; +16 kB nem kell; szinkronban szép mozgás; **csak itt működik a hardveres scroll** | több maszkolt sprite; nincs villogás |
+| Hátrány | képfrissítésenként ~4–6 közepes maszkolt sprite villogás nélkül | +16 kB, lassabb |
+
+**Memórialapozási szabályok TRSE-programokra** ([GE] 6.1): a VIDEORAM **csak a 2. lapra** lapozható; direkt képernyős módban minden képernyőművelet előtt be kell lapozni (`SetMemory(MEM_VID_ON)`); **ha a program ≤ 25 kB**, elég egyszer a program elején; ha nagyobb, a kód a 2. lapra is ráfordul, ezért csak a képernyőművelet idejére szabad belapozni, utána vissza `MEM_DEFAULT`/`MEM_FULL_64K`-ra; a **képernyőműveletet végző eljárásokat a forrás elejére** kell tenni (hogy a 0.–1. lapra forduljanak). Háttérképernyős `Init` automatikusan `U0,U1,U2,U3`-ra lapoz; kézi képernyőírásnál (pálya, pontszám) a VID belapozás a programozó dolga.
+
+### 6.6 `TVC256K.tru` – a „TVC256k++” bővítőkártya
+- A kártya **I/O alapportja** a slottól függ: slot 0–3 → `$10`, `$20`, `$30`, `$40` (`SetBasePort(Slot)`: `(Slot + 1) shl 4`); `DetectCard() : byte` végignézi a 4 slot kártya-memóriájának elejét a **`"256k++"`** azonosítóra (a slot-RAM `$0040`-től, 48 bájtonként), és az alapportot adja vissza (0 = nincs kártya).
+- Hozzáférés: `WriteReg(Reg, Val)` / `ReadReg(Reg)` (+ `WriteRegSec`/`ReadRegSec`), `ExecFunction(FuncCode)`, `GetFunctionResult()`, `WaitForFunction()`, `ExecMultiFunction(Count)`; a regisztertér: sprite-regiszterek (`$00…$9E`), képernyő (`$A0…$A9`), memórialapozás (`$B0…$B7`, PSRAM), funkcióhívás és meghajtó-választás (`$C0…$CA`), USB/egér (`$D0…$D6`), vSID (`$E0…`, a SID-regiszterek `$00…$18`).
+- Funkciócsoportok (eljárásnevek a unitból): **memória** `SetP2FastPage`, `SetP3FastPage`, `SetP2SlowPage`, `SetP3SlowPage`, `MemoryMoveShort/Full/FromSlow/ToSlow`, `MemoryMoveChunks…`; **sprite** `SetSpritePos`, `EnableSprite`, `SetSpritePhase`, `SetSpriteColorMode`, `SetSpriteForeground`, `GetSpriteSpCollisions`, `GetSpriteBgCollisions`, `UploadSprite`, `LoadSpriteFile`, `MirrorSpritePhase`; **képernyő/grafika** `SetVideoMode`, `SetBorderColor`, `SetScroll`, `ClrScrText`, `ClrScrBitmap`, `PrintStringASCII`, `SetPenColor`, `SetDotColor`, `DrawLine`, `DrawRect`, `FillRect`, `DrawEllipse`, `FillEllipse`, `ScanlineFloodFill`, `CopyImageBlock`, `CopySubImage`, `LoadBMP`, `DecompressZX7`, `WaitRasterLine`, `GetRasterLine`; **fájlrendszer** `OpenFile`, `CloseFile`, `ReadFile`, `WriteFile`, `FileSeek`, `OpenDir`/`ReadDir`/`CloseDir`, `MkDir`, `ChDir`, `DelFile`, `RenameFile`, `GetStat`, `MountDSK`/`UnmountDSK`, `CreatePsramDrive`, `DeletePsramDrive`; **hang** (vSID, 3 hang): `WriteSID`, `ReadSID`, `SetSIDVolume`, `SetSIDVoiceFreq`, `SetSIDVoicePW`, `SetSIDVoiceControl`, `SetSIDVoiceEnvelope`, `SilenceSID`; **egér** `GetMouseButtons`, `GetMouseDelta`, `SetMouseSpeed`; **matematika** `EvalMath`, `EvalMathInt`, `GetMathResultType/Int`; **verzió** `GetFwVersion…`. A funkciók paraméterei a unit globális változóin keresztül mennek, mint a többi unit (6.2).
+- A kártya hardveres leírása nincs a forrásokban; **csak a unit saját nevei és megjegyzései** alapján dolgozz vele.
+
+### 6.7 `music.tru` – 3 csatornás zenelejátszó
+`Init(interrupt_freq : byte)` – a megszakítási frekvencia **`INTERRUPT_FREQ_8491`** (`$E9`) vagy **`INTERRUPT_FREQ_5008`** (`$D9`) lehet (nem változtat megszakítást, csak a frekvenciatáblát készíti); `Play(data_pointer : pointer; bpm : integer; graphics_mode : byte)` – a zenét a hangmegszakítás játssza (`bpm` 60–6000; `BPM_SID_8491`=500, `BPM_SID_5008`=884; `graphics_mode`: `GRAPHICS_MODE_2/4/16` = 0/1/2; a BPM = `14153/(IT-frekvencia/6/50)`, azaz a képkocka-lejátszási frekvencia 50 Hz-hez); `Stop()` (leállít és visszaállítja a TVC megszakítását); `IsMusicFinished() : byte` (0 = játszik, 255 = vége – utána `Stop()` kell).
+**Korlátok lejátszás közben:** a **CRTC cursor-megszakítás tiltva**; a `HALT` a hangmegszakítás frekvenciáján (8491/5008 Hz) ébred, nem 50 Hz-en; a megszakítás **használja az árnyékregisztereket (`BC'`, `DE'`, `HL'`, `AF'`) és az `IX`, `IY`-t**, ezeket a főprogram nem használhatja; az `SP`-t nem szabad regiszterként használni. Zenei parancskódok: `MUTE`=86, `FINISH`=253, `SKIP`=254, `LOOP`=255, `FRQINC00…0F`=87…102, `FRQDEC00…0F`=103…118, `ADSR00…0F`=119…134 (hangerő-burkológörbék). A zenei adat bináris formátumát a fájl nem írja le (a *SidDumpTVCGUI* állítja elő).
+
+### 6.8 PITCH-táblázat [PITCH] (`Sound(Pitch)`, `SOUND PITCH`)
+Hangnév (a „H” a német h/B; a táblázat az A3-at 440 Hz-nek veszi):
+
+| Oktáv | C | C# | D | D# | E | F | F# | G | G# | A | A# | H |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | – | – | – | – | – | – | – | 110 | 334 | 545 | 744 | 932 |
+| 1 | 1110 | 1277 | 1436 | 1585 | 1726 | 1859 | 1984 | 2103 | 2215 | 2320 | 2420 | 2514 |
+| 2 | 2603 | 2687 | 2766 | 2840 | 2911 | 2977 | 3040 | 3099 | 3155 | 3208 | 3258 | 3305 |
+| 3 | 3349 | 3391 | 3431 | 3468 | 3503 | 3537 | 3568 | 3598 | 3626 | 3652 | 3677 | 3701 |
+| 4 | 3723 | 3744 | 3763 | 3782 | 3800 | 3816 | 3832 | 3847 | 3861 | 3874 | 3887 | 3898 |
+| 5 | 3909 | 3920 | 3930 | 3939 | 3948 | 3956 | 3964 | 3971 | 3978 | 3985 | 3991 | 3997 |
+| 6 | 4003 | 4008 | 4013 | 4018 | 4022 | 4026 | 4030 | 4034 | 4037 | 4041 | 4044 | 4047 |
+Frekvencia: `f = 195312,5 / (4096 − PITCH)`; 4095 = csend. (A [BASIC] hangtáblázatában a „középső C” = 3349 = itt C3.)
 
 ---
 
-## 7. Minta (a dokumentált hívásokból összeállítva – **nem futtattam, levezetés**)
+## 7. Mintaprogram (a dokumentált hívásokból összeállítva – **nem futtattam, levezetés**)
 
 ```
 program TVCHello;
 var
-    PlayerSpriteBin : incbin("sprites/PlayerSpr.bin");
-    PlayerSprite    : GE::Sprite;
-    i : byte;
+    PlayerBitmap : incbin("sprites/Player.bin");
+    Player       : GE::Sprite;
 
 begin
     GE::SetGraphics(GE::GRAPHICS4);
     GE::SetPalette(0, GE::PALETTE_BLACK);
     GE::SetPalette(1, GE::PALETTE_WHITE);
     GE::SetBorder(GE::BORDER_DARKBLUE);
-    GE::SetMemory(GE::MEM_VID_ON);                 // VIDEORAM a 2. lapra (kis program)
+    GE::SetMemory(GE::MEM_VID_ON);             // VIDEORAM a 2. lapra (kis program)
     GE::Init(GE::DIRECT_TO_SCREEN);
-    PlayerSprite.Init(#PlayerSpriteBin, 0, 100, True);
-    PlayerSprite.SaveBackground;
+    Player.Init(#PlayerBitmap, 0, 100, True);
+    Player.SaveBackground;
     while (true) do
     begin
-        PlayerSprite.MoveRight;
+        GE::WaitForSync();
+        GE::GetKeyboard();
+        if (GE::Pressed(GE::KEY_SPACE)) then Player.MoveRight;
         GE::RenderAllSprites;
     end;
 end.
 ```
-Megjegyzések: a `@use "GE"` (vagy a unit tényleges elérési útja) a TRSE projektbeállításától/unit-szintjétől függ – **a forrásokban nincs megadva**, a TVC unitok feltöltése után pontosítom. A `[GE]` példáiban az értékadások `=`-lel szerepelnek (`PlayerSprite.X = …`); a TRSE értékadása **`:=`** (lásd 8.).
+A `@use` sor a unit tényleges elérési útjától függ (a fájlok nem adják meg).
 
 ---
 
@@ -410,45 +559,44 @@ Megjegyzések: a `@use "GE"` (vagy a unit tényleges elérési útja) a TRSE pro
 
 | # | Téma | Állítások | Javaslat |
 |---|---|---|---|
-| 1 | **`integer` előjele** | [LS]: „values 0–65535” (előjel nélküli); [RB]: „Integer and Byte are unsigned types”; [RGC]: „16-bit signed”. | **Tekintsd előjel nélkülinek** (a szerző és a tapasztalati beszámoló szerint). Negatív számnál ne támaszkodj rá; ellenőrizd kis teszttel. |
-| 2 | **Értékadás a [GE] példáiban** | A [GE] kódpéldái `=`-t használnak (`PlayerSprite.X = PlayerSprite.X + 1;`, `.Background = $100;`); a nyelv értékadása `:=`. | Használj **`:=`**-t; a [GE] szövege valószínűleg átírási pontatlanság (levezetés). |
-| 3 | **Paletta-konstans neve** | [GE] példa: `PALETTE_DARK_CYAN`; konstanslista: `PALETTE_DARKCYAN`. | A listabeli alak (`…DARKCYAN`) a megbízhatóbb; a unit forrásával ellenőrizendő. |
-| 4 | **`SpriteType`** | A [GE] változótáblában „-1: szimpla; 2: maszkolt”; a fej-leírásban 1 és 2. | **1 = nem maszkolt, 2 = maszkolt.** |
-| 5 | **Bitenkénti operátorok** | [RGC]: `&`, `|`, `^`; a [LS] a feltételekben `and`/`or`-t használ, a bitműveleteket nem sorolja fel. | Bitműveletekhez `&`,`|`,`^`; feltételben `and`,`or`; a `not` jelölését ellenőrizd a fordítóval. |
-| 6 | **Az [LS] oldal kódpéldái hibásak** | pl. `if (a*2=b*3) then=return() else …`; `integeger`; a `for … continue … end;` részlet értelmetlen szerkezetű; a `ReturnValue` szakaszban a példa a függvényes példa másolata. | A szöveges szabályokat vedd át, a törött példákat ne másold. |
-| 7 | **Metódus-példák rendszere** | A [RGC] metódusoldalai (`MemCpy`, `Fill`, `Peek`…) Z80-at is jeleznek, de példáik C64-es címek (`^$D800`). | A paraméter-szerkezet érvényes, a címeket a TVC-ére cseréld. |
-| 8 | **`Wait` leírása** | a lap Z80-at jelöl, a leírás és példa 6502 (`ldx #10`, `dex`, `bne`). | A Z80-os időzítés nincs megadva; ne használd pontos várakozásra. |
-| 9 | **Változónév-ütközés hatókörök között** | [RB]: „nem engedi ugyanazt a nevet több változóra, még különböző hatókörben sem”; a [LS] eljárás-példái (`mp_i`, `somProcedureVariable`) egyedi előtagokat használnak. | Tekintsd szabálynak: **minden változónév egyedi legyen**, a paramétereké is (előtaggal). |
-| 10 | **`global` paraméter és a `GE::SetBorder(Color : global byte)`** | A [GE] a `Color` paramétert `global`-ként jelöli – (levezetés a `global` szabályából) ez azt jelentené, hogy az azonos nevű **`Color` globális változót** használja a paraméter helyett. | A `global` jelentése: [LS] 2.3 / 1.2. |
+| 1 | **`integer` előjele** | [RGC]: „16-bit signed”; [LS], [RB]: előjel nélküli | **Előjel nélküli (0–65535); a TRSE-ben csak pozitív egész számok vannak** (felhasználói megerősítés). Az `x := -1` jellegű [RGC] példák (és a unitok `< 0` vizsgálatai) emiatt hatástalanok |
+| 2 | **XOR jele** | [RGC]: `^`; [BIT] és a unitok: **`xor`** szó | `xor` |
+| 3 | **A [BIT] példa kezdőértéke** | `b : byte = $10101010;` (hex), a megjegyzések viszont `%10101010`-et feltételeznek | a bináris `%10101010` a helyes |
+| 4 | **Értékadás a [GE] v0.1 példáiban** | `PlayerSprite.X = …` (`=`) | `:=` (a [GE.tru] példái is `:=`-t írnak) |
+| 5 | **Paletta-konstansok neve** | a TVC.tru-ban `PALETTE_DARK_BLUE`, `PALETTE_DARK_CYAN` (aláhúzással); a GE.tru-ban és a [GE]-ben `PALETTE_DARKBLUE` | **unitonként más**: `TVC::PALETTE_DARK_CYAN`, `GE::PALETTE_DARKCYAN`; a `BORDER_*` mindkettőben aláhúzás nélkül |
+| 6 | **`SpriteType`** | a [GE] változótáblában „-1: szimpla” elírás | 1 = nem maszkolt, 2 = maszkolt |
+| 7 | **Paramétercsoportok elválasztója** | dokumentált: `;` (`a,b:byte; c:pointer`); a `SoundEx` a [TVC.tru]-ban vesszőt használ | `;` |
+| 8 | **Az [LS] oldal kódpéldái hibásak** | `if (a*2=b*3) then=return() …`, `integeger`, a `ReturnValue` példa másolat | a szöveges szabályokat vedd át |
+| 9 | **`Wait` leírása** | Z80-at jelöl, a leírás 6502-es | Z80-os időzítés nincs megadva |
+| 10 | **Változónév-ütközés hatókörök között** | [RB]: nem engedett | egyedi nevek |
+| 11 | **Hangnevek oktávjelölése** | a [PITCH] fájl A3 = 440 Hz (3652); a [TVC.tru] megjegyzése „octave 4, #A (466,16 Hz) = 3677” (a [PITCH]-ben ez A#3) | a táblázat értékei egyeznek, csak az oktáv-számozás tér el |
+| 12 | **`Joystick` két unitban** | `TVC::Joystick(Nr, KeyCode)` a ROM-mátrixot olvassa (a rendszer-IT kell), `GE::Joystick(Nr, JoyCode)` a `GetJoysticks` után működik, 3–4 = GameCard | `GE::Init` után a GE-s változat |
 
 ---
 
 ## 9. Mit NEM dokumentálnak a források (ezért ne feltételezz)
 
-- A `downto`, `repeat…until`, `goto`, `with`, halmazok, valós (`real`) számok, `char`, dinamikus memóriakezelés **létezése/hiánya** – a típus- és utasításlistákban nem szerepelnek (**feltételezhetően nincsenek**).
-- **Rekurzió** viselkedése, a **verem** használata eljáráshívásnál.
-- A `long` típus Z80-on.
-- A `not` operátor, a `xor` szó és az operátorok közötti precedencia a feltételekben (a [LS] csak a zárójelezési kötelezettséget írja).
-- A Z80-os **kódgenerálás részletei** (regiszterkiosztás, `integer` szorzás/osztás módja, sebesség); az `A`/`HL` visszatérési konvenció kivételével.
-- A kód/adat **elhelyezése a memórialapokon** a TVC-n (a [GE] csak azt tanácsolja, hogy a képernyőműveleteket a forrás elejére tedd).
-- A **TVC rendszer-define neve** (pl. `@ifdef TVC`), a TRSE **projekt-sablon** és a kimeneti fájl formátuma (.cas/.bin), betöltési/indítási módja a TVC-n.
-- A `tvc.tru`/`GE.tru` pontos szignatúrái – **(függő)**.
-- A `@use` elérési útja a TVC unitokra.
-- A makrók, `BuildTable` pontos függvénykészlete (a JavaScript objektumok neve) a példákon túl.
+- A **`shr`** (jobbra tolás) és a bitenkénti **NOT** jele – a források csak `&`, `|`, `xor`, `shl`-t mutatnak.
+- **`downto`**, **`repeat…until`**, **`goto`**, **`with`**, halmazok, valós számok, rekurzió – a források nem írnak róluk (a 2. fejezetben leírt utasításkészlet viszont teljes érvényű).
+- A Z80-os **kódgenerálás** részletei (integer szorzás/osztás módja, sebesség) az `A`/`HL` visszatérési konvenció kivételével.
+- A kód/adat **elhelyezése a memórialapokon**, a kimeneti fájlformátum és a TVC-s betöltés/indítás módja, a TVC **rendszer-define** neve.
+- A unitok `@use` elérési útja; a `TVC256k++` kártya hardverleírása; a `music.tru` zenei adatformátuma; a `GE::WriteText` karakterkészlet-képének pontos felépítése (a jelen leírásnál több nincs).
+- A makrók/`BuildTable` JavaScript objektumkészlete a példákon túl.
 
 ---
 
 ## 10. Tanácsok MI-nek, aki TRSE-kódot ír a TVC-re
 
-1. **Mindig `:=`**, soha `=` értékadásra; feltételben `=` az egyenlőség.
-2. **Ciklusvégérték nincs benne**: `for i:=0 to 40` → 0..39; inkluzívhoz `fori`.
-3. **Zárójelezz minden összetett feltételt** (`and`/`or` egymásba ágyazva), `else` előtt nincs `;`.
-4. **Csak `byte`/`integer`/`pointer`** – kerüld az `integer`-t, ahol a `byte` elég (lassabb a 8 bites CPU-n); ne feltételezz előjelet az `integer`-hez.
-5. **Címhez `#`**: `p := #array;` metódusoknak is címet adj.
-6. **Tömb: 0-tól, tömbök tömbje nincs, nincs határellenőrzés.**
-7. **Egyedi változónevek** (a paramétereké is).
-8. **Rekord helyett class**, ha mutató vagy tömb kell; objektum-tömb elemének mezőjét mutatón át írd.
-9. **Képernyőművelet előtt VID belapozás** (`GE::SetMemory(GE::MEM_VID_ON)`), a képernyő-rutinokat a forrás elejére; nagy (>25 kB) programnál csak a művelet idejére.
-10. **A TVC-n nincs `moveto/printstring/screenmemory`** – a `GE::` és `tvc.tru` hívásokat használd.
-11. **`FastDraw`** csak, ha a megszakítás-tiltás belefér.
-12. **Nem dokumentált dolgot ne találgass** – inkább a `tvc.tru`/`GE.tru` forrását kérd (a 6.6 szakasz kitöltése után az is itt lesz).
+1. **`:=` az értékadás**, `=` az egyenlőség; összetett: `+=`, `-=`; bitműveletek: `&`, `|`, **`xor`**, `shl`.
+2. **Csak pozitív egész számok**: `byte` 0–255, `integer` 0–65535; nincs negatív szám, a kivonás alulcsordul.
+3. **`for` végértéke nincs benne**; inkluzívhoz `fori`; `step`, `unroll`, `break`, `continue` használható.
+4. **Zárójelezz minden összetett feltételt**; `else` elé nincs `;`.
+5. **Függvény visszatérési értéke csak egyszer adható meg** (a függvénynév egy értékadása; feltételes értéknél lokális változó + egy végső értékadás).
+6. **Címhez `#`**: `p := #array;`; tömb 0-tól, nincs határellenőrzés; tömbök tömbje nincs.
+7. **Egyedi változónevek** (paraméterekkel együtt); eljárás-paraméter `global` ⇒ a hívó oldalon is ugyanaz a név.
+8. **Record vs class:** mutató vagy tömb a típusban ⇒ class; objektum-tömb mezőjét mutatón át írd.
+9. **Képernyőművelet előtt VID belapozás** (`SetMemory(MEM_VID_ON)`); a képernyő-eljárásokat a forrás elejére; nagy (>25 kB) programnál csak a művelet idejére.
+10. **TVC-n nincs `moveto/printstring`**: `TVC::Write`/`WriteAt`, `GE::WriteText` stb. – a 6. fejezet szignatúrái a unitokból valók.
+11. **`GE::Init` kikapcsolja a rendszer megszakításkezelőjét**: billentyű/botkormány `GE::GetKeyboard`/`GetJoysticks`-szal, fájlműveletekhez `EnableTVCITHandler`.
+12. **`FastDraw`** letiltja a megszakításokat (használja az `SP`-t).
+13. **Nem dokumentált dolgot ne találgass.**
