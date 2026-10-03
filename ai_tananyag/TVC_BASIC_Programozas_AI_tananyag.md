@@ -284,7 +284,7 @@ A string első elemének indexe **1**. A szelet értékadás bal oldalán is ál
 | `LEN(x$)` | karakterek száma (max. 254) |
 | `LOG(x)` | **természetes** logaritmus (`0<x≤0.999999999E63`) ⚠ [KEZ]: lásd 14. |
 | `ORD(x$)` | az első karakter kódja (ASCII) |
-| `PEEK(x)` | a memóriacella tartalma (**BASIC ROM terület címe → videó-RAM olvasás**, lásd 7.9) |
+| `PEEK(x)` | a memóriacella tartalma (**BASIC ROM terület címe → videó-RAM olvasás**, lásd 7.8) |
 | `PI` | 3,141592654 |
 | `RND` / `RND(x)` | paraméter nélkül: 0 és 1 közötti álvéletlen szám; `RND(x)`: 0 és x−1 között (≡ `INT(RND*x)`, de gyorsabb). Legkisebb nemnulla érték `1/65536*x`, legnagyobb `65535/65536*x`; csak 65535 féle érték, az ismétlődés 524287 érték után következik. |
 | `SGN(x)` | −1, 0, +1 |
@@ -448,7 +448,7 @@ SOUND PITCH 3652                    ! normál A
 - **Kazetta (5-ös periféria):** `SAVE "név"` – felvétel; `LOAD` / `LOAD "név"` – betöltés („Searching”, „Found: …”, „Reading: név”, majd „ok”); `VERIFY` – összehasonlítás. A programnév max. 16 karakter. Kézi szintállítású magnón a mentés megszakítható CTRL+ESC-pel. [KEZ 3.3–3.4][BSEG]
 - Az adatfájlokat `OPEN`-nel meg kell nyitni (INPUT/OUTPUT irány), `INPUT #5:` / `GET #5:` / `PRINT #5:` használható, majd `CLOSE`. [BSEG]
 - **Lemez (VT-DOS):** a `LOAD "PROBA"`, `SAVE` stb. ugyanúgy; a [KISS] szerint a TVCNET hálózaton a `\` parancs betölti a lemezkatalógust (`load"PROBA"` a lemezen megkeresi és betölti a PROBA programot). [KISS] Lemezes használat részletei: [ASM] 13. fejezet.
-- **Program mentési formátum:** 16 bájtos fej + a program memóriaképe (lásd 11.4).
+- **Program mentési formátum:** 16 bájtos fej + a program memóriaképe (lásd 11.7).
 - **Autostart:** `AUTO` változó (5895) = 255 mentés előtt → betöltés után azonnal fut.
 
 ---

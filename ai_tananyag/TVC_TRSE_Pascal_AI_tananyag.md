@@ -137,7 +137,7 @@ fori i:=0 to 10 do begin … end;       // i = 0..10 (inkluzív változat)
 for i:=0 to 10 step 2 do …            // 0,2,4,6,8
 for i:=0 to 5 unroll do doSomething(i+1);   // fordításkor kibontva (gyorsabb, nagyobb kód)
 ```
-A `downto` nem szerepel a dokumentációban, a `fori`, `step`, `unroll` pedig a valódi TVC-s unitokban nem fordul elő (lásd 2.13, 9.).
+A `downto` nem szerepel a dokumentációban (lásd 9.).
 
 ### 2.7 Eljárások és függvények [LS]
 ```
