@@ -1,0 +1,240 @@
+;
+;
+;	A VT-DOS rendszer által használt változók, konstansok
+;
+;
+
+
+;
+;---------------------------------------------------
+;	Elõforduló memórialapozások
+;---------------------------------------------------
+;
+	ld	a,018h			; U3,U1,VID,CART lapozás
+	ld	a,020h			; SYS,U1,U2,CART lapozás
+	ld	a,030h			; U0,U1,U2,CART lapozás
+	ld	a,038h			; U3,U1,U2,CART lapozás
+	ld	a,090h			; U0,U1,VID,U3 lapozás
+	ld	a,0B0h			; U0,U1,U2,U3 lapozás
+	ld	a,0B8h			; U3,U1,U2,U3 lapozás
+	ld	a,0F0h			; U0,U1,U2,EXT/IOMEM lapozás
+	ld	a,0F8h			; U3,U1,U2,EXT/IOMEM lapozás
+	out	(002h),a		; memórialapozás beállítása
+
+
+
+;
+;---------------------------------------------------
+;	Változók az U0 RAM-ban (BDOS)
+;---------------------------------------------------
+;
+
+00000h - ugró utasítás a tranziens program befejezéséhez (JP 0E203h)
+00003h - IOBYTE az UPM-ben, itt nem használt (000h)
+00004h - meghajtósorszám (0 -> A  1-> B ...)
+00005h - VT-DOS funkcó végrehajtása (CALL 5 utasítással) (JP 0E106h)
+00008h - FISH belépési pont (CALL 8 vagy RST 8 utasítással) -> 00048h-ra ugrik
+0000Bh - FISH és DISKIO funkciók végrehajtásának befejezõ kódrészlete (5 bájt)
+00010h - DISKIO belépési pont (CALL 10h vagy RST 10h utasítással) -> 00048h-ra ugrik
+00013h - nem használt terület, 000h (40 bájt)
+0003Bh - aktuális (felhasználói) memórialapozás (Port2 másolata)
+0003Ch - a PATH paranccsal definiált, nullával lezárt aktuális parancskeresési útvonal címe (2 bájt)
+0003Eh - nullával lezárt programbetöltési útvonal címe (2 bájt)
+00040h - a parancsban megadott paraméterek nullával lezárt listájára mutat (2 bájt)
+00042h - UPM listázó funkció (párhuzamos nyomtató) output átirányítása: 000h - nincs  <>000h - soros kimenetre (1 bájt)
+00043h - (fenntartott)
+00044h - (fenntartott)
+00045h - rendszer-induláskor 0FFh-t tölt ide (1 bájt)
+00046h - (fenntartott)
+00047h - (fenntartott)
+00048h - FISH és DISKIO funkciók közös kezdõ kódrészlete (16 bájt)
+00058h - (fenntartott) (4 bájt)
+0005Ch - elsõ paraméterként megadott fájl FCB-je (36 bájt)
+0006Ch - második paraméterként megadott fájl FCB-je (átfedésben az elsõ paraméter FCB-jével, használat esetén át kell másolni)
+00080h - a teljes parancssor a kezdõ parancs kivételével, nullával lezárt string, az elsõ bájt a hosszbájt (128 bájt)
+00100h - felhasználó program kezdete
+
+
+
+
+;
+;---------------------------------------------------------------------
+;	Változók a videómemória végén a konzol I/O -hoz (48 bájt)
+;---------------------------------------------------------------------
+;
+
+;
+;	képernyõkezelõ változói
+;
+0BE80h - az aktuális karakterhez tartozó videómemória cím (2 bájt)
+0BE82h - aktuális sor száma a képernyõn (Y koordináta) (1 bájt)
+0BE83h - aktuális karakterpozíció a sorban (X koordináta) (1 bájt)
+0BE84h - kurzor típusa (0-> 10 sor magas  nem 0-> 2 sor magas) (1 bájt)
+0BE85h - vezérlõ karakter helye (33-sorszám) a táblázatban (?)
+0BE86h - vezérlõ karakter kódja (1 bájt)
+0BE87h - a vezérlõ karakterhez rendelt kiolvasott érték (számláló ?) (1 bájt)
+0BE88h - konzol output rutin címe (2 bájt), default: 0C1EEh
+0BE8Ah - kurzor állapot ( 0-> bekapcsolva  nem 0 -> kikapcsolva) (1 bájt)
+0BE8Bh - konzol output állapot (?) (000h - folyamatban  0FFh - kész (?)) (1 bájt)
+0BE8Ch - kurzor idõzítés közvetlenül a konzol output végrehajtása után (konzol output 002h -t ír ide) (1 bájt)
+0BE8Dh - kurzor idõzítés ha nincs konzolra írás (alapértéke 00Ah) (?) (1 bájt)
+0BE8Eh - kurzor villogási fázisa (0 -> nem látszik (?)) (1 bájt)
+0BE8Fh - karakter megjelenítési mód (000h - normál  0FFh - invertált) (1 bájt)
+
+;
+;	billentyûzetkezelõ változói
+;
+0BE90h - van érvényes karakter a 0BE94h címen (1 bájt)
+0BE91h - nem használt (fenntartva, hogy 0BE90h cím szavas utasításokkal is elérhetõ legyen, pl. ld bc,(0BE90h) ) (1 bájt)
+0BE92h - LOCK jelzés: 000h - a LOCK még nem volt lenyomva v. 0FFh - a LOCK már korábban is le volt nyomva (1 bájt)
+0BE93h - váltóbillentyûk (0-nincs/2-SHIFT/4-CTRL/8-ALT) állapota (1 bájt)
+0BE94h - lenyomott karakter kódja (1 bájt)
+0BE95h - a lenyomva tartott billentyû automatikus ismétlésének kezdési idõzítõje (DLY_KEY az induló értéke) (1 bájt)
+0BE96h - a lenyomva tartott billentyû automatikus ismétlési periódusának idõzítõje (RATE_KEY az induló értéke) (1 bájt)
+0BE97h - a legutoljára lenyomott billentyû sorának címe a feldolgozottsági mátrixban (2 bájt)
+0BE99h - a legutoljára lenyomott billentyû /a soron belüli bit aktív/ (1 bájt)
+0BE9Ah - billentyûzet mátrix az aktuálisan nyomva tartott gombokkal (az aktív billentyûk helyén 1-es bit van) (10 bájt)
+0BEA4h - billentyûzet mátrix a már feldolgozott nyomva tartott gombokkal (a gomb kódját már betöltötte 0BE94h-ba) (10 bájt)
+
+;
+;	soros port
+;
+0BEAEh - soros porti csatoló I/O báziscíme + 1 (USART üzemmód regiszter címe) (1 bájt)
+
+
+
+
+
+;
+;---------------------------------------------------
+;	Változók az U3 RAM-ban (BDOS)
+;---------------------------------------------------
+;
+
+
+0E200h - veremterület kezdete (SP értéke induláskor)
+
+;
+;	Adatok és változók a COMMAND.COM betöltéséhez
+;
+0E5CEh - használatlan FCB kitöltéséhez a fejléc (7 bájt)
+0E5D5h - a COMMAND.COM-ot tartalmazó meghajtó sorszáma (1->A  2->B ...) (1 bájt)
+0E5D6h - "COMMAND COM" szöveg (11 bájt)
+0E5E1h - FCB1 (csak a COMMAND.COM betöltéséhez) (48 bájt)
+0E611h - FCB2 (csak a COMMAND.COM betöltéséhez) (48 bájt)
+0E641h - útvonalnév string (csak a COMMAND.COM betöltéséhez) (2 bájt)
+0E643h - parancskeresési útvonal (?) (csak a COMMAND.COM betöltésekor, 1 db. szóköz) (1 bájt)
+0E644h - programkód kezdete
+...
+
+
+;
+;	Tényleges változó-terület
+;
+0E684h - Diszk-hibakezelõ szubrutin címe (2 bájt), = 0E5CBh
+0E686h - floppy változók báziscíme (0D080h), floppy RAM 0DFF5h -rõl átmásolva (2 bájt) /ide mutat IY (?)/
+0E688h - veremmutató /SP/ mentett értéke (pl. floppy rutin végrehajtásakor) (?)(2 bájt), = 00000h, 00048h-n lévõ rutin 02200h-ra állítja, 
+0E68Ah - diszk átviteli cím (default: 00080h) (2 bájt)
+0E68Ch - a rekord pufferben lévõ blokk aktuális meghajtószáma (diszk reset és fájl törlése után 0FFh) (1 bájt)
+0E68Dh - a rekord pufferben lévõ blokk DOS FCB +01Ah és +01Bh (nem dokumentált) mezõjének értéke (2 bájt)
+0E68Fh - a rekord pufferben lévõ blokk kezdetének rekordszáma (3 bájt)
+0E692h - a rekord pufferben lévõ rekordok száma (1 bájt)
+0E693h - rekord puffer:
+           12 rekord * 128 bájt (1536 bájt)
+0EC93h - bõvítési szám alsó bájtja (elsõ keresésnél) (1 bájt)
+0EC94h - 000h-> rekordméret kisebb 64-nél   0FFh-> rekordméret >= 64 bájt (1 bájt)
+0EC95h - felhasználói FCB címe /megnyitni kívánt FCB címe/ (?) (2 bájt)
+0EC97h - flag-ek (?), 5.bit - konzolkimenet a nyomtatóra is 0->tiltva 1->engedélyezve (1 bájt)
+0EC98h - konzolbemenetnél fájlból olvasott bájt, kimenetnél fájlba írandó bájt (1 bájt)
+0EC99h - konzol inputról olvasott karakter kódja (?) (a konzol input kiolvassa, majd nulláza) (1 bájt)
+0EC9Ah - karakteres oszloppozíció a képernyõn (2 bájt)
+0EC9Ch - karakteres oszloppozíció a nyomtatón (2 bájt)
+0EC9Eh - a szerkesztõ mezõ kezdõ oszloppozíciója (bal széle) /induláskor 0EC9Ah másolata/ (2 bájt)
+0ECA0h - aktuális beolvasott karakterek száma (?) (1 bájt)
+0ECA1h - aktuális felhasználói input puffer cím + 1 (?) (2 bájt)
+0ECA3h - a sorpufferbõl legutóbb kiolvasott szöveg kezdõcíme (?) (pl. kurzor fel/le váltáskor) (2 bájt) (induláskor 0ECABh)
+0ECA5h - sorpufferben az elsõ szabad hely címe (?) (2 bájt) (induláskor 0ECABh)
+0ECA7h - legutóbb a sorpufferbe másolt szöveg hossza (induláskor 000h-ra állítva, így ha <>0 akkor már vannak sorok a belsõ pufferben) (1 bájt)
+0ECA8h - aktuális szerkesztési oszloppozíció(?) /induláskor 0EC9Ah másolata/  (2 bájt)
+0ECAAh - a legutoljára kiolvasott (0ECA3h által mutatott) szöveg hossza (?), ha 000h akkor még nem volt kiolvasás (1 bájt)
+0ECABh - konzol input sorpuffere, az egyes sorokat a 00Dh bájt választja el (induláskor feltöltve 00Dh (RETURN) karakterekkel) (255 bájt)
+0EDA9h - sorpuffer utolsó bájtja
+0EDAAh - (nem használt)
+0EDABh - konzol-bemenetként megnyitott fájl FCB-je (48 bájt)
+0EDDBh - konzol-kimenetként megnyitott fájl FCB-je (48 bájt)
+0EE0Bh - program visszatérési hibakódja (1 bájt)
+0EE0Ch - írás-ellenõrzés jelzõ (VERIFY változó másolata): 000h -> engedélyezve   <>000h -> tiltva (1 bájt)
+0EE0Dh - megnyitni kívánt DOS típusú FCB másolata (U3-at késõbb a 0. lapra lapozva bemásolja a floppy RAM-ba) (37 bájt)
+0EE32h - keresési FISH FCB másolata következõ fájl kereséséhez (csak elsõ keresés után érvényes) (48 bájt)
+0EE62h - programkód kezdete
+...
+0EEBFh - Abort szubrutin címe (2 bájt) (egy "CALL NZ,xxxx" utasítás paramétere)
+
+
+
+
+
+;
+;--------------------------------------------------------
+;	Változók a floppy RAM-ban (BDOS és konzol I/O)
+;--------------------------------------------------------
+;
+
+;
+;	Kívülrõl is elérhetõ VT-DOS rendszerváltozók (FISH 01Ah funkcióval)
+;
+
+0D000h	- VT-DOS tranziens programok számára hozzáférhetõ terület (11 bájt)
+0D00Bh	- fenntartva a VT-DOS számára (10 bájt)
+0D015h	- SER_OK    (1 bájt)
+0D016h	- FORM      (1 bájt)
+0D017h	- BAUD      (1 bájt)
+0D018h	- nem dokumentált és nem használt (1 bájt)
+0D019h	- RATE_KEY  (1 bájt)
+0D01Ah	- LOCK_KEY  (1 bájt)
+0D01Bh	- DLY_KEY   (1 bájt)
+0D01Ch	- DSK_ERR   (1 bájt)
+0D01Dh	- ECHO      (1 bájt)
+0D01Eh	- CD_PROMPT (1 bájt) (CLI)
+0D01Fh	- DTFORM    (1 bájt)
+0D020h	- BOOT_DRV  (1 bájt)
+0D021h	- DEF_UNIT: aktuális (default) meghajtó sorszáma (1 bájt)
+0D022h	- STEP_RATE: meghajtók fejléptetési sebesség kódja (1 bájt)
+0D023h	- DSK_CHK: lemezazonosító ellenõrzése fájlmûveleteknél (1 bájt)
+0D025h	- VERIFY: írás után legyen-e ellenõrzés (1 bájt)
+0D026h	- ABB_ERR: a legutolsó .ABORT hibát okozó diszkhiba kódja (1 bájt)
+0D027h	- RND_0: 28 bites véletlenszám elsõ     7 bitje (a 7. bit mindig 0) (1 bájt)
+0D028h	- RND_1: 28 bites véletlenszám második  7 bitje (a 7. bit mindig 0) (1 bájt)
+0D029h	- RND_2: 28 bites véletlenszám harmadik 7 bitje (a 7. bit mindig 0) (1 bájt)
+0D02Ah	- RND_3: 28 bites véletlenszám negyedik 7 bitje (a 7. bit mindig 0) (1 bájt)
+
+
+
+;
+;	Belsõ rendszerváltozók
+;
+
+0DC85h - FCB1 (pl. megnyitni kívánt fájl FCB-je) (48 bájt) (a DOS FCB-je eltér a FISH FCB-jétõl, itt alakítja át)
+0DCB5h - FCB2 (pl. talált fájl meghatározott FCB-je) (48 bájt)
+0DCE5h - FCB3 (pl. átnevezéshez) (48 bájt)
+0DD15h - veremterület a U0,U1,U2,EXT/IOMEM lapozást használó FISH hívásoknál (200 bájt)
+...
+0DDDCh - veremterület teteje
+0DDDDh - bemásolt kódrészlet kezdete (megszakításkezelõ rutin) (35 bájt)
+0DE00h - 256 darab 0DDh bájt, megszakításkezelõ vektortáblája (célcím: 0DDDDh)
+0DF01h - további bemásolt rutinok (a ROM 0C10Bh címérõl) (100 bájt)
+0DF65h - nem használt, fenntartott (140 bájt)
+...
+0DFF1h - DISK_RAM_OK
+0DFF2h - DOSCART, ha 000h akkor BASIC-ben indul a rendszer, 0FFh-> sikerült betölteni a COMMAND.COM-ot (1 bájt)
+0DFF3h - (floppy SW)
+0DFF4h - STOP_FLAG másolata (-> 0FFh: CTRL-ESC-t nyomtak) (1 bájt)
+0DFF5h - floppy belsõ változóinak báziscíme (IY-ba kerül) (2 bájt)
+0DFF7h - (floppy SW)
+0DFF8h - floppy hibakezelõ függvény címe (2 bájt)
+0DFFAh - (floppy SW)
+0DFFBh - (floppy SW)
+0DFFCh - Port 6 másolata (1 bájt)
+0DFFDh - Port 5 másolata (1 bájt) (floppy SW nem használja)
+0DFFEh - Port 3 másolata (1 bájt)
+0DFFFh - P_SAVE_COPY (Port 2 másolatának a másolata) (1 bájt)
