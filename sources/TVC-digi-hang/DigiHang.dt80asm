@@ -1,0 +1,69 @@
+				; DigiHang - szimpla digitális hang lejátszó TVC-re
+                                ; Bertók Zsolt, BerySoft - 2022. június 15.
+				ORG	6639			; A program kezdőcíme
+				; BASIC fejléc
+				db	$0F,$0A,$0,$DD		; "10 PRINT" - basic token
+				db	' USR'			; " USR"
+				db	$96			; "("
+				db	'6659'			; "6659"
+				db	$95,$FF			; ")"
+				db	0,0,0,0,0		; így 20 byte a BASIC header
+                                ; hangjel tiltása
+	INIT			ld	A,(PORT_5_MEM_MIRROR)	; A regiszterbe az 5-ös port tükre
+				and	255-32-16               ; 5. bit (hangjel) és 4. bit (Hang IT) törlése 
+				ld	(PORT_5_MEM_MIRROR),A	; az új érték elmentése
+				out	(5),A			; érték kiküldése az 5-ös portra is
+				ld	A,(PORT_6_MEM_MIRROR)	; A regiszterbe a 6-os port tükre
+				and	128+64+2+1		; kinullázzuk a 2-5. biteket, az amlitúdót
+				ld	(PORT_6_MEM_MIRROR),A	; új érték elmentése
+				ld	C,A			; C regiszterbe is eltároljuk
+				; regiszterek előkészítése a lejátszáshoz
+				ld	HL,DIGI_SOUND		; HL a digi hang elejére mutat
+				ld	DE,DIGI_SOUND_LENGTH	; DE = digi hang hossza, ennyiszer fut majd le a lejátszó ciklus
+				; a lejátszó ciklusa
+	DIGI_PLAY_LOOP		ld	A,(HL)			; A regiszterben az aktuális digi hang
+				; felső 4 bit lejátszása
+				srl	A			; jobbra eltoljuk A regiszter bitjeit kétszer,
+				srl	A			; így a felső 4 bit kerül az 5-2. bitekre
+				and	32+16+8+4		; alsó-felső 2 bitet nullázzuk
+				ld	B,A			; B regiszterbe elmentjük A regiszer értékét
+				ld	A,C			; A regiszterben 6-os port elmentett értéke
+				or	B			; "rákeverjük" a digi hangot a 2-5. bitekre
+				out	(6),A			; kiküldjük az amlitúdó értéket a 6-os portra
+				; szünetet tartunk (DIGI_DELAY-t a frekvenciához kell állítani)
+				ld	B,DIGI_DELAY
+	DIGI_DELAY_1		djnz	DIGI_DELAY_1
+				; alsó 4 bit lejátszása
+				ld	A,(HL)			; A regiszterben a digi hang aktuális byte-ja				
+				sla	A			; balra eltoljuk A regiszter bitjeit kétszer,
+				sla	A			; így az alsó 4 bit kerül az 5-2. bitekre
+				and	32+16+8+4		; alsó-felső 2 bitet nullázzuk
+				ld	B,A			; B regiszterbe elmentjük A regiszer értékét
+				ld	A,C			; A regiszterben 6-os port elmentett értéke
+				or	B			; "rákeverjük" a digi hangot a 2-5. bitekre
+				out	(6),A			; kiküldjük az amlitúdó értéket a 6-os portra
+				; mintavételezésnek megfelelő szünetet tartunk ismét
+				ld	B,DIGI_DELAY
+	DIGI_DELAY_2		djnz	DIGI_DELAY_2
+				; ciklus vége
+				inc	HL			; HL a következő lejátszandó byte-ra mutat
+				dec	DE			; csökkentjük a hátralevő byte-ok számát
+				ld	A,D			; ellenőrizzük, hogy 
+				or	E			; nulla-e
+				jp	nz,DIGI_PLAY_LOOP	; ha nem, akkor ugrás a lejátszó ciklus elejére
+                                ; hangerő nullázása (némítás)
+				ld	A,C			; A regiszterbe a 6-os port értéke 0-ás hangerővel
+				ld	(PORT_6_MEM_MIRROR),A	; érték elmentése a port memória tükrébe
+				out	(6),A			; érték kküldése a 6-os portra is
+				; visszatérünk a BASIC-be, vagy a hívási helyre
+				ret				
+				; konstansok
+	PORT_5_MEM_MIRROR	equ	2834			; a 5-ös port tükörképe a memóriában
+	PORT_6_MEM_MIRROR	equ	2835			; a 6-os port tükörképe a memóriában
+	DIGI_SOUND_LENGTH	equ	3883			; a digi hang hossza byte-okban				
+	DIGI_DELAY              equ     15                      ; két hang közötti szünet hossza
+                                ; digi hang linkelése bináris include-ként
+				; minden byte-ja két digi hangot tartalmaz a felső és az alsó 4 biten
+	DIGI_SOUND		incbin	"Welcome-11KHz.bin"
+				; program vége
+				END				; A program vége. Elhagynató!

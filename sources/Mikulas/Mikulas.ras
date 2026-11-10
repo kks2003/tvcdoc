@@ -1,0 +1,183 @@
+/*
+ Mikulás - mikulás grafika, pixeles szöveg scrollozás, és zene lejátszás
+ VIDEOTON TV-Computer
+ Készítette: Bery
+ Verzió: 2024. december 7.
+*/
+program Mikulas;
+@use "GE"
+
+var
+	MikulasZX7 					: incbin("mikulas/Mikulas.ZX7");      // Mikulás grafika
+	CharSet							: incbin("mikulas/CharSet_GR16.bin"); // 118 byte x 6 sor: SPACE-Z; 1 karakter 2 byte széles és 6 pixel magas	
+	FrameNr             : byte = 0;
+	ScrollText          : string = ("BOLDOG MIKULAST MINDEN TV-COMPUTER CSOPORTTAGNAK! *** DEVELOPED WITH TRSE AND GAME ENGINE *** BERYSOFT 2024 *** ");
+	TEXT_LENGTH         : byte = 112; 								// a szöveg hossza
+	LetterPtr           : pointer of byte; 						// pointer, ami a szöveg következő karakterére mutat mindig
+	Letter              : array[2] of byte = (32, 0); // egy tömb az aktuális karakter kiírásához, aminek a 0. eleme a karalter, és utána egy lezáró 0 van
+	TextIndex           : byte = 0;                   // ez mutatja, hányadik karakternél járunk a szövegben, hogy lássuk, hogy mikor értünk a végére
+	// Zene
+	MusicPos            : integer = 0;
+	MusicPitch          : integer;
+	MusicDuration       : byte = 1;
+	MusicVolume         : byte;
+	MusicPlayChannel1   : boolean = False;
+	const MUSIC_DURATION: byte = 4; // egy hang ennyi cikluson át fog szólni (ennyiszer 20 ms)
+	// A zene 1. szólamának a "kottája"
+	MusicChannel1       : array[] of integer = (4095,4095,4095,4095,4095,4095,3847,4095,3800,4095,3816,4095,3847,4095,4095,4095,3847,4095,4095,4095,4095,
+																							4095,3847,4095,3874,4095,3898,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,3800,4095,3816,4095,3847,4095,4095,
+																							4095,3847,4095,4095,4095,3847,4095,4095,4095,3874,4095,3847,4095,3816,4095,4095,4095,3816,4095,4095,4095,4095,4095,4095,4095,3800,
+																							4095,4095,4095,3847,4095,4095,4095,3723,4095,4095,4095,3800,4095,4095,4095,3763,4095,4095,4095,3816,4095,4095,4095,4095,4095,4095,
+																							4095,4095,4095,4095,4095,3723,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,
+																							4095,4095,4095,4095,4095,4095,4095,4095,3847,4095,3800,4095,3816,4095,3847,4095,4095,4095,3847,4095,4095,4095,4095,4095,3847,4095,
+																							3874,4095,3898,4095,3723,4095,4095,4095,4095,4095,4095,4095,3723,4095,4095,4095,3800,4095,3816,4095,3847,4095,4095,4095,3847,4095,
+																							4095,4095,3847,4095,4095,4095,3874,4095,3847,4095,3816,4095,4095,4095,3816,4095,4095,4095,3723,4095,4095,4095,3800,4095,4095,4095,
+																							3847,4095,4095,4095,3723,4095,4095,4095,3800,4095,4095,4095,3763,4095,4095,4095,3816,4095,4095,4095,4095,4095,4095,4095,4095,4095,
+																							4095,4095,3723,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,
+																							4095,4095,4095,4095,3909,4095,4095,4095,3930,4095,4095,4095,3909,4095,4095,4095,3898,4095,4095,4095,3909,4095,4095,4095,3874,4095,
+																							4095,4095,3874,4095,4095,4095,4095,4095,4095,4095,3909,4095,4095,4095,3930,4095,4095,4095,3909,4095,4095,4095,3898,4095,4095,4095,
+																							3909,4095,4095,4095,3874,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,3930,4095,4095,4095,3946,4095,4095,4095,3930,4095,
+																							4095,4095,3920,4095,4095,4095,3930,4095,4095,4095,3898,4095,4095,4095,3898,4095,4095,4095,3898,4095,4095,4095,3898,4095,3909,4095,
+																							3930,4095,4095,4095,3909,4095,4095,4095,3898,4095,4095,4095,3874,4095,4095,4095,3847,4095,4095,4095,4095,4095,4095,4095,3847,4095,
+																							4095,4095,4095,4095,3847,4095,3800,4095,3816,4095,3847,4095,4095,4095,3847,4095,4095,4095,4095,4095,3847,4095,3874,4095,3898,4095,
+																							3909,4095,4095,4095,3909,4095,4095,4095,4095,4095,4095,4095,3800,4095,3816,4095,3847,4095,4095,4095,3847,4095,4095,4095,3847,4095,
+																							4095,4095,3985,4095,3847,4095,3816,4095,4095,4095,3816,4095,4095,4095,4095,4095,4095,4095,3800,4095,4095,4095,3847,4095,4095,4095,
+																							3723,4095,4095,4095,3800,4095,4095,4095,3763,4095,4095,4095,3816,4095,4095,4095,4095,4095,4095,4095,3898,4095,4095,4095,3909,4095,
+																							4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4003,4095,4095,4095,
+																							9999);
+  // A zene 2. szólamának a "kottája"
+  MusicChannel2       : array[] of integer = (4095,4095,4095,4095,4095,4095,4095,3349,4095,4095,4095,3598,4095,4095,4095,3349,4095,4095,4095,3598,4095,
+																							4095,4095,3537,4095,4095,4095,3652,4095,4095,4095,3537,4095,4095,4095,3652,4095,4095,4095,3349,4095,4095,4095,3598,4095,4095,4095,
+																							3349,4095,4095,4095,3598,4095,4095,4095,3537,4095,4095,4095,3652,4095,4095,4095,3537,4095,4095,4095,3626,4095,4095,4095,3349,4095,
+																							4095,4095,3503,4095,4095,4095,3208,4095,4095,4095,3503,4095,4095,4095,3431,4095,4095,4095,3537,4095,4095,4095,3099,4095,4095,4095,
+																							3431,4095,4095,4095,3349,4095,4095,4095,3503,4095,4095,4095,3099,4095,4095,4095,3503,4095,4095,4095,3349,4095,4095,4095,4095,4095,
+																							4095,4095,3349,4095,4095,4095,4095,4095,4095,4095,3349,4095,4095,4095,3503,4095,4095,4095,3349,4095,4095,4095,3503,4095,4095,4095,
+																							3537,4095,4095,4095,3652,4095,4095,4095,3537,4095,4095,4095,3652,4095,4095,4095,3349,4095,4095,4095,3503,4095,4095,4095,3349,4095,
+																							4095,4095,3503,4095,4095,4095,3537,4095,4095,4095,3652,4095,4095,4095,3537,4095,4095,4095,3626,4095,4095,4095,3349,4095,4095,4095,
+																							3503,4095,4095,4095,3208,4095,4095,4095,3503,4095,4095,4095,3431,4095,4095,4095,3537,4095,4095,4095,3099,4095,4095,4095,3431,4095,
+																							4095,4095,3349,4095,4095,4095,3503,4095,4095,4095,3099,4095,4095,4095,3598,4095,4095,4095,3349,4095,4095,4095,4095,4095,4095,4095,
+																							3503,4095,4095,4095,4095,4095,4095,4095,3503,4095,4095,4095,4095,4095,4095,4095,3503,4095,4095,4095,4095,4095,4095,4095,3537,4095,
+																							4095,4095,4095,4095,4095,4095,3537,4095,4095,4095,4095,4095,4095,4095,3537,4095,4095,4095,4095,4095,4095,4095,3537,4095,4095,4095,
+																							4095,4095,4095,4095,3652,4095,4095,4095,4095,4095,4095,4095,3652,4095,4095,4095,4095,4095,4095,4095,3652,4095,4095,4095,4095,4095,
+																							4095,4095,3431,4095,4095,4095,4095,4095,4095,4095,3431,4095,4095,4095,4095,4095,4095,4095,3431,4095,4095,4095,4095,4095,4095,4095,
+																							3503,4095,4095,4095,4095,4095,4095,4095,3431,4095,4095,4095,4095,4095,4095,4095,3431,4095,4095,4095,4095,4095,4095,4095,3099,4095,
+																							4095,4095,4095,4095,4095,4095,3349,4095,4095,4095,3598,4095,4095,4095,3349,4095,4095,4095,3598,4095,4095,4095,3537,4095,4095,4095,
+																							3652,4095,4095,4095,3537,4095,4095,4095,3652,4095,4095,4095,3349,4095,4095,4095,3598,4095,4095,4095,3349,4095,4095,4095,3598,4095,
+																							4095,4095,3537,4095,4095,4095,3652,4095,4095,4095,3537,4095,4095,4095,3626,4095,4095,4095,3349,4095,4095,4095,3503,4095,4095,4095,
+																							3208,4095,4095,4095,3349,4095,4095,4095,3431,4095,4095,4095,3208,4095,4095,4095,3099,4095,4095,4095,3431,4095,4095,4095,3349,4095,
+																							4095,4095,3503,4095,4095,4095,3099,4095,4095,4095,3431,4095,4095,4095,3349,4095,4095,4095,4095,4095,4095,4095,2603,4095,4095,4095,
+																							9999);
+
+
+// zene lejátszó eljárás
+procedure PlayMusic(); 
+begin
+	MusicPlayChannel1 := not MusicPlayChannel1; // ez mutatja, hogy az 1. vagy a 2. szólamot kell-e lejátszani éppen
+	Dec(MusicDuration); // hang megszólalási hosszának csökkentése
+	if (MusicDuration = 0) then // Ha nulla, akkor jön a következő hang lejátszása
+	begin
+		// a következő hang lejátszása
+		MusicPitch := MusicChannel1[MusicPos]; // a zene következő hangja
+		MusicDuration := MUSIC_DURATION; // az aktuális hang lejátszási hosszának beállítása
+		GE::Sound(MusicPitch); // a hang megszólaltatása
+		inc (MusicPos); // MusicPOs a következő hangra mutat
+		if (MusicChannel1[MusicPos] = 9999) then // a zene vége
+			MusicPos := 0; // kezdjük elölről
+	end
+	else // ha még nem nulla a MusicDuration, azaz tovább szól az aktuális hang
+	begin		
+		if MusicPlayChannel1 then
+		begin
+			MusicPitch := MusicChannel1[MusicPos]; 		// az 1. csatorna aktuális hangja
+			if (MusicPitch <> GE::SILENT_SOUND) then 	// ha nem szünet van éppen az 1. csatornán
+				GE::Sound(MusicPitch)										// az 1. csatorna aktuális hangjának megszólaltatása
+			else
+			  GE::Sound(MusicChannel2[MusicPos])			// ha a 1. csatornán éppen nincs hang, akkor az 2. csatorna hangjának megszólaltatása
+		end
+		else
+		begin
+			MusicPitch := MusicChannel2[MusicPos]; 		// a 2. csatorna aktuális hangja
+			if (MusicPitch <> GE::SILENT_SOUND) then 	// ha nem szünet van éppen a 2. csatornán
+				GE::Sound(MusicPitch)										// az 2. csatorna aktuális hangjának megszólaltatása
+			else
+			  GE::Sound(MusicChannel1[MusicPos])			// ha a 2. csatornán éppen nincs hang, akkor az 1. csatorna hangjának megszólaltatása
+		end;
+	end;
+end; /* PlayMusic */
+
+
+// A képernyő felső 6 sorának scrollozása balra, pixelenként
+//
+// Pixelek egy bájtban a Graphics 16 módban:
+// -------------------------------------------------
+// |  7. |  6. |  5. |  4. |  3. |  2. |  1. |  0. | <- bitek
+// -------------------------------------------------
+// | 128 | 64  | 32  | 16  |  8  |  4  |  2  |  1  | <- bitek értékei
+// -------------------------------------------------
+// |1p I |2p I |1p G |2p G |1p R |2p R |1p B |2p B | <- pixelek és színeik (1p: 1.pixel; 2p: 2.pixel; I: intensity; G: greeen; R: red; B: blue)
+// -------------------------------------------------
+procedure LeftScroll();
+begin
+	Asm("
+			ld  HL,GE_SCREEN_ADDR	// HL a képernyő első sorának első bájtjára mutat
+			ld  IYL,6       // 6 sor lesz scrollozva
+			ld  D,85        // érték a 2. pixel bitjeinek törléséhez
+			ld  E,170       // érték a 1. pixel bitjeinek törléséhez
+	scroll_lines:
+	    ld  B,63        // 63 bájt lesz scrollozva egy sorban
+	scroll_line_loop:
+	    ld  A,(HL)      // egy byte (4 pixel) beolvasása a képernyőről
+	    and	D 					// az 1. pixel bitjeinek törlése
+			rlca						// a 2. pixel bitjeinek eltolása balra, az 1. pixel bitjeire
+			ld	C,A					// C = az új 1. pixel (a balra eltolt 2. pixel)
+			inc	HL					// HL a következő byte-ra mutat a képernyőn
+			ld	A,(HL)			// a következő byte (2 pixel) a képernyőről
+			and	E 					// a 2. pixel bitjeinek törlése
+			rrca						// az 1. pixel bitjeinek eltolása jobbra, az 2. pixel bitjeire -> A = az új 2. pixel
+			or	C						// az új 1. és 2. pixel összemixelése egy byte-ra
+			dec HL          // HL az eredeti bájtra mutat a képernyőn
+			ld (HL),A       // kitesszük a scrollozott bájtot a képernyőre
+			inc HL          // HL a következő byte-ra mutat a képernyőn
+	    djnz scroll_line_loop
+	    inc HL          // HL a következő sor első bájtjára mutat a képernyőn
+	    dec IYL         // csökkentjük a hátralevő sorok számát
+	    jp nz,scroll_lines // ha nem nulla, ugrunk a folytatásra	    
+			");
+end; /* Scroll */
+																							
+  
+begin	
+	GE::Init(GE::DIRECT_TO_SCREEN); 	// Game Engine init - direkt a képernyőre dolgozunk
+	GE::SetMemory(GE::MEM_VID_ON);		// VIDEORAM belapozása, hogy tudjuknk rá kitenni grafikát
+	GE::SetGraphics(GE::GRAPHICS16); 	// Graphics 16 grafikus mód beállítása
+	GE::InitCharSet(#CharSet, 118, 2, 6); // karakterkészlet inicializálása
+	GE::ZX7Decompress(#MikulasZX7, GE::SCREEN_ADDR+10*GE::SCREEN_WIDTH); // Kép kitömörítése a képernyő 10. sorától
+	LetterPtr := #ScrollText; 				// a szövegre mutató pointer beállítása a szöveg memóriacímére, azaz a szöveg elejére
+  // Zene inicializálása
+  GE::SoundOff();             // hang kikapcsolása, hogy a hangerő állítás miatt semmiképp ne legyen valami fura hang
+  GE::Volume(GE::MAX_VOLUME); // hangerő beállítása      
+  GE::SetRasterInterruptPos(10);	// raszter-megszakítás pozíciójának beállítása a 10. sorra
+  // Főciklus
+  while (true) do
+  begin
+  	GE::WaitForSync(); 	// megvárjuk a képernyőszinkront, azaz a raster-megszakítást
+	  LeftScroll(); 			// a szövegterület scrollozása
+	  PlayMusic();				// zenelejátszás
+	  // Új betű kiíírás
+		Inc(FrameNr);				// növeljük, hogy hány képkockája fut a program
+	  if FrameNr = 4 then // ha ez már 4, akkor 4 pixelnyit haladt a scrollozás, ami 1 betű szélesség, így ki kell tenni egy új betűt
+	  begin
+		  FrameNr := 0;     							// nullázzuk a képkocka számlálót
+		  Letter[0] := LetterPtr[0]; 			// a Letter tömb 0. elemét beállítjuk a következő betűre, amire a LetterPtr mutat
+		  GE::WriteText(61, 0, #Letter); 	// kitesszük a következő betűt a képernyő tetejének jobb szélére
+		  Inc (LetterPtr); 								// növeljük a LetterPtr-t, hogy a következő betűre mutasson majd legközelebb
+	    Inc (TextIndex);	    					// növeljük a TextIndex változót
+	    if (TextIndex >= TEXT_LENGTH) then // ha elértük a szöveg végét
+	    begin
+		    // elölről kezdjük a szöveget
+	    	LetterPtr := #ScrollText; // a szövegre mutató pointer beállítása a szöveg memóriacímére, azaz a szöveg elejére
+	    	TextIndex := 0; 					// a szöveg következő betűjére mutató index a 0. karakterra mutat, azaz a szöveg elejére
+	    end;
+	  end;
+  end;
+end.
