@@ -1,0 +1,484 @@
+﻿                                   ORG                 6639                          ; BASIC START ADDRESS
+;{BASIC Header
+                                   DB                  $0F,$0A,$0,$DD                ; "10 PRINT" - basic token
+                                   DB                  ' USR'                        ; " USR"
+                                   DB                  $96                           ; "("
+                                   DB                  '6659'                        ; "6659"
+                                   DB                  $95,$FF                       ; ")"
+                                   DB                  0,0,0,0,0                     ; 5 times 0 to start at 6659 address
+;
+; All variable is stored in register
+; IX: Points to Melody Record
+; D,E: downcounter for two frequencies in actual record
+; B: duration downcounter in actual record
+; H,L: square waveform mixing registers
+;
+
+                                   DI                                                ; <- 6659 IT disabled
+                                   PUSH                IX                            ; save for basic                       
+                                   XOR                 A                             ; a = 0
+                                   OUT                 (5),A                         ; Sound IT disabled, sound is OFF
+                                   LD                  C,A                           
+                                   LD                  IX,MELODY                     
+                                   
+               NEXT_RECORD         XOR                 A                             
+                                   LD                  C,A                           
+                                   LD                  H,A                           
+                                   LD                  L,A                           
+                                   LD                  D,(IX+0)                      ; freq1 -> D
+                                   LD                  E,(IX+1)                      ; freq2 -> E                         
+                                   LD                  B,(IX+2)                      ; duration -> B
+;
+; LOOP is fix 252 cycle long. All conditional relative jump is time balanced
+;
+               LOOP                LD                  A,H                           ; downmix chn1 + 2
+                                   ADD                 A,L                           
+                                   RR                  A                             ; divide by 2
+                                   AND                 60                            ; mask with 00111100 
+                                   OR                  1                             ; in 4 color mode
+                                   OUT                 (6),A                         ; write mixed value to the D/A port     
+                                   
+                                   INC                 D                             ; if freq = 0 then NOSOUND for chn1
+                                   DEC                 D                             
+                                   JR                  Z,TIMING_BALANCE1             
+                                   LD                  A,L                           ; (4) generate square waveform for CHN1
+                                   XOR                 60                            ; (7)  
+                                   DEC                 D                             ; (4) check freq counter
+                                   JR                  NZ,TIMING_BALANCE11           ; (12)
+                                   LD                  L,A                           ; (4)
+                                   LD                  D,(IX+0)                      ; (19) reset freq1 counter
+                                   JR                  LOOP1                         ; (12)
+               TIMING_BALANCE1     LD                  A,(IX+0)                      ; waste (27) cycle to balance timing
+                                   NOP                                               
+                                   NOP                                               
+               TIMING_BALANCE11    LD                  A,(IX+0)                      ; waste (35) cycle to balance timing                                     
+                                   NOP                                               
+                                   NOP                                               
+                                   NOP                                               
+                                   NOP                                               
+                                   
+               LOOP1               INC                 E                             ; if freq = 0 then NOSOUND for cnh2
+                                   DEC                 E                             
+                                   JR                  Z,TIMING_BALANCE2             
+                                   LD                  A,H                           ; (4) generate square waveform for CHN2
+                                   XOR                 60                            ; (7)  
+                                   DEC                 E                             ; (4) check freq counter
+                                   JR                  NZ,TIMING_BALANCE22           ; (12)
+                                   LD                  H,A                           ; (4)
+                                   LD                  E,(IX+1)                      ; (19) reset freq2 counter
+                                   JR                  LOOP2                         ; (12)
+               TIMING_BALANCE2     LD                  A,(IX+0)                      ; waste (27) cycle to balance timing
+                                   NOP                                               
+                                   NOP                                               
+               TIMING_BALANCE22    LD                  A,(IX+0)                      ; waste (35) cycle to balance timing                                     
+                                   NOP                                               
+                                   NOP                                               
+                                   NOP                                               
+                                   NOP                                               
+                                   
+               LOOP2               DEC                 C                             ; duration downcounter                
+                                   JR                  NZ,GO_TO_LOOP                 ; count down (duration * 256)
+                                   DJNZ                GO_TO_LOOP2                   ; (13)
+                                   JR                  NEXT                          ; (12)                   
+               GO_TO_LOOP          NOP                                               ; waste (24) cycle to balance timing
+                                   NOP                                               
+                                   NOP                                               
+               GO_TO_LOOP2         NOP                                               
+                                   NOP                                               
+                                   NOP                                               
+                                   JP                  LOOP                          
+               NEXT                LD                  BC,3                          ; IX = IX + 3 (next melody record) 
+                                   ADD                 IX,BC                         
+                                   LD                  A,(IX+0)                      ; check end of music (255)
+                                   INC                 A                             
+                                   JR                  Z,FINISH                      
+                                   JP                  NEXT_RECORD                   
+                                   
+               FINISH              POP                 IX                            
+                                   EI                                                
+                                   RET                                               
+                                   
+                                   ; example melody 1.
+               MELODY              DB                  169,0,8                       
+                                   DB                  113,0,8                       
+                                   DB                  106,0,8                       
+                                   DB                  113,0,8                       
+                                   DB                  84,0,8                        
+                                   DB                  113,0,8                       
+                                   DB                  127,0,8                       
+                                   DB                  113,0,8                       
+                                   
+                                   DB                  169,0,8                       
+                                   DB                  113,0,8                       
+                                   DB                  106,0,8                       
+                                   DB                  113,0,8                       
+                                   DB                  84,0,8                        
+                                   DB                  113,0,8                       
+                                   DB                  127,0,8                       
+                                   DB                  113,0,8                       
+                                   
+                                   DB                  169,21,8                      
+                                   DB                  113,20,8                      
+                                   DB                  106,17,8                      
+                                   DB                  113,20,8                      
+                                   DB                  84,17,8                       
+                                   DB                  113,20,8                      
+                                   DB                  127,21,8                      
+                                   DB                  113,28,8                      
+                                   
+                                   DB                  169,21,8                      
+                                   DB                  113,20,8                      
+                                   DB                  106,17,8                      
+                                   DB                  113,20,8                      
+                                   DB                  84,17,8                       
+                                   DB                  113,20,8                      
+                                   DB                  127,21,8                      
+                                   DB                  113,21,8                      
+                                   
+                                   DB                  169,21,8                      
+                                   DB                  113,20,8                      
+                                   DB                  106,17,8                      
+                                   DB                  113,20,8                      
+                                   DB                  84,17,8                       
+                                   DB                  113,20,8                      
+                                   DB                  127,21,8                      
+                                   DB                  113,28,8                      
+                                   
+                                   DB                  169,21,8                      
+                                   DB                  113,20,8                      
+                                   DB                  106,17,8                      
+                                   DB                  113,20,8                      
+                                   DB                  84,17,8                       
+                                   DB                  113,20,8                      
+                                   DB                  127,21,8                      
+                                   DB                  113,21,8                      
+                                   
+                                   DB                  75,19,8                       
+                                   DB                  50,18,8                       
+                                   DB                  47,16,8                       
+                                   DB                  50,18,8                       
+                                   DB                  38,16,8                       
+                                   DB                  50,18,8                       
+                                   DB                  56,19,8                       
+                                   DB                  50,21,8                       
+                                   
+                                   DB                  75,19,8                       
+                                   DB                  50,18,8                       
+                                   DB                  47,16,8                       
+                                   DB                  50,18,8                       
+                                   DB                  38,16,8                       
+                                   DB                  50,18,8                       
+                                   DB                  56,19,8                       
+                                   DB                  50,19,8                       
+                                   
+                                   DB                  75,19,8                       
+                                   DB                  50,18,8                       
+                                   DB                  47,16,8                       
+                                   DB                  50,18,8                       
+                                   DB                  38,16,8                       
+                                   DB                  50,18,8                       
+                                   DB                  56,19,8                       
+                                   DB                  50,21,8                       
+                                   
+                                   DB                  75,19,8                       
+                                   DB                  50,18,8                       
+                                   DB                  47,16,8                       
+                                   DB                  50,18,8                       
+                                   DB                  38,16,8                       
+                                   DB                  50,18,8                       
+                                   DB                  56,19,8                       
+                                   DB                  50,19,8                       
+                                   
+                                   DB                  169,21,8                      
+                                   DB                  113,20,8                      
+                                   DB                  106,17,8                      
+                                   DB                  113,20,8                      
+                                   DB                  84,17,8                       
+                                   DB                  113,20,8                      
+                                   DB                  127,21,8                      
+                                   DB                  113,28,8                      
+                                   
+                                   DB                  169,21,8                      
+                                   DB                  113,20,8                      
+                                   DB                  106,17,8                      
+                                   DB                  113,20,8                      
+                                   DB                  84,17,8                       
+                                   DB                  113,20,8                      
+                                   DB                  127,21,8                      
+                                   DB                  113,21,16                     
+                                   
+                                   DB                  0,0,96                        ; 2 sec break between melodies
+                                   
+                                   ; example melody 2.
+                                   DB                  169,84,240                    ; intro sound effect
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  71,21,2                       
+                                   DB                  71,18,2                       
+                                   DB                  71,21,2                       
+                                   DB                  71,18,2                       
+                                   DB                  71,21,2                       
+                                   DB                  71,18,2                       
+                                   DB                  71,21,2                       
+                                   DB                  71,18,2                       
+                                   DB                  127,42,2                      
+                                   DB                  127,32,2                      
+                                   DB                  127,42,2                      
+                                   DB                  127,32,2                      
+                                   DB                  127,42,2                      
+                                   DB                  127,32,2                      
+                                   DB                  127,42,2                      
+                                   DB                  127,32,2                      
+                                   DB                  75,19,2                       
+                                   DB                  75,16,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,16,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,16,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,16,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,14,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,14,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,14,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,14,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  71,21,2                       
+                                   DB                  71,18,2                       
+                                   DB                  71,21,2                       
+                                   DB                  71,18,2                       
+                                   DB                  71,21,2                       
+                                   DB                  71,18,2                       
+                                   DB                  71,21,2                       
+                                   DB                  71,18,2                       
+                                   DB                  127,42,2                      
+                                   DB                  127,32,2                      
+                                   DB                  127,42,2                      
+                                   DB                  127,32,2                      
+                                   DB                  127,42,2                      
+                                   DB                  127,32,2                      
+                                   DB                  127,42,2                      
+                                   DB                  127,32,2                      
+                                   DB                  75,19,2                       
+                                   DB                  75,16,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,16,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,16,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,16,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,14,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,14,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,14,2                       
+                                   DB                  75,19,2                       
+                                   DB                  75,14,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  84,42,2                       
+                                   DB                  84,36,2                       
+                                   DB                  169,84,240                    
+                                   
+                                   DB                  0,0,96                        ; 2 sec break between melodies
+                                   
+                                   ; example melody 3.
+
+                                   DB                  14,15,1                       ; intro sound effect
+                                   DB                  15,16,1                       
+                                   DB                  16,17,1                       
+                                   DB                  17,18,1                       
+                                   DB                  18,19,1                       
+                                   DB                  19,20,1                       
+                                   DB                  20,21,1                       
+                                   DB                  21,22,1                       
+                                   DB                  22,23,1                       
+                                   DB                  23,24,1                       
+                                   DB                  24,35,1                       
+                                   DB                  25,36,1                       
+                                   DB                  26,37,1                       
+                                   DB                  27,38,1                       
+                                   DB                  28,39,1                       
+                                   DB                  29,30,1                       
+                                   DB                  30,31,1                       
+                                   DB                  31,32,1                       
+                                   DB                  32,33,1                       
+                                   DB                  33,34,1                       
+                                   DB                  34,35,1                       
+                                   DB                  35,36,1                       
+                                   DB                  36,37,1                       
+                                   DB                  37,38,1                       
+                                   DB                  38,39,1                       
+                                   DB                  39,40,1                       
+                                   DB                  40,41,1                       
+                                   DB                  41,42,1                       
+                                   DB                  42,43,1                       
+                                   DB                  43,44,1                       
+                                   DB                  44,45,1                       
+                                   DB                  45,46,1                       
+                                   DB                  46,47,1                       
+                                   DB                  47,48,1                       
+                                   DB                  48,49,1                       
+                                   DB                  49,50,1                       
+                                   DB                  50,51,1                       
+                                   DB                  51,52,1                       
+                                   DB                  52,53,1                       
+                                   DB                  53,54,1                       
+                                   DB                  54,55,1                       
+                                   DB                  55,56,1                       
+                                   DB                  56,57,1                       
+                                   DB                  57,58,1                       
+                                   DB                  58,59,1                       
+                                   DB                  59,60,1                       
+                                   DB                  60,61,1                       
+                                   DB                  61,62,1                       
+                                   DB                  62,63,1                       
+                                   DB                  63,64,1                       
+                                   DB                  64,65,1                       
+                                   DB                  65,66,1                       
+                                   DB                  66,67,1                       
+                                   DB                  67,68,1                       
+                                   DB                  68,69,1                       
+                                   DB                  69,70,1                       
+                                   DB                  70,71,1                       
+                                   DB                  71,72,1                       
+                                   DB                  72,73,1                       
+                                   DB                  73,74,1                       
+                                   DB                  74,75,1                       
+                                   DB                  75,76,1                       
+                                   DB                  76,77,1                       
+                                   DB                  77,78,1                       
+                                   DB                  78,79,1                       
+                                   DB                  79,80,1                       
+                                   DB                  80,81,1                       
+                                   DB                  81,82,1                       
+                                   DB                  82,83,1                       
+                                   DB                  83,84,1                       
+                                   
+                                   DB                  21,42,7                       
+                                   DB                  21,42,7                       
+                                   DB                  14,42,7                       
+                                   DB                  0,42,7                        
+                                   DB                  16,42,7                       
+                                   DB                  14,47,7                       
+                                   DB                  16,42,7                       
+                                   DB                  18,42,7                       
+                                   DB                  21,42,7                       
+                                   DB                  0,42,7                        
+                                   DB                  18,42,7                       
+                                   DB                  18,42,7                       
+                                   DB                  21,42,7                       
+                                   DB                  21,47,7                       
+                                   DB                  28,42,7                       
+                                   DB                  0,42,7                        
+                                   DB                  21,47,7                       
+                                   DB                  21,47,7                       
+                                   DB                  14,47,7                       
+                                   DB                  0,47,7                        
+                                   DB                  16,47,7                       
+                                   DB                  14,47,7                       
+                                   DB                  16,42,7                       
+                                   DB                  18,42,7                       
+                                   DB                  21,63,7                       
+                                   DB                  0,63,7                        
+                                   DB                  18,63,7                       
+                                   DB                  18,63,7                       
+                                   DB                  21,63,7                       
+                                   DB                  21,47,7                       
+                                   DB                  28,42,7                       
+                                   DB                  0,42,7                        
+                                   
+                                   DB                  255                           ; end of melody records
+                                   
+                                   
+                                   
+                                   
+                                   END                                               
+    ; Melody record structure
+	; -----------------------
+	; byte1			byte2			byte3					
+	; -------------------------------------------
+	; freq1			freq2			duration			
+	; 14..190						1 = 20 msec			
+	; 255 = end of melody			96 = 2 sec	
+	; 0=nosound						239 = 5 sec   
+    ; -------------------------------------------
+    ;
+    ; For the sound notes see the frequency divider table below  
+    ;                               
+	;Note	Frequency (Hz)	Divider	delta frequency (Hz)
+	;C1		32,7			190		-0,07
+	;C#1	34,65			179		-0,01
+	;D1		36,71			169		-0,02
+	;D#1	38,89			159		0,11
+	;E1		41,2			150		0,14
+	;F1		43,65			142		0,01
+	;F#1	46,25			134		0,02
+	;G1		49				127		-0,18
+	;G#1 	51,91			119		0,19
+	;A1		55				113		-0,13
+	;A#1 	58,27			106		0,22
+	;B1		61,74			100		0,26
+	;C2		65,41			95		-0,14
+	;C#2 	69,3			89		0,37
+	;D2		73,42			84		0,39
+	;D#2 	77,78			80		-0,28
+	;E2		82,41			75		0,26
+	;F2		87,31			71		0,02
+	;F#2 	92,5			67		0,04
+	;G2		98				63		0,42
+	;G#2 	103,83			60		-0,49
+	;A2		110				56		0,72
+	;A#2 	116,54			53		0,45
+	;B2		123,47			50		0,54
+	;C3		130,81			47		1,11
+	;C#		138,59			45		-0,8
+	;D3		146,83			42		0,8
+	;D#3	155,56			40		-0,55
+	;E3		164,81			38		-1,64
+	;F3		174,61			36		-2,38
+	;F#3	185				34		-2,64
+	;G3		196,002			32		-2,24
+	;G#3 	207,654			30		-0,97
+	;A3		220,002			28		1,44
+	;A#3 	233,082			27		-3,44
+	;B3		246,941			25		1,07
+	;C4		261,637			24		-3,29
+	;C#4	277,187			22		4,65
+	;D4		293,668			21		1,59
+	;D#4	311,139			20		-1,12
+	;E4		329,636			19		3,3
+	;F4		349,23			18		-4,76
+	;F#4	369,99			17		5,26
+	;G4		392				16		-4,48
+	;G#4 	415,3			15		1,94
+	;A4		440				14		2,89

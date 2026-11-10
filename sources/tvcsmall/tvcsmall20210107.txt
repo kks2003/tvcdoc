@@ -1,0 +1,13 @@
+Nem a legszebb kód amit írtam, de a sebessége meggyőző.
+Problémák:
+- önmagát módosító kód, ami 28 év után módosításkor engem is megviccelt néhány helyen (nem javaslom)
+- rövid cimkenevek,
+- makrózás hiánya,
+- kevés komment.
+Az eredeti EP128-ra készült, pár óra alatt alakítottam át TVC-re, néhány helyen vannak benne EP maradványok. 
+A TVC lehetőségeit most tanulom.
+Ami érdekes lehet benne:
+- gyors képtörlés,
+- gyors vonalhúzó (igaz csak 1 színnel),
+- 8 btes előjeles aritmetika (szorzótábla, összeadás),
+- 3D forgatás.

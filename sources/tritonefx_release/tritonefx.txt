@@ -1,0 +1,11 @@
+Sziasztok!
+Ezt az eredetileg ZX spectrumra írt három szólamú 1 bites PCM zenét lejátszó programot
+
+https://github.com/utz82/ZX-Spectrum-1-Bit-Routines/tree/master/tritonefx
+
+portoltam át TVC-re pusztán kíváncsiságból.
+
+A hangminőségről csak annyit, hogy a ZX Spectrumnak megfelelően 1 bites. Érdekessége, hogy a zene leíró rekordok ugrótáblák a programra. A progi a stack pointert használja a zene szekvenciák és a patternek betöltéséhez, mivel a stackből 16 bites regisztereket POP utasítással feltölteni a legkevésbé cpu költséges művelet, mindössze 10 ciklus.
+
+2020.05.02 Szalontai Béla
+

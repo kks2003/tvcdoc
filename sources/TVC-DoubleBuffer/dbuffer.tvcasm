@@ -1,0 +1,254 @@
+﻿                              ; CRTC double buffer - Videoton TV-Computer - Zsolt Bertók, 2020
+                              ; Verzió: 2020.04.25.
+
+                                   ORG                      6639                               ; TVC programok kezdőcíme
+                              ;{BASIC Header
+                                   DB                       $0F,$0A,$0,$DD                     ; "10 PRINT" - basic token
+                                   DB                       ' USR'                             ; " USR"
+                                   DB                       $96                                ; "("
+                                   DB                       '6659'                             ; "6659"
+                                   DB                       $95,$FF                            ; ")"                         
+                                   DB                       0,0,0,0,0                          ; így 20 byte a BASIC header, a kód pedig 6659-nél ($1A03) kezdődik
+                              ;}
+                              
+                                   JP                       INIT                               ; <- 6659 ($1A03) memóriacím (a BASIC header ezt hívja meg a "10 PRINT USR(6659)" utasítással     
+                                   
+                              ;{Konstansok
+                              ;{szín és grafikus mód konstansok
+                              ; Border color codes (same in all graphics modes)
+          BORDER_BLACK             EQU                      0                                  
+          BORDER_DARKBLUE          EQU                      2                                  
+          BORDER_DARKRED           EQU                      8                                  
+          BORDER_DARKMAGENTA       EQU                      10                                 
+          BORDER_DARKGREEN         EQU                      32                                 
+          BORDER_DARKCYAN          EQU                      34                                 
+          BORDER_DARKYELLOW        EQU                      40                                 
+          BORDER_GRAY              EQU                      42                                 
+          BORDER_BLACK2            EQU                      128                                
+          BORDER_BLUE              EQU                      130                                
+          BORDER_RED               EQU                      136                                
+          BORDER_MAGENTA           EQU                      138                                
+          BORDER_GREEN             EQU                      160                                
+          BORDER_CYAN              EQU                      162                                
+          BORDER_YELLOW            EQU                      168                                
+          BORDER_WHITE             EQU                      170                                
+                              ; Graphics modes
+          GRAPHICS2                EQU                      0                                  
+          GRAPHICS4                EQU                      1                                  
+          GRAPHICS16               EQU                      2                                  
+                              ;}
+
+                              ;{Keyboard és joystick konstansok
+          KEYBOARD_ROW_SELECT_PORT EQU                      3                                  
+          KEY_READ_PORT            EQU                      88                                 
+                              ; billentyűzet mátrix                        ;                   |7.bit|6.bit|5.bit|4.bit|3.bit|2.bit|1.bit|0.bit|
+          KEYBOARD_0               EQU                      2897                               ; bill. mátrix 0.sor: 4 ! | 1 ' |  Í  | 6 / | 0 & | 2 " | 3 + | 5 % |
+          KEYBOARD_1               EQU                      2898                               ; bill. mátrix 1.sor: 7 = |  Ö  |  Ó  | É # |  Ü  | 9 ) | 8 ( | ^ ~ |        
+          KEYBOARD_2               EQU                      2899                               ; bill. mátrix 2.sor:  R  |  Q  | @ ' |  Z  | ; $ |  W  |  E  |  T  |
+          KEYBOARD_3               EQU                      2900                               ; bill. mátrix 3.sor:  U  |  P  |  Ú  | [ { |  Ő  |  O  |  I  | ] } |
+          KEYBOARD_4               EQU                      2901                               ; bill. mátrix 4.sor:  F  |  A  | < > |  H  | \ | |  S  |  D  |  G  |
+          KEYBOARD_5               EQU                      2902                               ; bill. mátrix 5.sor:  J  |  É  |  Ü  | Ret |  Á  |  L  |  K  | Del |
+          KEYBOARD_6               EQU                      2903                               ; bill. mátrix 6.sor:  V  |  Y  |Lock |  N  |Shift|  X  |  C  |  B  |
+          KEYBOARD_7               EQU                      2904                               ; bill. mátrix 7.sor:  M  |  =  |Space|Ctrl | Esc | : . | ? , | Alt |
+          JOY1_STATE               EQU                      2905                               ; bill. mátrix 8.sor:  -  |Left |Right| Acc |Fire |Down | Up  | Ins |
+          JOY2_STATE               EQU                      2906                               ; bill. mátrix 9.sor:  -  |Left |Right| Acc |Fire |Down | Up  |  -  |     
+                              ; Joystick irány bitek a mátrixban
+          JOY_LEFT                 EQU                      64                                 
+          JOY_RIGHT                EQU                      32                                 
+          JOY_DOWN                 EQU                      4                                  
+          JOY_UP                   EQU                      2                                  
+          JOY_FIRE                 EQU                      8                                  
+                              ; Billentyűzet bitek a mátrixban
+          KEY_DEL                  EQU                      1                                  
+          KEY_ESC                  EQU                      8                                  
+          KEY_RETURN               EQU                      16                                 
+          KEY_SPACE                EQU                      32                                 
+                              ;}
+
+                              ;{CRTC 6845 konstansok
+          CRTC_REG_PORT            EQU                      $70                                ; CRTC regiszter kiválasztó port                           
+          CRTC_DATA_PORT           EQU                      $71                                ; CRTC regiszter adat port                    
+          CRTC_SCREEN_CHAR_LINES   EQU                      6                                  ; CRTC megjelenített karaktersorok száma a képernyőn
+          CRTC_V_SYNC_POS          EQU                      7                                  ; CRTC függőleges szinkronpozíció - 1
+          CRTC_CUR_START_CHAR      EQU                      10                                 ; CRTC cursor-megszakítás kezdő karaktere a sorban (számolása: a függőleges pozíció (Y) 4-el történő osztásának a maradéka)
+          CRTC_CUR_END_CHAR        EQU                      11                                 ; CRTC cursor-megszakítás befejező karaktere a sorban (ugyanazt kell kiküldeni rá, mint a CRTC_CUR_START_CHAR-ra)
+          CRTC_SCREEN_START_HI     EQU                      12                                 ; CRTC megjelenítés kezdőcím felső byte (kezdőcím: 0 - 255*64 -> 255 sor, soronként 64 byte; alapértelmezett értéke: 0)
+          CRTC_SCREEN_START_LO     EQU                      13                                 ; CRTC megjelenítés kezdőcím alsó byte
+          CRTC_CURSOR_POS_HI       EQU                      14                                 ; CRTC cursor-megszakítás pozíció felső byte (High)
+          CRTC_CURSOR_POS_LO       EQU                      15                                 ; CRTC cursor-megszakítás pozíció alsó byte (Low)
+                              ;}
+                              
+                         	  ;{System változó és konstansok
+          VRAM_START_ADDR          EQU                      $8000                              ; VIDEORAM kezdőcím - U2: 32768 ($8000)     
+          SCREEN_WIDTH             EQU                      64                                 ; képernyő szélessége bájtokban
+          CRTC_CHAR_LINE_LENGTH    EQU                      64                                 
+          SCREEN_HEIGHT            EQU                      240                                ; képernyő magassága pixelben
+          P_SAVE                   EQU                      3                                  ; memória lapozás memória tükre
+          MEM_PAGES_PORT           EQU                      2                                  ; memória lapozás beállítás portja
+          GRAPH_MODE               EQU                      $0B13                              ; GRAPHICS rendszerváltozó - a grafikus mód beállításának memóriacíme (a 6-os port tükre)
+          GRAPHICS_MODE_PORT       EQU                      6                                  ; 0-1. bitek: graphics mode - 0: Graphics 2; 1: Graphics 4; 2: Graphics 16
+          BORDER                   EQU                      $0B4F                              ; BORDER rendszerváltozó
+          BORDER_PORT              EQU                      $0                                 ; BORDER port
+                         	  ;}                                                                                                                                                     
+                              ;} // Konstansok
+
+                              ;{Változók
+          SCREEN_NR                DB                       0                                  ; buffer sorszám - 1 vagy 2
+                              ;}
+                                                       	  
+                              ;{Init
+          INIT                     LD                       C,GRAPHICS16                       ; C = Graphics Mode
+                                   RST                      $30                                ; $30 system call                              
+                                   DB                       $4                                 ; set VMODE                              
+                              ; Border beállítása
+                                   LD                       A,BORDER_DARKBLUE                  
+                                   LD                       (BORDER),A                         ; keret színének beállítása                              
+                                   CALL                     SET_VID_ON                         ; VRAM belapozása  
+                              ; teszt képernyő előkészítése  
+                              ; Piros 
+                                   LD                       HL,VRAM_START_ADDR                 ; FILL_RECT kezdőcím                              
+                                   LD                       D,SCREEN_WIDTH                     ; szélesség byte-okban
+                                   LD                       E,128                              ; magasság pixelekben
+                                   LD                       BC,0                               ; 64 - szélesség
+                                   LD                       A,128+64+8+4                       ; kitöltő minta (Red)
+                                   CALL                     FILL_RECT                          
+                              ; write number "1"
+                                   LD                       BC,$0101                           ; karakter pozíció beállítása - B: oszlop (1-16/32/64); C: sor (1-24)
+                                   RST                      $30                                ; RST 30 system call
+                                   DB                       $3                                 ; BTEXT - karakterpozíció beállítása
+                                   LD                       C,49                               ; "1" karakter kódja
+                                   RST                      $30                                ; RST 30 system call
+                                   DB                       $1                                 ; VID_CHOUT - egy karakter kiírása az aktuális pozícióba
+                              ; Zöld
+                                   LD                       HL,VRAM_START_ADDR+(128*SCREEN_WIDTH) ; FILL_RECT kezdőcím                                                            
+                                   LD                       D,SCREEN_WIDTH                     ; szélesség byte-okban
+                                   LD                       E,128                              ; magasság pixelekben
+                                   LD                       BC,0                               ; 64 - szélesség
+                                   LD                       A,128+64+32+16                     ; kitöltő minta (Red)
+                                   CALL                     FILL_RECT                          
+                              ; write number "2"
+                                   LD                       BC,$100E                           ; karakter pozíció beállítása - B: oszlop (1-16/32/64); C: sor (1-24)
+                                   RST                      $30                                ; RST 30 system call
+                                   DB                       $3                                 ; BTEXT - karakterpozíció beállítása
+                                   LD                       C,50                               ; "1" karakter kódja
+                                   RST                      $30                                ; RST 30 system call
+                                   DB                       $1                                 ; VID_CHOUT - egy karakter kiírása az aktuális pozícióba
+                              ; Első képernyő beállítása, hogy beállítsa a cursor-megszakítás pozícióját a 127. sor végére
+                                   CALL                     SET_SCREEN_1                       
+                              ; 128 soros képernyő beállítása
+                                   CALL                     SET_128_LINES                      
+                              ;} // Init
+
+                              ;{EFFECT_LOOP
+          EFFECT_LOOP              HALT                                                        
+                                   LD                       A,(SCREEN_NR)                      
+                                   CP                       1                                  
+                                   JP                       Z,SCREEN_2                         
+                                   CALL                     SET_SCREEN_1                       
+                                   JP                       WAIT_FOR_KEY                       
+          SCREEN_2                 CALL                     SET_SCREEN_2                       
+          WAIT_FOR_KEY             CALL                     WAIT_FOR_ANY_KEY                   
+                                   JP                       EFFECT_LOOP                        
+                              ;}                              
+
+                              ;{SET_SCREEN_1
+                              ; képernyő kezdőpozíció átállítása CRTC-vel. Látható képernyő: 0-127. sorok
+          SET_SCREEN_1             LD                       HL,0                               ; VRAM legeleje, azaz a képernyő teteje
+                                   LD                       A,CRTC_SCREEN_START_HI             
+                                   OUT                      (CRTC_REG_PORT),A                  ; CRTC 12. regiszter (képernyő kezdőcím felső byte) kiválasztása
+                                   LD                       A,H                                
+                                   OUT                      (CRTC_DATA_PORT),A                 ; VRAM megjelenítés kezdőcím felső byte kiküldése a portra
+                                   LD                       A,CRTC_SCREEN_START_LO             
+                                   OUT                      (CRTC_REG_PORT),A                  ; CRTC 13. regiszter (képernyő kezdőcím alsó byte) kiválasztása
+                                   LD                       A,L                                
+                                   OUT                      (CRTC_DATA_PORT),A                 ; VRAM megjelenítés kezdőcím alsó byte kiküldése a portra
+                              ; cursor-interrupt átállítása az új képernyőpozícióhoz HL alapján 
+                                   LD                       HL,(31*CRTC_CHAR_LINE_LENGTH)+63   ; a cursor-interrupt pozíció a 127. sor végén. Számolása: (Sor DIV 4) * 64 + 63 (original: 3839 -> 239. sor vége)                             
+                                   LD                       A,CRTC_CURSOR_POS_HI               
+                                   OUT                      (CRTC_REG_PORT),A                  ; cursor pos felső byte regiszter kiválasztása 
+                                   LD                       A,H                                
+                                   OUT                      (CRTC_DATA_PORT),A                 ; H-ban levő cursor pos felső byte kiírása
+                                   LD                       A,CRTC_CURSOR_POS_LO               
+                                   OUT                      (CRTC_REG_PORT),A                  ; cursor pos alsó byte regiszter kiválasztása
+                                   LD                       A,L                                
+                                   OUT                      (CRTC_DATA_PORT),A                 ; az L-ben levő cursor pos alsó byte kiírása
+                              ; SCREEN_NR
+                                   LD                       A,1                                
+                                   LD                       (SCREEN_NR),A                      
+                                   RET                                                         
+                              ;}
+
+                              ;{SET_SCREEN_2
+                              ; képernyő kezdőpozíció átállítása CRTC-vel HL értéke alapján. Látható képernyő: 128-255. sorok
+          SET_SCREEN_2             LD                       HL,32*CRTC_CHAR_LINE_LENGTH        ; a VRAM 32*4 = 128. sorában kezdődik a megjelenítés
+                                   LD                       A,CRTC_SCREEN_START_HI             
+                                   OUT                      (CRTC_REG_PORT),A                  ; CRTC 12. regiszter (képernyő kezdőcím felső byte) kiválasztása
+                                   LD                       A,H                                
+                                   OUT                      (CRTC_DATA_PORT),A                 ; VRAM megjelenítés kezdőcím felső byte kiküldése a portra
+                                   LD                       A,CRTC_SCREEN_START_LO             
+                                   OUT                      (CRTC_REG_PORT),A                  ; CRTC 13. regiszter (képernyő kezdőcím alsó byte) kiválasztása
+                                   LD                       A,L                                
+                                   OUT                      (CRTC_DATA_PORT),A                 ; VRAM megjelenítés kezdőcím alsó byte kiküldése a portra
+                              ; cursor-interrupt átállítása HL alapján 
+                                   LD                       HL,(63*CRTC_CHAR_LINE_LENGTH)+63   ; a cursor-interrupt pozíció a 255. sor végén. Számolása: (Sor DIV 4) * 64 + 63 (original: 3839 -> 239. sor vége)                             
+                                   LD                       A,CRTC_CURSOR_POS_HI               
+                                   OUT                      (CRTC_REG_PORT),A                  ; cursor pos felső byte regiszter kiválasztása 
+                                   LD                       A,H                                
+                                   OUT                      (CRTC_DATA_PORT),A                 ; H-ban levő cursor pos felső byte kiírása
+                                   LD                       A,CRTC_CURSOR_POS_LO               
+                                   OUT                      (CRTC_REG_PORT),A                  ; cursor pos alsó byte regiszter kiválasztása
+                                   LD                       A,L                                
+                                   OUT                      (CRTC_DATA_PORT),A                 ; az L-ben levő cursor pos alsó byte kiírása
+                              ; SCREEN_NR
+                                   LD                       A,2                                
+                                   LD                       (SCREEN_NR),A                      
+                                   RET                                                         
+                              ;}
+
+                              ;{SET_128_LINES
+          SET_128_LINES            LD                       A,CRTC_SCREEN_CHAR_LINES           
+                                   OUT                      (CRTC_REG_PORT),A                  ; CRTC #6 regiszter (karaktersor / kép) kiválasztása
+                                   LD                       A,32                               ; 32 * 4 = 128 pixelsor képméret beállítása (egy karaktersor 4 pixelsor méretű)
+                                   OUT                      (CRTC_DATA_PORT),A                 ; érték kiküldése az adat portra
+                                   LD                       A,CRTC_V_SYNC_POS                  
+                                   OUT                      (CRTC_REG_PORT),A                  ; CRTC #7 regiszter (vízszintes szinkron) kiválasztása
+                                   LD                       A,54                               ; képméretnek megfelelő vsync érték (240 sorhoz: 66)
+                                   OUT                      (CRTC_DATA_PORT),A                 ; érték kiküldése az adat portra
+                                   RET                                                         
+                              ;}
+                              
+                              ;{Segédrutinok
+
+                              ;{SET_VID_ON
+                              ; VIDEORAM belapozása az U2 helyére
+          SET_VID_ON               LD                       A,$50                              ; $90: U0,U1,VID,U3
+                                   LD                       (P_SAVE),A                         ; put to P_SAVE system variable
+                                   OUT                      (MEM_PAGES_PORT),A                 ; send to port
+                                   RET                                                         ; back to caller
+                              ;}                                                            					                                                                      
+
+                              ;{FILL_RECT
+                              ; kitöltött négyzet rajzolása Graphics 4 módban
+                              ; params: HL: VRAM pos; D: szélesség byte-okban, E: magasság pixelben, BC: 64 mínusz szélessség; A: kitöltő minta byte
+          FILL_RECT                LD                       IXH,D                              
+          FILL_RECT_LOOP           LD                       D,IXH                              
+          FILL_RECT_LINE           LD                       (HL),A                             
+                                   INC                      HL                                 
+                                   DEC                      D                                  
+                                   JP                       NZ,FILL_RECT_LINE                  
+                                   ADD                      HL,BC                              
+                                   DEC                      E                                  
+                                   JP                       NZ,FILL_RECT_LOOP                  
+                                   RET                                                         
+                              ;}     
+
+                              ;{WAIT_FOR_ANY_KEY
+                              ; várakozás egy tetszőleges billentyű lenyomására rendszerhívással
+          WAIT_FOR_ANY_KEY         RST                      $30                                ; $30-as rendszer rutin hívás
+                                   DB                       $91                                ; Várakozás billentyű lenyomásra paraméterrel
+                                   RET                                                         ; vissza a hívóhoz
+                              ;}
+
+                              ;}                                                     
+                              
+                              END

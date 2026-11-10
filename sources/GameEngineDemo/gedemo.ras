@@ -1,0 +1,1355 @@
+/*
+ VIDEOTON TV-Computer Game Engine demo 
+ TRSE + Game Engine 
+ Készítette: Bery
+ Verzió: 2024. majus 2.
+ 
+ FIGYELEM! A program mérete betöltés után majdnem eléri a 
+ 2. memórialap kezdőcímét (32768 / $8000), ahova a VIDEORAM
+ kerül belapozásra. Ezért, ha a program módosításával az 
+ hosszabb lesz, akkor valószínűleg nem fog futni, elszáll, 
+ mivel a kód 32767-es memóriacím fölé eső része kilapozódik,
+ amikor a VIDEORAM-ot belapozza az Init() eljárás.
+ A GameEngineVoice digi hang (GameEngine_8KHz.SFX) kiszedésével
+ 2961 byte hely nyerhető, ami kisebb módosításokhoz elegendő 
+ lehet. Persze ekkor a digi hang lejátszását is ki kell venni 
+ a forráskódból. Fordítás után az "Assembled file size" nem 
+ haladhatja meg a 26 129 byte-ot.
+*/
+
+program GEdemo;
+@use "GE"
+
+var  
+	// Karakterkészlet bitmap
+  CharSet_GR16				: incbin("assets/CharSet_GR16.bin");   // 118 byte x  6 sor: SPACE-Z; 1 karakter 2 byte széles és 6 pixel magas	
+  CharSet_GR4_ZX7			: incbin("assets/CharSet_GR4_Hu.zx7"); // ZX7 tömörített! (206 byte x 10 sor: SPACE-Z + a-z + ÁÉÍÓÖŐÚÜŰ + áéíóöőúüű; 1 karakter 2 byte széles és 10 pixel magas)	
+	CharSetMemAddr      : integer = 256; // erre a címre fogjuk kicsomagolni a CharSet_GR4_ZX7 tömörített bináris adatot
+	TextMenu4           : string = ("4. Image tr",151,"kk");   // menü szöveg, ahol az ékezetes betűk azok ASCII kódjával vannak megadva
+	TextMenu8           : string = ("Ind",146,"t",144,"shoz nyomd meg");
+	TextMenu9           : string = ("a demo sorsz",144,"m",144,"t!");
+	i                   : byte;
+	// 1. Game Engine intro
+	LetterG             : incbin("assets/G.bin");     // G betű bitmap
+	LetterA             : incbin("assets/A.bin");     // A betű bitmap
+	LetterM             : incbin("assets/M.bin");     // M betű bitmap
+	LetterE             : incbin("assets/E.bin");     // E betű bitmap
+	LetterN             : incbin("assets/N.bin");     // N betű bitmap
+	LetterI             : incbin("assets/I.bin");     // I betű bitmap
+	GameEngineVoice     : incbin("assets/GameEngine_8KHz.SFX"); // Game Engine digi hang (2x4 bit / byte)
+	const MAX_LETTER_SPEED : byte = 12; // maximális esési, vagy visszapattanási sebesség (pixel / elmozdulás)
+	const STOP          : byte = 0;     // ha már nem pattog tovább egy betű, akkor az iránya (Direction) STOP lesz
+	const LETTER_WIDTH  : byte = 3;     // egy betű sprite szélessége byte-okban
+	const LETTER_HEIGHT : byte = 11;    // egy betű sprite magassága pixelekben
+	const LETTER_FLOOR  : byte = 99;    // az Y pozíció, ahol egy betű a talajhoz ér
+	const LETTER_COUNT  : byte = 10;    // a betűk száma (GAMEENGINE)
+	Letters             : array[LETTER_COUNT] of GE::Sprite; // a "GAME ENGINE" 10 betűjére 1-1 sprite	
+	LetterPtr           : pointer of GE::Sprite; // segédváltozó egy betű sprite elérésére a Letters tömbből
+	BangVolume          : byte = 0;     // ütődés hang hangereje
+	BouncingLetters     : byte;         // A még pattogó betűk száma. Ha nulla, akkor rövid szünet után kezdi elölről a demot.
+	// 2. Sprite demo
+	Wall1Bitmap      		: incbin("assets/Wall1.bin");     // fal 1 bitmap
+	Wall2Bitmap      		: incbin("assets/Wall2.bin");	    // fal 2 bitmap
+	BallSpriteBitmap    : incbin("assets/MetalBall.bin"); // golyó sprite
+	R2D2SpriteBitmap    : incbin("assets/R2D2.bin");
+	const BALL_TOP_Y    : byte = 80;   // golyó max Y pozíció
+  const MAX_VSPEED    : byte = 10;   // golíó max sebesség  
+  const LEFT      		: byte = 1;    // irány 
+  const RIGHT     		: byte = 2;    // konstansok
+  const UP        		: byte = 3;
+  const DOWN      		: byte = 4;
+  Wall1Image  		    : GE::Image;   // fal 1 image
+  Wall2Image  		    : GE::Image;   // fal 2 image
+  R2D2_1Sprite        : GE::Sprite;  // R2D2 sprite #1
+  R2D2_2Sprite        : GE::Sprite;  // R2D2 sprite #2
+  Ball1Sprite         : GE::Sprite;  // golyó sprite #1
+  Ball2Sprite         : GE::Sprite;  // golyó sprite #2
+  BallVDir            : byte;        // golyó irány
+  BallYSpeed					: byte = 0;    // a golyó függőleges sebessége (pixel / elmozdulás)
+  // 3. Sprite.FastDraw
+  PrinceBitmap  			: incbin("assets/PrinceSprite.bin");   // Prince sprite bitmap: 5 byte x 25 pixel (maszkolt)
+	Prince1Sprite       : GE::Sprite; // az felső figura sprite-ja
+	Prince2Sprite       : GE::Sprite; // az alsó figura sprite-ja
+	Text3_1             : string = ("A sprite.Draw ",145,"s sprite.FastDraw");
+	Text3_2             : string = ("sebess",145,"g",145,"nek ",148,"sszehasonl",146,"t",144,"sa.");
+	Text3_3             : string = ("A k",145,"k keretsz",146,"n m",145,"rete a Draw");
+	Text3_4             : string = ("rutin fut",144,"si idej",145,"t mutatja.");	
+	Text3_5             : string = ("A piros keretsz",146,"n a FastDraw");
+	Text3_6             : string = ("rutin fut",144,"si idej",145,"t mutatja.");	
+	Text3_7             : string = ("A piros s",144,"v 4 sz",148,"vegsornyi,");	
+	Text3_8             : string = ("a k",145,"k nagyobb.");	
+	Text3_9             : string = ("Digi hang lej",144,"tsz",144,"sa mellett");	
+	Text3_10            : string = ("a FastDraw nem haszn",144,"lhat",147,"!");		
+	Text_SPACE_menu     : string = ("SPACE: vissza a men",151,"be");	
+	Text_RETURN_lassit  : string = "RETURN: LASSITAS";
+	Text_SPACE_vissza   : string = "SPACE : VISSZA A MENUBE";
+	// 4. image trükk
+	const TABLE_HEIGHT  : byte = 25; // a table image magassága pixelekben
+	TableBitmap         : incbin("assets/Table.bin"); // image: 12 byte x 20 pixel	
+	TableImage          : GE::Image; // az egyik tábla image
+	Table2Image         : GE::Image; // a másik tábla image
+	Text4_1             : string = ("Sprite ",145,"s image tr",151,"kk");
+	Text4_2             : string = ("A sprite ",145,"s image oszt",144,"ly");
+  Text4_3             : string = ("Y ",145,"s Height v",144,"ltoz",147,"inak");
+	Text4_4             : string = ("m",147,"dos",146,"t",144,"s",144,"val l",145,"trehozott");
+	Text4_5             : string = ("elt",152,"n",145,"s ",145,"s el",149,"t",152,"n",145,"s effekt.");
+	// 5. Sprite.Show / Hide 
+	BlueBallBitmap      : incbin("assets/BlueBall.bin");
+	RedBallBitmap       : incbin("assets/RedBall.bin");
+	const RIGHT_UP      : byte = 5; // irány
+	const RIGHT_DOWN    : byte = 6; // konstansok
+	const LEFT_UP       : byte = 7;
+	const LEFT_DOWN     : byte = 8;
+	const BALL_COUNT    : byte = 8; // a golyók száma
+	Balls               : array[BALL_COUNT] of GE::Sprite; // golyó sprite-ok
+	BallPtr             : pointer of GE::Sprite; // golyó sprite-ra mutató pointer segédváltozó	
+	returnDelay         : byte = 0; // a RETURN gomb két lenyomása közötti ciklusok száma (1 ciklus 20 ms-ig tart)
+	Text5_1             : string = ("A sprite.Show ",145,"s sprite.Hide");
+	Text5_2             : string = ("elj",144,"r",144,"sok bemutat",144,"sa.");
+	Text5_3             : string = ("Sprite.Hide() elt",151,"nteti a ");   
+	Text5_4             : string = ("sprite.Show() pedig ",150,"jra meg-");	
+	Text5_5             : string = ("jelen",146,"ti a sprite-ot.");
+	Text5_6             : string = ("RETURN gombra ki-bekapcsolhat",147);	
+	Text5_7             : string = ("a piros labda megjelen",146,"t",145,"se.");	
+	// 6. Image.PutRect	
+	AirplaneBitmap      : incbin("assets/Airplane.bin"); // repülőgép sprite bitmap
+	AirplaneSprite      : GE::Sprite; // a repülőgép sprite
+  const SURFACE_HEIGHT: byte = 10;  // a táj image magassága pixelekben
+	const SURFACE_WIDTH : byte = 128; // a táj image szélessége byte-okban
+	SurfaceBitmap       : incbin("assets/Surface.bin");  // táj image bitmap: 128 byte x 10 pixel
+  Surface1Image       : GE::Image; // az első image a táj kirakásához
+  Surface2Image       : GE::Image; // a második image, ha az elsőből már nincs egy képernyő szélességű hátra
+  Text6_1             : string = ("128 byte*10 pixel magas image-");
+	Text6_2             : string = ("b",149,"l 64 byte-ot rak ki t",144,"jk",145,"nt,");
+	Text6_3             : string = ("de minden ciklusban 1 byte-tal");
+	Text6_4             : string = ("arr",145,"bb kezdi az image-en bel",151,"l.");	
+	Text6_5             : string = ("Ez eredm",145,"nyezi a scroll hat",144,"st.");
+	Text6_6             : string = ("Ha m",144,"r nincs egy k",145,"perny",149,"nyi");
+	Text6_7             : string = ("az image-b",149,"l,akkor j",148,"n ut",144,"na egy");
+	Text6_8             : string = ("m",144,"sik image az els",149," byte-t",147,"l.");
+  // 7. Hardware scroll
+  TilesBitmap         : incbin("assets/Tiles.bin");  // csempék: 8 byte x 16 pixel méretű csempékből 23 féle  
+  const TILE_COLS     : byte = 8;  // ennyi csempe van egy sorban
+  const TILE_ROWS     : byte = 15; // ennyi sorból áll a csempetérkép
+  const TILE_WIDTH    : byte = 8;  // ennyi byte széles egy csempe
+  const TILE_HEIGHT   : byte = 16; // ennyi pixel magas egy csempe
+  const TILE_SIZE     : byte = TILE_WIDTH*TILE_HEIGHT;  
+  const TILE_ROW_COUNT: integer = 90; // ennyi sorból áll a teljes csempetérkép (Tile Map)
+  const TILE_COUNT    : byte = 23;    // ennyi féle csempe van
+  TilesAddr		   			: array [TILE_COUNT] of integer; // az egyes csempék memóriacímei
+  TileImage           : GE::Image; // egy image a pálya csempéinek kirakásához
+  bitmapMemAddr       : integer;   // segédváltozó a csempe 4 pixelsorának kirakásához, ami a csempe bitmapjén belüli aktuális 4 pixelsor kezdőcímére mutat
+  AircraftBitmap      : incbin("assets/Aircraft.bin"); // duplafedelű repülőgép sprite bitmap (maszkolt)
+	AircraftSprite      : GE::Sprite; // duplafedelű repülő sprite a hardware scroll demóhoz
+	AircraftShadowBitmap: incbin("assets/AircraftShadow.bin"); // duplafedelű repülőgép árnyék sprite bitmap (maszkolt)
+	AircraftShadowSprite: GE::Sprite; // duplafedelű repülő árnyék sprite a hardware scroll demóhoz
+	EnemyAircraftBitmap      : incbin("assets/EnemyAircraft.bin"); // ellenséges repülőgép sprite bitmap (maszkolt)
+	EnemyAircraftSprite      : GE::Sprite; // ellenséges repülő sprite a hardware scroll demóhoz
+	EnemyAircraftShadowBitmap: incbin("assets/EnemyAircraftShadow.bin"); // ellenséges repülőgép árnyék sprite bitmap (maszkolt)
+	EnemyAircraftShadowSprite: GE::Sprite; // ellenséges repülő árnyék sprite a hardware scroll demóhoz
+  // A csempetérkép - 6 képernyőnyi (90 sornyi 16 pixel magas csempe), aminek, ha a végére ér, akkor kezdi elölről a scrollozását.
+  TileMap       			: array[] of byte = ( // 6. képernyő  
+                                             6, 9, 0,19,20, 0, 1, 9,
+                                             9,10, 2,17,18, 6, 9,10,
+                                            10, 4, 5,15,16, 0,10, 6,
+                                             9, 9, 1,13,14, 3, 2, 0,
+                                            10,10, 3,11,12, 5, 0, 3,
+                                             4, 1, 0,19,20,21, 1, 9,
+                                             9, 2, 4,17,18,22, 9,10,
+                                            10, 5, 6,15,16, 1,10, 9,
+                                             6, 4, 3,13,14, 2, 2,10,
+                                             1, 0, 4,11,12, 6, 9, 3,
+                                             0, 9, 6,19,20, 0,10, 9,
+                                             9,10, 4,17,18, 3, 0,10,
+                                            10, 1, 6,15,16, 6, 4, 2,
+                                             1, 9, 2,13,14, 3, 9, 1,
+                                             5,10, 3,11,12, 5,10, 2,
+                                            // 5. képernyő
+                                             9, 1, 2,19,20, 9, 4, 6,
+                                            10, 4, 5,17,18,10, 4, 9,
+                                             2, 9, 3,15,16, 2, 9,10,
+                                             0,10, 6,13,14, 6,10, 3,
+                                             1, 9, 3,11,12, 1, 2, 9,
+                                             4,10, 6,19,20, 2, 9,10,
+                                             9, 3, 0,17,18, 1,10, 1,
+                                            10, 2, 1,15,16, 6, 3, 2,
+                                             9, 5, 4,13,14, 5, 4, 9,
+                                            10, 9, 3,11,12, 1, 0,10,
+                                             0,10, 0,19,20, 0, 9, 2,
+                                             9, 4, 1,17,18, 3,10, 5,
+                                            10, 5, 6,15,16, 6, 4, 9,
+                                             0, 9, 2,13,14, 1, 2,10,
+                                             6,10, 4,11,12, 5, 4, 3,
+                                           // 4. képernyő 
+                                             6, 9, 6,19,20, 0, 1, 9,
+                                             9,10, 2,17,18, 6, 9,10,
+                                            10, 4, 5,15,16, 0,10, 9,
+                                             9, 5, 2,13,14, 3, 2,10,
+                                            10, 1, 3,11,12, 9, 0, 5,
+                                             2, 9, 0,19,20,10, 1, 9,
+                                             6,10, 4,17,18, 5, 9,10,
+                                             0, 5, 6,15,16, 7,10, 9,
+                                             9, 2, 3,13,14, 8, 2,10,
+                                            10, 9, 4,11,12, 5, 9, 3,
+                                             0,10, 5,19,20, 0,10, 9,
+                                             9, 3, 4,17,18, 3, 0,10,
+                                            10, 1, 6,15,16, 6, 1, 4,
+                                             1, 9, 2,13,14, 3, 9, 0,
+                                             5,10, 3,11,12, 5,10, 2,
+                                            // 3. képernyő
+                                             9, 1, 2,19,20, 1, 5, 9,
+                                            10, 4, 5,17,18, 5, 9,10,
+                                             9, 9, 3,15,16, 2,10, 0,
+                                            10,10, 6,13,14, 6, 0, 3,
+                                             1, 5, 3,11,12, 1, 5, 9,
+                                             4, 0, 6,19,20, 2, 9,10,
+                                             9,21, 0,17,18, 1,10, 1,
+                                            10,22, 2,15,16, 6, 3, 9,
+                                             9, 5, 4,13,14, 5, 9,10,
+                                            10, 9, 6,11,12, 1,10, 0,
+                                             0,10, 0,19,20, 0, 6, 2,
+                                             9, 4, 3,17,18, 9, 2, 9,
+                                            10, 5, 6,15,16,10, 4,10,
+                                             0, 9, 2,13,14, 1, 9, 6,
+                                             6,10, 4,11,12, 5,10, 3,
+                                            // 2. képernyő 
+                                             6, 4, 5,19,20, 0, 1, 9,
+                                             9, 0, 2,17,18, 6, 9,10,
+                                            10, 9, 5,15,16, 0,10, 4,
+                                             4,10, 1,13,14, 3, 2, 0,
+                                             1, 0, 3,11,12, 5, 6, 9,
+                                             9, 2, 0,19,20, 0, 9,10,
+                                            10, 5, 4,17,18, 5,10, 0,
+                                             0, 7, 6,15,16, 1, 6, 4,
+                                             9, 8, 3,13,14, 2, 9, 0,
+                                            10, 2, 4,11,12, 5,10, 9,
+                                             0, 9, 5,19,20, 0, 2,10,
+                                             1,10, 4,17,18, 9, 0, 5,
+                                             9, 1, 6,15,16,10, 6, 9,
+                                            10, 9, 2,13,14, 3, 9,10,
+                                             5,10, 3,11,12, 5,10, 2,
+                                            // 1. képernyő
+                                             9, 1, 2,19,20, 1, 3, 9,
+                                            10, 9, 5,17,18, 5, 4,10,
+                                             9,10, 0,15,16, 2, 9, 5,
+                                            10, 4, 6,13,14, 6,10, 3,
+                                             1, 9, 3,11,12, 1, 6, 9,
+                                             9,10, 6,19,20, 2, 9,10,
+                                            10, 3, 0,17,18, 1,10, 1,
+                                             4, 2, 1,15,16, 4, 3, 2,
+                                             9, 5, 4,13,14, 5, 9, 9,
+                                            10, 9, 6,11,12, 3,10,10,
+                                             0,10, 0,19,20, 0, 9, 9,
+                                             2, 3, 1,17,18, 3,10,10,
+                                             9, 0, 6,15,16, 6, 6, 2,
+                                            10, 5, 2,13,14, 1, 2, 9,
+                                             6, 1, 4,11,12, 5, 4,10
+                                           );
+  NextTiles           : array[TILE_COLS] of integer; // az éppen scrollal beérkező felső sor csempéi (8 darab csempe memóriacíme)
+  TileLine            : byte;    // egy csempén belül hányadik sornál járunk a kirakással, mivel egyszerre csak 4 pixelsor rakunk ki belöle, mivel 4 pixelsoronkénti a hardware scroll
+  TileMapIndex        : integer; // a következő kirakandó csempe a csempetérképről (a végéről megyünk az eleje felé)
+  TileMapRow          : integer; // a következő csempesor - ezzel tartjuk nyilván, hogy a térkép elejére értünk-e, és újra kell-e kezdeni a végéről.
+
+
+// A menü kiírása
+procedure DrawMenuScreen();
+begin
+	GE::ClearScreen(0); // képernyő törlése
+	GE::SetGraphMode(GE::Graphics4); // grafikus mód beállítása
+	GE::SetBorder(GE::BORDER_BLACK); // keretszín beállítása
+	GE::ZX7Decompress(#CharSet_GR4_ZX7, 256);    // A Graphics 4 módú karakterkészlet kitömörítése a decimális 256-os memóriacímre (2060 byte). Ezt azért kell mindig megtenni, mert ezen a területen van a sprite-ok elmentett háttere is, ami felülírhatja.
+	GE::InitCharSet(CharSetMemAddr, 206, 2, 10); // A karakterkészlet inicializállása. Karakterméret: 2 byte x 10 pixel; 206 byte széles a bitmap  
+	GE::SetRasterInterruptPos(239);	 	           // A raszter-megszakítás pozíciójának beállítása.
+	GE::ResetSpriteList();                       // A korábban használt sprite-ok törlése a sprite listából és a hátterük elmentésére szolgáló bufferek felszabadítása. Így egy elindított demo "tiszta lappal" kezd.
+	// A Graphincs 4 módú paletta színeinek beállítása
+	GE::SetPalette(0, GE::PALETTE_BLACK);
+	GE::SetPalette(1, GE::PALETTE_CYAN);
+	GE::SetPalette(2, GE::PALETTE_RED);	
+	GE::SetPalette(3, GE::PALETTE_BLUE);
+	// A menü szövegének kiírása
+	GE::WriteText(11,  0, "VIDEOTON TV-Computer");  
+  GE::WriteText(10, 12, "TRSE Game Engine Demo");  
+  GE::WriteText(11, 50, "1. Game Engine intro");
+  GE::WriteText(11, 70, "2. Sprite demo");
+  GE::WriteText(11, 90, "3. Sprite.FastDraw");
+  GE::WriteText(11,110, #TextMenu4);  // ebben a sorban van ékezetes betű, ezért egy string változóban lesz "összerakva"
+  GE::WriteText(11,130, "5. Sprite.Show/Hide");
+  GE::WriteText(11,150, "6. Image.PutRect");
+  GE::WriteText(11,170, "7. Hardware scroll");
+  GE::WriteText(10,220, #TextMenu8); // ebben a sorban van ékezetes betű, ezért egy string változóban lesz "összerakva"
+  GE::WriteText(13,232, #TextMenu9); // ebben a sorban van ékezetes betű, ezért egy string változóban lesz "összerakva"
+end; /* DrawMenuScreen */
+
+
+// a leeső betűk hangja, amikor talajt érnek
+procedure PlayBang(); 
+begin
+  if BangVolume > 0 then
+  begin	
+	  if (BangVolume = GE::MAX_VOLUME) then
+	  begin
+		  GE::NoSound();  // az éppen szóló hang leállítása, hogy ne follyanak össze a hangok
+	    GE::Sound(200); // hang kiadása
+	  end;
+	  // hangerő csökkentése, ezzel kicsit visszhangos effekt keltése
+	  GE::Volume(BangVolume); 
+	  BangVolume -= 5;
+	  // Ha nulla a hangerő, akkor a hang elhallgattatása
+    if (BangVolume = 0) then
+      GE::NoSound();
+  end;
+end; /* PlayBang */
+
+
+// A betűk esésének és visszapattanásának vezérlése
+procedure FallingOfLetters();
+begin
+	BouncingLetters := LETTER_COUNT; // ebben a változóban számoljuk, hogy mennyi betű pattog még. Az elején az összeset állítjuk be, és majd csökkentjuk a ciklusban, ha látjuk, hogy az adott betű már nem pattog.
+  LetterPtr := #Letters; // LetterPtr a Letters tömb 0. sprite-jára mutat
+  // Végig megyünk az összes betűn egy for ciklussal, és az irányuknak megfelelően mozgatjuk azokat
+	for i := 0 to LETTER_COUNT do
+	begin
+		if (LetterPtr.Direction = STOP) then
+		  Dec(BouncingLetters); // ha a betű már nem pattog, akkor csökkentjük a pattogó betűk számát
+		// Ha lefelé esik a betű
+		if LetterPtr.Direction = DOWN then 
+    begin			
+			if LetterPtr.Y < LETTER_FLOOR then // ha még nem érte el a talajt
+			begin
+				LetterPtr.Y += LetterPtr.Counter; // Counter változóban van a sebesség, ezzel növeljük az Y pozícióját a betűnek, hogy essen tovább
+				// Ha a sebesség miatt lentebb kerülne, mint a taljszínt, akkor beállítjuk a talajszintre (LETTER_FLOOR) az Y pozíciót
+				if LetterPtr.Y > LETTER_FLOOR then
+				  LetterPtr.Y := LETTER_FLOOR;
+				// Ha még nem érte el a betű a maximális esési sebességet, akkor növeljük a Counter változót, amiben a sebessége van
+				if LetterPtr.Counter < MAX_LETTER_SPEED then 
+				  Inc(LetterPtr.Counter); // ha kisebb az esési sebesség, mint a maximum, akkor növeljük, ezzel szimulálva a graviációs gyorsulást
+			end
+			else
+			begin
+				// Ha talajt ért a betű
+				if LetterPtr.Counter < 3 then
+				begin
+					// Ha már kicsit a sebessége, akkor leállítjuk, nem pattog tovább
+				  LetterPtr.Direction := STOP; // ha már a legalacsonyabb sebességgel zuhant, akkor nem pattan többet vissza
+		  	  Dec(BouncingLetters); // csökentjük a még pattogó betűk számát
+				end
+				else
+				begin
+					// Ha még nagy volt a betű becsapódási sebessége, akkor visszapattan
+					LetterPtr.Direction := UP; // ehhez beállítjuk, hogy az iránya az UP (fel) lesz
+				  LetterPtr.Counter -= 2;    // csökkentjük a visszapattanás sebességét				  
+				  BangVolume := GE::MAX_VOLUME; // a talajhoz ütközés hangerejének beállítása 
+				  PlayBang(); // pattogás hang megszólaltatása
+				end;
+			end;
+    end
+    else // Ha visszapattan a betű
+    if (LetterPtr.Direction = UP) then    
+    begin
+	    if LetterPtr.Y > 0 then // ha még nem érte el a képernyő tetejét (biztos, ami biztos, lekezeljük, bár a sebessége okán ez nem firdulhat elő)
+			begin
+				LetterPtr.Y -= LetterPtr.Counter; // csökkentjük az Y pozícióját a Counter változóban levő sebességgel (pixel / elmozdulás)
+				if LetterPtr.Counter > 0 then // ha a visszapattanás sebessége nagyobb, mint nulla
+				  Dec(LetterPtr.Counter) // akkor csökkentjük a sebességét, amivel a gravitáció vonzását szimuláljuk
+				else
+				begin
+					// Ha már nullára lassult a visszapattanás sebessége
+				  LetterPtr.Direction := DOWN; // akkor beállítjuk, hogy lefelé menjen, azaz kezdjen el esni,
+				  LetterPtr.Counter   := 1;    // és a kezdő esési sebességet beállítjuk 1-re
+				end;
+			end;
+    end;
+    LetterPtr.SetPosition(); // a növel vagy csökkentett Y pozíció alapján kiszámoltatjuk a betű sprite pozícióját a képernyőn
+	  LetterPtr += GE::SPRITE_CLASS_SIZE; // LetterPtr a következő betú sprite-ra mutat a Letters tömbből
+	end; // for i
+end; /* FallingOfLetters */
+
+
+// A betű sprite-eok előző pozícióiban ottmarad darabjainak törlése a képernyőről
+procedure DelLettersFromPrevPos(); // betűk törlése az előzőpozícióból
+begin	
+  LetterPtr := #Letters; // LetterPtr a Letters tömb 0. sprite-jára mutat
+  // Végig megyünk az összes betűn egy for ciklussal
+	for i := 0 to LETTER_COUNT do
+	begin		
+		// Ha lefelé esik a betű
+		if (LetterPtr.Direction = DOWN) then
+		begin
+			if (LetterPtr.Counter >= LETTER_HEIGHT) then // ha a betű magasságát, vagy még nagyobbat mozdult el a betű
+        GE::FillRect(LetterPtr.LastX, LetterPtr.LastY, LETTER_WIDTH, LETTER_HEIGHT, GE::GR16_COLOR_DARKCYAN) // akkor egy betű magasságnyit törlünk a betű sprite előző pozíciójából
+      else
+			if LetterPtr.Counter > 1 then // Ha a betű esési sebessége nagyobb, mint 1
+		    GE::FillRect(LetterPtr.LastX, LetterPtr.LastY, LETTER_WIDTH, LetterPtr.Counter-1, GE::GR16_COLOR_DARKCYAN); // akkor az elmozdulásának (sebességének) megfelelő magasságú darabot törlünk az előző pozíciójában
+		end
+		else 
+		if (LetterPtr.Direction = UP) then // Ha visszapattan a betű
+		begin
+			// ha visszapattan a betű
+			if (LetterPtr.Counter >= LETTER_HEIGHT) then // ha a betű magasságát, vagy még nagyobbat mozdult el a betű
+        GE::FillRect(LetterPtr.LastX, LetterPtr.LastY, LETTER_WIDTH, LETTER_HEIGHT, GE::GR16_COLOR_DARKCYAN) // akkor egy betű magasságnyit törlünk a betű sprite előző pozíciójából
+      else
+      begin
+				if LetterPtr.Y < LETTER_FLOOR then // ha a betű már elmozdult a talajról
+				begin
+					if LetterPtr.Counter >= 0 then // Ha a betű esési sebessége nagyobb, mint 1
+			  		GE::FillRect(LetterPtr.X, LetterPtr.Y+LETTER_HEIGHT, LETTER_WIDTH, LetterPtr.Counter+1, GE::GR16_COLOR_DARKCYAN); // akkor az elmozdulása+1 darabot törlünk a betű sprite alól
+				end;
+      end;
+		end;
+		LetterPtr.UpdateLastPos(); // frissítjük a betű sprite utolsó pozícióját
+		LetterPtr += GE::SPRITE_CLASS_SIZE; // LetterPtr a következő betú sprite-ra mutat
+	end; // for i	
+end; /* DelLettersFromPrevPos */
+
+
+// Game Engine intro digi hang lejátszással és pattogó GAME ENGINE felirattal
+procedure GameEngineIntro();
+var
+	countdown   : byte; // visszaszámlálás változója, ami a betűk pattogása utáni várakozáshoz kell
+	repeatCount : byte; // változó a "lejátszás" ismétlésének számolásához, mert minden második ismétlésnél kivesszük a lassítást, és teljes sebességgel pattognak majd a betűk
+begin
+  // Előkészítés
+	GE::ClearScreen(0); // képernyő törlése
+	GE::SetGraphMode(GE::Graphics16); // grafikus mód beállítása	
+	GE::InitCharSet(#CharSet_GR16, 118, 2, 6);
+	GE::SetRasterInterruptPos(120);	 	// raszter-megszakítás pozíciójának beállítása      
+	// szöveg kiírása
+	GE::WriteText(0,130, "2*4BIT/BYTE FORMATUMU DIGI HANG");
+	GE::WriteText(0,145, "LEJATSSZASA KB. A CPU IDO 20%-AT");
+	GE::WriteText(0,160, "VISZI EL.");
+	GE::WriteText(9,230, #Text_SPACE_vissza);	
+	repeatCount := 0;
+	// Fő ciklus, ami egy ESC vagy SPACE gomb lenyomásáig tart
+	while (not GE::Pressed(GE::KEY_SPACE) and not GE::Pressed(GE::KEY_ESC)) do
+	begin
+		Inc(repeatCount);
+		GE::FillRect(0, 0, GE::SCREEN_WIDTH, 111, GE::GR16_COLOR_DARKCYAN); // cyán háttér a pattogó betűknek
+		// sprite-ok inicializálása a kezdőpozíciójuk beállításával
+		GE::ResetSpriteList(); // a korábban használt sprite-ok törlése a sprite listából és a hátterük elmentésére szolgáló bufferek felszabadítása	
+		Letters[0].Init(#LetterG, 11, 0, False);
+		Letters[1].Init(#LetterA, 15,16, False);
+		Letters[2].Init(#LetterM, 19, 4, False);
+		Letters[3].Init(#LetterE, 23,20, False);
+		Letters[4].Init(#LetterE, 31,24, False);
+		Letters[5].Init(#LetterN, 35,12, False);
+		Letters[6].Init(#LetterG, 39, 4, False);
+		Letters[7].Init(#LetterI, 43,16, False);
+		Letters[8].Init(#LetterN, 47,24, False);
+		Letters[9].Init(#LetterE, 51, 8, False);
+		LetterPtr := #Letters;
+		for i := 0 to LETTER_COUNT do
+		begin
+		  LetterPtr.Direction := DOWN;        // lefelé fog esni minden betű
+		  LetterPtr.Counter   := 1;	          // a Counter változóban lesz a zuhanás sebessége
+		  LetterPtr += GE::SPRITE_CLASS_SIZE; // LetterPtr a következő betú sprite-ra mutat
+		end;
+		GE::PutAllSprites(); // betű sprite-ok kirakása a képernyőre a kezdő pozíciójukba (csak, hogy ne legyen üres a képernyő a digi hang lejátszása alatt)
+		// Digi hang lejátszása
+		GE::DigiSoundOn(GE::DIGI_FREQ_8_KHZ, GE::DIGI_TYPE_2x4BIT); // digi hang lejátszás előkészítése - 8 KHz-es hangminta, 2x4 bit van letárolva egy byte-on
+		GE::PlayDigiSound(#GameEngineVoice); // a digi hang lejátszása
+		// megvárjuk, amíg a digi hang lejátszás véget ér, mert a betűk pattogás hangja nem digi hang, így az bezavarna
+		while (GE::Is2x4bitDigiSoundPlaying()) do
+		begin		
+		end;		
+	  GE::DigiSoundOff(); // digi hang lejátszás kikapcsolása, hangmegszakítás helyett ismét a cursor-megszakítás használata	  		
+		BouncingLetters := LETTER_COUNT; // az elején még minden betű pattog
+		// Belső ciklus, amiben a GAME ENGINE betűk pattognak, és ami addig tart, amíg pattog legalább egy betű, vagy nem nyom a felhasználó ESC vagy SPACE gombot
+		while ((BouncingLetters > 0) and (not GE::Pressed(GE::KEY_SPACE) and not GE::Pressed(GE::KEY_ESC))) do
+		begin
+	    GE::WaitForSync();       // várakozás a képfrissítésre    
+	    if (GE::Odd(repeatCount)) then // minden páratlan lefutáskor lassítunk rajta, mert így szebb, de következőre megmutatjuk a teljes sebességét
+	    begin
+	      PlayBang();            // pattogás hang lejátszása
+	      GE::WaitForSync();     // kétszer várjuk meg a képfrissítést, így nem lesz annyira gyors a mozgás, csak 25 FPS lesz
+	    end;
+	    GE::PutAllSprites();     // betű sprite-ok kirakása a képernyőre    
+	    DelLettersFromPrevPos(); // betűk előző pozícióban ottmaradt darabjainak törlése a képernyőről
+	    FallingOfLetters;        // betűk mozgatása (esés vagy visszapattanás)   
+	    PlayBang();              // pattogás hang lejátszása (ha éppen van)
+	  	GE::GetKeyboard();       // billenytűzet lekérdezése	
+		end; // while	
+		// Várakozunk 2 másodpercet, aztán kezdjük elölről
+		countdown := 100; // 100 x 20 ms
+		while ((countdown > 0) and (not GE::Pressed(GE::KEY_SPACE) and not GE::Pressed(GE::KEY_ESC))) do
+		begin
+	    GE::WaitForSync();       // várakozás a képfrissítésre    	    
+	    Dec (countdown);         // visszaszámolunk nulláig
+	  	GE::GetKeyboard();       // billenytűzet lekérdezése	
+		end; // while
+  end; // while
+	GE::NoSound();    // ha esetleg szólna még pattogás hang, azt kikapcsoljuk
+	DrawMenuScreen(); // Ha vége a demónak, ismét kirakjuk a menü képernyőt 
+end; /* GameEngineIntro */
+
+
+// Sprite demo sprite-jainak mozgatása
+procedure MoveSprites(); 
+begin
+	// golyók pattogása
+	if (BallVDir = DOWN) then
+  begin
+	  // Ha lefelé mozognak a golyók
+	  Ball1Sprite.Y += BallYSpeed;
+	  if (Ball1Sprite.Y >= 134) then
+		  BallVDir := UP
+	  else
+	  begin
+		  if (BallYSpeed < MAX_VSPEED) then
+		    Inc (BallYSpeed);
+	  end;
+  end
+  else 
+  begin
+	  // Ha felfelé mozognak a golyók
+	  Ball1Sprite.Y -= BallYSpeed;
+	  if (Ball1Sprite.Y < BALL_TOP_Y) then
+		  BallVDir := DOWN
+	  else
+	  begin
+		  if (BallYSpeed > 0) then
+		    Dec (BallYSpeed)
+		  else
+		    BallVDir := DOWN;
+	  end;
+  end;
+  Ball2Sprite.Y := Ball1Sprite.Y;
+  // golyók vízszintes mozgatása
+  // #1
+  if (Ball1Sprite.Direction = RIGHT) then
+  begin
+	  if (Ball1Sprite.X < 60) then
+	    Inc (Ball1Sprite.X)
+	  else
+	    Ball1Sprite.Direction := LEFT;
+	end
+	else
+	begin
+		if (Ball1Sprite.X > 00) then
+	    Dec (Ball1Sprite.X)
+	  else
+	    Ball1Sprite.Direction := RIGHT;
+  end;
+  Ball1Sprite.SetPosition;
+  // #2
+  if (Ball2Sprite.Direction = RIGHT) then
+  begin
+	  if (Ball2Sprite.X < 60) then
+	    Inc (Ball2Sprite.X)
+	  else
+	    Ball2Sprite.Direction := LEFT;
+	end
+	else
+	begin
+		if (Ball2Sprite.X > 00) then
+	    Dec (Ball2Sprite.X)
+	  else
+	    Ball2Sprite.Direction := RIGHT;
+  end;
+  Ball2Sprite.SetPosition;
+  // R2D2 #1 mozgatása
+  case R2D2_1Sprite.Direction of
+	  LEFT  : if (R2D2_1Sprite.X > 0) then
+	  					R2D2_1Sprite.MoveLeft()
+	  			  else
+	  			    R2D2_1Sprite.Direction := RIGHT;
+    RIGHT : if (R2D2_1Sprite.X < 61) then
+	  					R2D2_1Sprite.MoveRight()
+	  			  else
+	  			    R2D2_1Sprite.Direction := LEFT;
+	end;
+	// R2D2 #2 mozgatása
+	case R2D2_2Sprite.Direction of
+	  LEFT  : if (R2D2_2Sprite.X > 0) then
+	  					R2D2_2Sprite.MoveLeft()
+	  			  else
+	  			    R2D2_2Sprite.Direction := RIGHT;
+    RIGHT : if (R2D2_2Sprite.X < 61) then
+	  					R2D2_2Sprite.MoveRight()
+	  			  else
+	  			    R2D2_2Sprite.Direction := LEFT;
+	end;
+	// A repülő mozgatása jobbra
+	AirplaneSprite.MoveRight(); // Ha jobbra kimegy a képernyőn, akkor bejön 1 pixelsorral lentebb bal szélen, mivel a VIDEORAM sorfolytonos
+	if (AirplaneSprite.Position > GE::SCREEN_ADDR+140*GE::SCREEN_WIDTH) then // Ha elérte a repülő a 140. sort
+		AirplaneSprite.Position := GE::SCREEN_ADDR+70*GE::SCREEN_WIDTH;        // akkor visszarakjuk a 70. sorba.
+end; /* MoveSprites */
+
+
+// Sprite-okat mozgató demo
+procedure SpriteDemo();
+var
+	x, y : byte;
+begin
+	// Előkészítés
+	GE::ClearScreen(0); // képernyő törlése
+	GE::SetGraphMode(GE::Graphics16); // grafikus mód beállítása
+	GE::InitCharSet(#CharSet_GR16, 118, 2, 6);
+	GE::SetRasterInterruptPos(160);	 	// raszter-megszakítás pozíciójának beállítása      
+	// háttér kirajzolása
+	GE::WriteText(19, 0, "EGYMAST ATFEDO");
+	GE::WriteText(15,10, "MASZKOLT SPRITE-OK");
+	GE::WriteText(12,20, "KIRAKASA ES MOZGATASA");
+	GE::WriteText(10,45, #Text_RETURN_lassit);
+	GE::WriteText(10,55, #Text_SPACE_vissza);	
+	// Háttér falakat tartalmazó image-ek inicializálása
+  Wall1Image.Init(#Wall1Bitmap, 8, 33);
+  Wall2Image.Init(#Wall2Bitmap, 8, 33);
+  // Háttér kirakása a képernyőre
+  y := 67;
+  x := 0;
+	while (x < 64) dO
+	begin
+		Wall1Image.Y := y;
+		Wall1Image.X := x;
+		Wall1Image.Put;
+		x := x + 8;
+	end;
+  y := 100;	  
+  while (y < 200) do
+  begin
+	  x := 0;
+		while (x < 64) dO
+		begin
+			Wall1Image.Y := y;
+			Wall1Image.X := x;
+			Wall1Image.Put;
+			Wall2Image.Y := y+33;
+			Wall2Image.X := x;
+			Wall2Image.Put;
+			x := x + 8;
+		end;
+		y := y + 66;
+	end;
+	// sprite-ok inicializálása
+  Ball1Sprite.Init(#BallSpriteBitmap, 20, BALL_TOP_Y, True);	
+	Ball1Sprite.Direction := RIGHT;	
+	Ball2Sprite.Init(#BallSpriteBitmap, 50, BALL_TOP_Y, True);
+	Ball2Sprite.Direction := LEFT;
+	BallVDir := DOWN; // a golyók lefelé kezdik a mozgásukat
+	R2D2_1Sprite.Init(#R2D2SpriteBitmap, 10, 132, True);
+	R2D2_1Sprite.Direction := RIGHT;		
+	R2D2_2Sprite.Init(#R2D2SpriteBitmap, 60, 132, True);	
+	R2D2_2Sprite.Direction := LEFT;
+	AirplaneSprite.Init(#AirplaneBitmap, 0, 70, True);	
+	GE::SaveAllSpritesBackground(); // a háttér kirakása után, de még a kezdés előtt az összes sprite hátterét elmentjük az induló pozíciójukban
+	// Ciklus, amiben kirakjuk és mozgatjuk a sprite-okat, és ami ESC vagy SPACE lenyomásáig tart
+	while (not GE::Pressed(GE::KEY_SPACE) and not GE::Pressed(GE::KEY_ESC)) offpage do
+	begin
+    GE::WaitForSync();      // várakozás a képfrissítésre
+    GE::RenderAllSprites(); // az összes sprite kirakása (háttér visszarakás + kirakás háttér mentéssel + előző pozíciók frissítése)
+    MoveSprites();          // sprite-ok mozgatása saját külön eljárásban
+  	GE::GetKeyboard();      // billenytűzet lekérdezése	
+  	// RETURN gombra még egyszer megvárjuk a képfrissítést, így 50 FPS helyett 25 FPS lesz a sebesség
+  	if GE::Pressed(GE::KEY_RET) then
+      GE::WaitForSync();
+	end; // while
+	DrawMenuScreen(); // Ha vége a demónak, ismét kirakjuk a menü képernyőt 
+end; /* SpriteDemo */
+
+
+// sprite.Draw és sprite.FastDraw sebességének összehasonlítása
+procedure SpriteFastDraw();
+begin
+	// Előkészítés
+	GE::ClearScreen(0); // képernyő törlése
+	// A Graphics 4 módú paletta színeinek beállítása
+	GE::SetPalette(0, GE::PALETTE_BLACK);
+	GE::SetPalette(1, GE::PALETTE_WHITE);
+	GE::SetPalette(2, GE::PALETTE_RED);	
+	GE::SetPalette(3, GE::PALETTE_DARKYELLOW);			
+	GE::SetRasterInterruptPos(0);	 	// raszter-megszakítás pozíciójának beállítása    
+  // leiras
+	GE::WriteText(0, 18, #Text3_1);
+	GE::WriteText(0, 33, #Text3_2);
+	GE::WriteText(0, 48, #Text3_3);
+	GE::WriteText(0, 63, #Text3_4);	
+	GE::WriteText(0, 97, #Text3_5);
+	GE::WriteText(0,112, #Text3_6);	
+	GE::WriteText(0,127, #Text3_7);	
+	GE::WriteText(0,142, #Text3_8);	
+	GE::WriteText(0,180, #Text3_9);	
+	GE::WriteText(0,195, #Text3_10);		
+	GE::WriteText(0,230, #Text_SPACE_menu);	
+	// sprite-ok inicializálása
+	Prince1Sprite.Init(#PrinceBitmap, 0, 0, True);  
+	Prince1Sprite.State := 0;
+	Prince1Sprite.Height := 25;
+	Prince1Sprite.X := 29;
+	Prince1Sprite.Y := 55;	
+	Prince1Sprite.SetPosition();
+	Prince1Sprite.SaveBackground();
+	Prince1Sprite.UpdateLastPos();
+	Prince2Sprite.Init(#PrinceBitmap, 0, 0, True);
+	Prince2Sprite.State := 0;
+	Prince2Sprite.X := 29;
+	Prince2Sprite.Y := 125;
+	Prince2Sprite.SetPosition();
+	Prince2Sprite.SaveBackground();		
+	Prince2Sprite.UpdateLastPos();	
+  // ciklus, ami egy szóköz vagy ESC lenyomásáig tart
+	while (not GE::Pressed(GE::KEY_SPACE) and not GE::Pressed(GE::KEY_ESC)) do
+	begin
+		GE::WaitForSync();									// várakozás a képfrissítésre
+		// 1. sprite kirakása	sprite.Draw eljárássaé
+		Prince1Sprite.RestoreBackground();	// 1. sprite hátterének visszarakása a képernyőre
+		GE::SetBorder(GE::BORDER_BLUE);
+		Prince1Sprite.Draw();								// 1. sprite kirakása (közben a hátteret is menti)
+		GE::SetBorder(GE::BORDER_BLACK);
+		Prince1Sprite.UpdateLastPos();      // 1. utolsó pozíció frissítése - a RestoreBackground-hoz
+		// 2. sprite kirakása sprite.FastDraw eljárással
+		Prince2Sprite.RestoreBackground();	// 2. sprite hátterének visszarakása a képernyőre
+		GE::SetBorder(GE::BORDER_RED);		
+		Prince2Sprite.FastDraw;							// 2. sprite kirakása (közben a hátteret is menti)
+		GE::SetBorder(GE::BORDER_BLACK);
+		Prince2Sprite.UpdateLastPos();			// 2. utolsó pozíció frissítése - a RestoreBackground-hoz
+		// sprite-ok vízszintes mozgatása 
+		case Prince1Sprite.State of
+			0 : begin            
+        	  Prince1Sprite.MoveLeft();
+      		  if Prince1Sprite.X = 0 then
+        		  Prince1Sprite.State := 1;
+          end;
+      1 : begin
+	          Prince1Sprite.MoveRight();
+            if Prince1Sprite.X = GE::SCREEN_WIDTH-5 then
+        		  Prince1Sprite.State := 0;
+          end;
+		end; // case		
+		case Prince2Sprite.State of
+			0 : begin            
+        	  Prince2Sprite.MoveLeft();
+      		  if Prince2Sprite.X = 1 then
+        		  Prince2Sprite.State := 1;
+          end;
+      1 : begin            
+        	  Prince2Sprite.MoveRight();
+      		  if Prince2Sprite.X = GE::SCREEN_WIDTH-5 then
+        		  Prince2Sprite.State := 0;
+          end;
+		end; // case
+		GE::GetKeyboard(); // billenytűzet lekérdezése	
+	end; // while 
+  DrawMenuScreen(); // Ha vége a demónak, ismét kirakjuk a menü képernyőt 
+end; /* SpriteFastDraw */   
+
+
+// Sprite és Image eltűnés, előtűnés
+procedure ImageTrick();
+var
+	IsTableMove : boolean = true;
+begin
+	// Előkészítés
+	GE::ClearScreen(0); // képernyő törlése
+	// A Graphics 4 módú paletta színeinek beállítása
+	GE::SetPalette(0, GE::PALETTE_BLACK);
+	GE::SetPalette(1, GE::PALETTE_WHITE);
+	GE::SetPalette(2, GE::PALETTE_RED);	
+	GE::SetPalette(3, GE::PALETTE_DARKYELLOW);
+	// sprite-ok inicializálása
+	Prince1Sprite.Init(#PrinceBitmap, 0, 0, True);
+	Prince1Sprite.Y := 91-25;
+	Prince1Sprite.X := 27;
+	Prince1Sprite.Height := 25;
+	Prince1Sprite.SetPosition;
+	TableImage.Init(#TableBitmap, 12, TABLE_HEIGHT);
+	TableImage.Height := 0;
+	TableImage.Y := 91;
+	TableImage.X := 5;
+	TableImage.SetPosition;
+	Table2Image.Init(#TableBitmap, 12, TABLE_HEIGHT);
+	Table2Image.Height := 0;
+	Table2Image.Y := 90-25;
+	Table2Image.X := 47;
+	Table2Image.SetPosition;
+	// leiras
+	GE::WriteText(10, 0, #Text4_1);
+	GE::WriteText(0,120, #Text4_2);
+  GE::WriteText(0,135, #Text4_3);
+	GE::WriteText(0,150, #Text4_4);
+	GE::WriteText(0,165, #Text4_5);
+	GE::WriteText(0,230, #Text_SPACE_menu);
+	// hátter
+	GE::FillRect(0, 91, GE::SCREEN_WIDTH, 5, 255);
+	GE::SetRasterInterruptPos(90);	// raszter-megszakítás pozíciójának beállítása      
+	// ciklus, ami egy szóköz vagy ESC lenyomásáig tart
+	while (not GE::Pressed(GE::KEY_SPACE) and not GE::Pressed(GE::KEY_ESC)) do
+	begin
+		GE::WaitForSync(); // várakozás a képfrissítésre
+		if (IsTableMove) then
+		begin			
+			if TableImage.Height < TABLE_HEIGHT then
+			begin
+				// a sprite elsűllyed				
+			  GE::FillRect(Prince1Sprite.X, Prince1Sprite.Y, Prince1Sprite.Width, Prince1Sprite.Height, 0); // sprite törlése az előző pozíciójából
+				Dec(Prince1Sprite.Height); // sprite magasságának csökkentése
+				Prince1Sprite.MoveDown;    // sprite Y pozíciójának növelése
+				if (Prince1Sprite.Height > 0) then
+				  Prince1Sprite.Draw;      // sprite kirakása
+				// A tábla kiemelkedik
+				Inc(TableImage.Height);    // image magasságának növelése
+				TableImage.MoveUp;         // image Y pozíciójának csökkentése
+				TableImage.Put;            // image kirakása				
+				// A tábla 2 "legördül"
+				Inc(Table2Image.Height);   // image magasságának növelése
+				Table2Image.Put;           // image kirakása				
+			end
+			else
+			begin
+			  IsTableMove := False;
+			  GE::Delay(5);
+			end;
+		end
+		else
+		begin
+			if TableImage.Height > 0 then
+			begin
+				// a sprite elsűllyed
+				if (Prince1Sprite.Height > 0) then
+				  GE::FillRect(Prince1Sprite.X, Prince1Sprite.Y, Prince1Sprite.Width, Prince1Sprite.Height, 0); // sprite törlése az előző pozíciójából
+				Inc(Prince1Sprite.Height); // sprite magasságának növelése
+				Prince1Sprite.MoveUp;      // sprite Y pozíciójának csökkentése
+				Prince1Sprite.Draw;        // sprite kirakása
+				// A tábla kiemelkedik
+				GE::FillRect(TableImage.X, TableImage.Y, TableImage.Width, 1, 0); // image felső sorának törlése az előző pozíciójából
+				Dec(TableImage.Height);    // image magasságának csökkentése				
+				TableImage.MoveDown;       // image Y pozíciójának növelése
+				if (TableImage.Height > 0) then
+					TableImage.Put;          // image kirakása				
+				// A tábla 2 "felgördül"								
+				Dec(Table2Image.Height);    // image magasságának növelése
+				GE::FillRect(Table2Image.X, Table2Image.Y+Table2Image.Height, Table2Image.Width, 1, 0); // image alsó sorának törlése
+			end
+			else
+			begin
+			  IsTableMove := true;
+			  GE::Delay(5);
+			end;
+		end;
+	  GE::GetKeyboard(); // billenytűzet lekérdezése	
+	  // RETURN gombra még egyszer megvárjuk a képfrissítést, így 50 FPS helyett 25 FPS lesz a sebesség
+	  if GE::Pressed(GE::KEY_RET) then
+      GE::WaitForSync();
+	end; // while 
+  DrawMenuScreen(); // Ha vége a demónak, ismét kirakjuk a menü képernyőt 
+end; /* ImageTrick */
+
+
+// Labdák mozgatása a sprite.Show() / sprite.Hide() eljárások bemutatásához
+procedure MoveBalls();
+begin
+	BallPtr := #Balls; // BlueBallPtr a BlueBalls[0] sprite-ra mutat
+	// for ciklus, amivel végigmegyünk az a Balls tömb összes sprite-ján
+ 	for i := 0 to BALL_COUNT do
+ 	begin
+	 	if BallPtr.Visible then // ha a labda látszik (nincs éppen a sprite.Hide()-al eltüntetve)
+	 	begin
+		 	// A labdák az átlós 4 irányba mozognak, amíg falhoz, talajhoz, mennyezethez nem érnek, ott irányt váltanak
+	  	case BallPtr.Direction of
+		  	RIGHT_DOWN: begin
+			  	            if ((BallPtr.X < 61) and (BallPtr.Y < 85)) then
+			  	            begin
+			  	              BallPtr.MoveRight();
+			  	              BallPtr.MoveDownBy4();
+			  	            end
+			  	            else
+			  	            begin
+				  	            if BallPtr.X < 61 then
+			  	                BallPtr.Direction := RIGHT_UP
+			  	              else
+			  	                BallPtr.Direction := LEFT_DOWN;
+			  	            end;
+		  	            end;
+		  	RIGHT_UP  : begin
+			  	            if ((BallPtr.X < 61) and (BallPtr.Y >= 4)) then
+			  	            begin
+			  	              BallPtr.MoveRight();
+			  	              BallPtr.MoveUpBy4();
+			  	            end
+			  	            else
+			  	            begin
+				  	            if BallPtr.X < 61 then
+			  	                BallPtr.Direction := RIGHT_DOWN
+			  	              else
+			  	                BallPtr.Direction := LEFT_UP;
+			  	            end;
+		  	            end;
+		  	LEFT_DOWN : begin
+			  	            if ((BallPtr.X > 0) and (BallPtr.Y < 85)) then
+			  	            begin
+			  	              BallPtr.MoveLeft();
+			  	              BallPtr.MoveDownBy4();
+			  	            end
+			  	            else
+			  	            begin
+				  	            if BallPtr.X > 0 then
+			  	                BallPtr.Direction := LEFT_UP
+			  	              else
+			  	                BallPtr.Direction := RIGHT_DOWN;
+			  	            end;
+		  	            end;
+		  	LEFT_UP   : begin
+			  	            if ((BallPtr.X > 0) and (BallPtr.Y >= 4)) then
+			  	            begin
+			  	              BallPtr.MoveLeft();
+			  	              BallPtr.MoveUpBy4();
+			  	            end
+			  	            else
+			  	            begin
+				  	            if BallPtr.X > 0 then
+			  	                BallPtr.Direction := LEFT_DOWN
+			  	              else
+			  	                BallPtr.Direction := RIGHT_UP;
+			  	            end;
+		  	            end;
+	  	end; // case BallPtr.Direction 
+	  end; // if BallPtr.Visible 
+  	BallPtr += GE::SPRITE_CLASS_SIZE; // BallPtr a következő sprite-ra mutat a BlueBalls tömbben
+ 	end; // for i
+end; /* MoveBalls */
+
+
+// sprite.Show() / sprite.Hide() eljárások bemutatása
+procedure SpriteShowHide();
+begin
+  // Előkészítés
+	GE::ClearScreen(0); // képernyő törlése
+	// A Graphics 4 módú paletta színeinek beállítása
+	GE::SetPalette(0, GE::PALETTE_BLACK);
+	GE::SetPalette(1, GE::PALETTE_WHITE);
+	GE::SetPalette(2, GE::PALETTE_DARKCYAN);	
+	GE::SetPalette(3, GE::PALETTE_RED);			
+	GE::SetRasterInterruptPos(100);	 	// raszter-megszakítás pozíciójának beállítása    
+  // leiras  
+	GE::WriteText(1,110, #Text5_1);
+	GE::WriteText(1,125, #Text5_2);
+	GE::WriteText(1,145, #Text5_3);   
+	GE::WriteText(1,160, #Text5_4);	
+	GE::WriteText(1,175, #Text5_5);
+	GE::WriteText(1,195, #Text5_6);	
+	GE::WriteText(1,210, #Text5_7);	
+	GE::WriteText(1,230, #Text_SPACE_menu);
+	// Egy 4 pixel vastag piros vonal jelzi a talajt
+	GE::FillRect(0, 100, GE::SCREEN_WIDTH, 4, 255);
+	// Átállitjuk a keret színét, hogy látszodjon a képernyő széle, ahonnan a labdák visszapattannak majd
+	GE::SetBorder(GE::BORDER_DARKCYAN);
+	// golyók inicializálása és kezdőpozícióik, irányaik beállítása
+	BallPtr := #Balls; // BlueBallPtr a BlueBalls[0] sprite-ra mutat
+  for i := 0 to BALL_COUNT do
+  begin
+	  if (i > 0) then
+	    Balls[i].Init(#BlueBallBitmap, 0, 0, True); // a 0. kivételével minden sprite ciánkék
+	  case i of
+		  0 : begin
+			      // a 0. labda lesz a piros, a többi sötétcián színű
+			  		Balls[0].Init(#RedBallBitmap, 0, 0, True);  
+			  		BallPtr.X := 60;
+			      BallPtr.Y := 40;
+			      BallPtr.Direction := RIGHT_UP;
+		      end;
+		  1 : begin			      
+			      BallPtr.X := 1;
+			      BallPtr.Y := 0;
+			      BallPtr.Direction := RIGHT_DOWN;
+		      end;
+		  2 : begin			      
+			      BallPtr.X := 20;
+			      BallPtr.Y := 80;
+			      BallPtr.Direction := RIGHT_UP;
+		      end;
+		  3 : begin			      
+			      BallPtr.X := 30;
+			      BallPtr.Y := 60;
+			      BallPtr.Direction := LEFT_DOWN;
+		      end;
+		  4 : begin			      
+			      BallPtr.X := 10;
+			      BallPtr.Y := 50;
+			      BallPtr.Direction := LEFT_UP;
+		      end;
+		  5 : begin			      
+			      BallPtr.X := 40;
+			      BallPtr.Y := 70;
+			      BallPtr.Direction := RIGHT_DOWN;
+		      end;
+		  6 : begin			      
+			      BallPtr.X := 50;
+			      BallPtr.Y := 50;
+			      BallPtr.Direction := LEFT_UP;
+		      end;
+		  7 : begin			      
+			      BallPtr.X := 20;
+			      BallPtr.Y := 20;
+			      BallPtr.Direction := LEFT_DOWN;
+		      end;
+	  end; // case i
+	  BallPtr.SetPosition;
+	  BallPtr += GE::SPRITE_CLASS_SIZE; // BallPtr a következő sprite-ra mutat a BlueBalls tömbben
+	end; // for i	  
+	GE::SaveAllSpritesBackground(); // elmentjük az összes sprite hátterét
+  // Ciklus, amiben mozgatjuk a labdákat, ás ami egy ESC vagy SPACE gomb lenyomásáig tart
+	while (not GE::Pressed(GE::KEY_SPACE) and not GE::Pressed(GE::KEY_ESC)) do
+	begin
+		GE::WaitForSync();			// várakozás a képfrissítésre
+		GE::RenderAllSprites(); // az összes sprite kirakása (háttér visszarakás + kirakás háttér mentéssel + előző pozíciók frissítése)
+		MoveBalls;		          // landák mozgatása 
+		GE::GetKeyboard();      // billenytűzet lekérdezése	
+		// a piros golyó láthatóságának ki-bekapcsolása
+		if returnDelay = 0 then // ha az előző RETURN lenyomásától tartó visszaszámlálás már letelt
+		begin
+			if (GE::Pressed(GE::KEY_RET)) then // ha a RETURN gomb le van nyomva
+			begin
+				returnDelay := 5;        // ennyi cikluson át nem veszi figyelembe a RETURN gomb lenyomását, hogy a hosszabban nyomott RETURN miatt ne érzékelje duplán
+				if Balls[0].Visible then // ha látható
+				  Balls[0].Hide()        // akkor eltüntetjük
+				else
+				  Balls[0].Show();       // ha nem látható, akkor megjelenítjük			
+			end;
+		end
+		else
+		  Dec(returnDelay); // csökkentjük RETURN gomb lenyomása óta eltelt időt
+	end; // while 
+  DrawMenuScreen(); // Ha vége a demónak, ismét kirakjuk a menü képernyőt 
+end; /* SpriteShowHide */
+
+
+// Táj vízszintes scrollozása az image.PutRect eljárással
+procedure ImagePutRect();
+var
+	surface1XOfs  : byte;
+	surface1Width : byte;
+	surface2XOfs  : byte;
+	surface2Width : byte;
+begin
+	// Van egy 128 byte, azaz 2 képernyőnyi széles image-ünk, aminek mindig 1 képernyő széles darabját rakjuk ki,
+	// úgy, hogy minden ciklusban 1 byte-tal jobbra kezdjük a kirakását. Ennek balra scroll hatása lesz.
+  // Ezt egészen addig folytatjuk, amíg már nincs belőle egy képernyőszélességű, azaz 64 byte-nyi darab hátra.
+	// Ekkor elkezdjük a 2. image-et kirakni, ami ugyanaz a talaj, de azt az elejétől rakjuk ki, kezdetben a
+	// képernyő jobb szélére, 1 byte szélesen, így a folytatása lesz az 1. image-nek. Majd minden ciklusban 
+  // egyel balra mozgatva, mindig 1 byte-tal szélesebben rakjuk ki, hogy kitötse a képenyő szélességet.
+	// Ettől egy folyamatosan körbe-scrollozódó 2 képernyőnyi tájunk lesz. 
+	// A táj lehet 128 helyett 192, vagy 255 byte széles is, vagy használhatunk kettőnél több image-et, 
+  // hogy hosszabb legyen a tájunk. 10 pixel magas csak a táj image, mert kb. 60 pixel magas image kirakása 
+  // fér csak bele egy képernyőfrissítésbe, és azért mást is kell csinálni egy játékban, nem csak a tájat mozgatni.
+  // inicializálás
+	GE::ClearScreen(0); // képernyő törlése
+	GE::SetRasterInterruptPos(239);	 	// raszter-megszakítás pozíciójának beállítása      
+	// sprite-ok inicializálása
+	AirplaneSprite.Init(#AirplaneBitmap, 0, 0, True);
+  // képernyő 
+  GE::SetGraphMode(GE::GRAPHICS16); // átváltás Graphics 16 módra
+	GE::FillRect(0, 0, GE::SCREEN_WIDTH, 100, GE::GR16_COLOR_CYAN); // a háttér világoscián színű égboltja
+	// leírás
+	GE::WriteText(0, 110, "Image.PutRect");
+	GE::WriteText(0, 125, #Text6_1);
+	GE::WriteText(0, 137, #Text6_2);
+	GE::WriteText(0, 149, #Text6_3);
+	GE::WriteText(0, 161, #Text6_4);	
+	GE::WriteText(0, 173, #Text6_5);
+	GE::WriteText(0, 185, #Text6_6);
+	GE::WriteText(0, 197, #Text6_7);
+	GE::WriteText(0, 209, #Text6_8);
+	GE::WriteText(0, 230, #Text_SPACE_menu);
+	// repülő spritepacker
+	AirplaneSprite.State := 1;
+	AirplaneSprite.X := 28;
+	AirplaneSprite.Y := 40;
+	AirplaneSprite.SetPosition();
+	AirplaneSprite.SaveBackground();
+	// 1. talaj image
+	Surface1Image.Init(#SurfaceBitmap, SURFACE_WIDTH, SURFACE_HEIGHT);
+	Surface1Image.X := 0;
+	Surface1Image.Y := 90;
+	Surface1Image.SetPosition();
+	surface1XOfs  := 0;
+	surface1Width := GE::SCREEN_WIDTH;
+	// 2. talaj image
+	Surface2Image.Init(#SurfaceBitmap, SURFACE_WIDTH, SURFACE_HEIGHT);
+	Surface2Image.X := GE::SCREEN_WIDTH;
+	Surface2Image.Y := 90;
+	Surface2Image.SetPosition();
+	surface2XOfs  := 0;
+	surface2Width := 0;
+	// Ciklus amiben kirakjuk a tájat és a repülőt, és ami egy ESC vagy egy SAPCE gomb lenyomásáig tart
+	while (not GE::Pressed(GE::KEY_SPACE) and not GE::Pressed(GE::KEY_ESC)) offpage do
+	begin
+    GE::WaitForSync();                // várakozás a képfrissítésre
+    GE::SetGraphMode(GE::GRAPHICS16); // átváltás Graphics 16 módra, ahol a repülő és a "scrollozódó" táj van
+	  GE::SetRasterInterruptPos(105); 	// cursor-megszakítás pozíciójának beállítása a 105. sor végére, ahol majd visszaváltunk Graphics 4 módra a leírás szövege miatt
+    GE::RenderAllSprites();           // a repülő sprite kirakása
+    // scrollozódó talaj kirakása
+    if (surface1XOfs <= SURFACE_WIDTH) then
+    begin
+	    // 1. talaj kirakása, amíg nem érjük el az utolsó byte-ját
+    	Surface1Image.PutRect(surface1XOfs, 0, surface1Width, SURFACE_HEIGHT); // 1. talaj kirakása
+	    inc (surface1XOfs); // növeljük, hogy hányadik byte-tól legyen a kirakás, ettől lesz mozgós hatása, mert mindig 1 byte-tal arrébbról rakjuk ki a talaj image-et
+	  end;
+	  if (surface1XOfs > GE::SCREEN_WIDTH+1) then
+	  begin
+	    dec (surface1Width); // az 1. talajból már egy képernyőszélességnél kevesebb van csak hátra
+	    // 2. talaj kirakása
+	    inc (surface2Width); // először 1 byte, majd egyre több kirakása belőle, egészen 1 képernyő szélességig
+	    Surface2Image.MoveLeft; // mozgatás 1 byte-tal balra a képernyő jobb szélétől a bal széléig
+	    Surface2Image.PutRect(surface2XOfs, 0, surface2Width, SURFACE_HEIGHT); // 2. talaj kirakása
+	    if (Surface2Image.X = 0) then
+	    begin
+		    // ha a 2. talaj elért a képernyő bal szélére, akkor kezdjük elölről, 
+        // mert ez az az állapot, amikor csak az 1. talaj van kirakva az elejétől 1 képernyő szélességben
+		    surface1XOfs  := 0;
+				surface1Width := GE::SCREEN_WIDTH;
+				Surface2Image.X := GE::SCREEN_WIDTH;
+				surface2XOfs  := 0;
+				surface2Width := 0;
+	    end;
+	  end;
+	  // a repülő mozgatása
+	  Inc(AirplaneSprite.Timer);
+    if (AirplaneSprite.Timer > 100) then // amíg nem éri el a 100-at, csak egyenesen repül, utána mozog fel-le
+    begin
+		  case AirplaneSprite.State of
+			  1 : begin
+				      if AirplaneSprite.Y < 65 then
+				        AirplaneSprite.MoveDown()
+				      else
+				        AirplaneSprite.State := 2;
+				    end;
+			 2 : begin
+				     if AirplaneSprite.Y > 15 then
+				       AirplaneSprite.MoveUp()
+				     else
+				       AirplaneSprite.State := 1;
+				   end;
+		  end;
+	  end;
+	  // 2. képernyőfél, ahol a Graphics 4 módő szöveg van kiírva
+	  GE::WaitForSync();              	// várakozás a cursor-megszakításra, hogy a 105. sorba érjen a képernyőfrissítés
+	  GE::SetGraphMode(GE::GRAPHICS4);	// átváltás Graphics 4 módra, mert a leírás szöveg ebben a módban van a képernyő alsó felén
+	  GE::SetRasterInterruptPos(239);		// cursor-megszakítás pozíciójának beállítása a kéerpnyő utolsó sorénak a végére
+		GE::GetKeyboard();                // billenytűzet lekérdezése	
+	end; // while
+	DrawMenuScreen(); // Ha vége a demónak, ismét kirakjuk a menü képernyőt 
+end; /* ImagePutRect */
+
+
+// A hardware scroll demo kezdőképernyőjének kirakása a csempetérkép (Tile Map) alapján
+procedure PutTileMapStartScreen(); // a csempetérkép kezdőképernyőjének kirakása hardware scrollhoz
+var
+	row, col, tileNr : byte;
+begin
+	TileImage.Init(#TilesBitmap, TILE_WIDTH, TILE_HEIGHT);
+	TileMapIndex := (TILE_ROW_COUNT*TILE_COLS)-1; // A csempetérkép utolsó elemétől kezdünk, meg a végétől haladunk visszafelé
+	TileMapRow   := TILE_ROW_COUNT-1; // az utolsó sortól kezdünk
+	TileImage.Y  := 224; // ez a sor a képernyő alja mínusz egy csempe magassága (240 - 16)
+	TileImage.Height := TILE_HEIGHT;
+  fori row := 1 to TILE_ROWS do
+  begin
+	  TileImage.X := 56;
+	  fori col := 1 to TILE_COLS do
+	  begin
+		  tileNr := TileMap[TileMapIndex];		  
+		  TileImage.Bitmap := TilesAddr[tileNr];
+	    TileImage.Put();     
+      TileImage.X := TileImage.X - TILE_WIDTH; // TileImage.X-et egy csempeszélességgel csökkentjük
+      Dec (TileMapIndex);
+	  end; /* for col */
+	  TileImage.Y := TileImage.Y - TILE_HEIGHT; // TileImage.Y-t egy csempemagasággal csökkentjük
+	  Dec(TileMapRow);
+  end; /* for row */    
+  // a következő sor csempe memóriacímének meghatározása  
+  // és a következő csempesor alsó 4 sorának kirakása, a 252-255. sorokba
+  TileImage.X := 56;
+  TileImage.Y := 252;
+  TileImage.Height := 4;  		
+  for col := 0 to TILE_COLS do
+  begin
+	  tileNr := TileMap[TileMapIndex];
+	  bitmapMemAddr := TilesAddr[tileNr] + ((TILE_HEIGHT-4)*TILE_WIDTH); // csempén belül az utolsó 4 sor kezdőcíme
+    TileImage.Bitmap := bitmapMemAddr;
+	  TileImage.Put();
+	  TileImage.X := TileImage.X - TILE_WIDTH; // TileImage.X-et egy csempeszélességgel csökkentjük
+    bitmapMemAddr -= (4*TILE_WIDTH); // 4 sorral fentebb
+	  NextTiles[col] := bitmapMemAddr;
+    Dec (TileMapIndex);
+  end;
+  TileLine := TILE_HEIGHT-4; // az alsó 4 pixelsort már kiraktuk, így ennyivel kisebb értéket állítunk be, ami mutatja, hogy még hány pixelsor van hátra az aktuális csempesorból
+end; /* PutTileMapStartScreen */
+
+
+// A hardware scroll-hoz kirakjuk a pálya következő 4 pixelsorát a VIDEORAM utolsó 4 sorába, 
+// amit a következő scroll behoz majd a képernyő tetején.
+procedure PutTileMap4Lines();
+var
+	col, tileNr : byte;	
+begin
+	if (TileLine = 0) then
+	begin	
+    // a következő csempesor beállítása a NextTiles tömbbe
+		for col := 0 to TILE_COLS do
+		begin
+		  tileNr := TileMap[TileMapIndex];
+	    bitmapMemAddr := TilesAddr[tileNr] + ((TILE_HEIGHT-4)*TILE_WIDTH); // csempén belül az utolsó 4 sor kezdőcíme
+	    NextTiles[col] := bitmapMemAddr;
+      Dec (TileMapIndex);
+    end;
+		TileLine := TILE_HEIGHT; // ismét egy egész csepe kirakását kezdjük meg
+    Dec(TileMapRow);    
+    if (TileMapRow = 0) then
+    begin
+	    // A TileMap elejére értünk, kezdjük újra a végéről
+			TileMapIndex := (TILE_ROW_COUNT*TILE_COLS)-1;
+			TileMapRow   := TILE_ROW_COUNT; // az utolsó sortól kezdünk
+    end;
+	end;	
+	// A következő 4 pixelsor kirakása az aktuális csempesorból a VIDEORAM utolsó 4 sorába
+	TileImage.X := 56;
+  TileImage.Y -= 4; // a scroll miatt 4 pixelsorral fentebb kerül az Y pozíció
+  for col := 0 to TILE_COLS do
+  begin
+	  bitmapMemAddr := NextTiles[col];
+    TileImage.Bitmap := bitmapMemAddr;
+	  TileImage.Put();
+	  TileImage.X := TileImage.X - TILE_WIDTH; // TileImage.X-et egy csempeszélességgel csökkentjük
+	  // a csempén belül 4 pixelsorral fentebbi memóriacím kiszámolása a következő kirakáshoz
+    bitmapMemAddr -= (4*TILE_WIDTH); 
+    NextTiles[col] := bitmapMemAddr;
+  end;
+  TileLine -= 4; // újabb 4 pixelsort kiraktunk, így ennyivel csökkentjük, hogy még mennyi van hátra az aktuális csempesorból
+end; /* PutTileMap4Lines */
+
+
+// Fügőleges hardware scroll demo
+procedure HardwareScroll();
+begin
+	// Előkészítés
+	GE::ClearScreen(0);               // képernyő törlése
+	GE::SetGraphMode(GE::Graphics16); // grafikus mód beállítása  	
+	GE::SetScreenLines(220);          // 220 sorosra állítjuk a képernyőt, hogy a képernyő tetején se villogjanak a sprite-ok
+	GE::SetVerticalSyncPos(63);       // középre állítjuk a 220 soros képernyőt, hogy alul és felül is hasonló méretű legyen a keret
+	GE::SetRasterInterruptPos(200);	 	// raszter-megszakítás pozíciójának beállítása
+	// kezdőkép kirakása a csempetérkép alapján
+	PutTileMapStartScreen();
+	// sprite-ok inicializálása	
+	// Az ellenséges repülő sprite - a képernyő felső felében mozgó sprite-ot érdemes előbb inicializálni, mert akkor előbb lesz kirakva is, így kisebb az esély, hogy villogjon
+	EnemyAircraftSprite.Init(#EnemyAircraftBitmap, 0, 0, True);  
+	EnemyAircraftSprite.X := 19;
+	EnemyAircraftSprite.Y := 30;
+	EnemyAircraftSprite.SetPosition();
+	// Az ellenséges repülő árnyéka 
+	EnemyAircraftShadowSprite.Init(#EnemyAircraftShadowBitmap, 0, 0, True);  
+	EnemyAircraftShadowSprite.X := 22;
+	EnemyAircraftShadowSprite.Y := 51;
+	EnemyAircraftShadowSprite.SetPosition();
+	// A piros repülő sprite - a képernyő alsó felén levő sprite-ot érdemes később inicializálni, mert akkor később is lesz kirakva, de a képernyőfrissítás is később ér a pozíciójába, így talán nem fog villogni
+  AircraftSprite.Init(#AircraftBitmap, 0, 0, True);  
+  AircraftSprite.State := 0;  
+	AircraftSprite.X := 30;
+	AircraftSprite.Y := 170;
+	AircraftSprite.SetPosition();
+	AircraftSprite.Timer := 0;
+	// A piros repülőjének árnyéka
+	AircraftShadowSprite.Init(#AircraftShadowBitmap, 0, 0, True);  
+	AircraftShadowSprite.X := 33;
+	AircraftShadowSprite.Y := 191;
+	AircraftShadowSprite.SetPosition();	
+	GE::SaveAllSpritesBackground(); // a főciklus előtt el kell menteni a sprite-ok hátterét a kezdőpozíciójukból	
+	// Ciklus, amiben scrollozzuk a tájat, mozgatjuk a két repüllőt az árnyékaikkal, és ami egy ESC vagy SPACE gomb lenyomásáig tart
+	while (not GE::Pressed(GE::KEY_SPACE) and not GE::Pressed(GE::KEY_ESC)) offpage do
+	begin
+    GE::WaitForSync(); // várakozás a képfrissítésre
+    GE::ScrollDown(True); // hardware scroll lefelé - a srcoll mindig a WaitForSync után és a sprite-ok kirakása előtt legyen!
+    GE::RenderScrollSprites(); // a repülő sprite-ok kirakása
+    PutTileMap4Lines(); // A pálya következő 4 pixelsorának kirakása a VIDEORAM utolsó 4 sorába - ezt fogja majd a következő scroll behozni felül a képernyőre
+    // A piros repülő mozgatása jobbra-balra
+    Inc(AircraftSprite.Timer); // növelüjök a sprite Timer változóját és az alapján repül egyenesen, vagy mozog jobbra-balra
+    if (AircraftSprite.Timer > 100) then
+    begin
+      // A piros repülő mozgatása jobbra-balra
+	    case AircraftSprite.State of
+		    0 : begin
+						  if (AircraftSprite.X > 4) then
+					    begin
+						    AircraftSprite.MoveLeft();
+						    AircraftShadowSprite.MoveLeft();
+					    end
+					    else
+					      AircraftSprite.State := 1;
+		    		end;
+		    1 : begin
+					    if (AircraftShadowSprite.X < 60) then
+					    begin
+						    AircraftSprite.MoveRight();
+						    AircraftShadowSprite.MoveRight();
+					    end
+					    else
+					      AircraftSprite.State := 0;
+		        end;
+	    end; // case 
+	  end;
+    // Az ellenséges repülő mozgatása lefelé. Ha alul kiment, akkor a képernyő tetején ismét bejön. 
+    // Ez így nem tökéletes, mert a képernyő kívüli részről vett háttérrel elrontja a képernyőt a sprite, de ez most nem látszik. 
+		// Ehelyett inkább vágni kellene a képernyőről ki-belógó sprite-ot, azaz csak azt a részét kirakni, ami a képernyőn még/már bent van.
+    EnemyAircraftSprite.MoveDownBy4();       // Elmozdítjuk a scroll mértékével, és 
+    EnemyAircraftSprite.MoveDown();          // még egy sorral, hogy a scrollhoz képest is haladjon.
+    EnemyAircraftShadowSprite.MoveDownBy4(); // Az árnyékát is ugyanígy 
+    EnemyAircraftShadowSprite.MoveDown();    // mozgatjuk.
+    // Return gomb nyomva tartása alatt 50 FPS helyett 25 FPS lesz a sebesség
+    GE::GetKeyboard(); // Billentyűzet lekérdezése
+    if GE::Pressed(GE::KEY_RET) then
+      GE::WaitForSync();
+  end; // while
+  GE::ResetScroll();                      // A scroll miatt elmozdított képernyő visszaállítása alaphelyzetbe  
+  GE::SetScreenLines(GE::SCREEN_HEIGHT);  // a 240 soros képernyőt visszaállítása
+	GE::SetVerticalSyncPos(66);             // a függőleges szinkron pozíció visszaállítása az alapértékre
+	GE::SetRasterInterruptPos(239);	        // a cursor-megszakítás beállítása a képernyő utolsó sorának a végére
+  DrawMenuScreen(); // Ha vége a demónak, ismét kirakjuk a menü képernyőt 
+end; /* HardwareScroll */
+
+
+// A demo inicializálása
+procedure Init();
+var	
+	tileMemAddr : integer;
+begin
+	GE::Init(GE::DIRECT_TO_SCREEN);  	// Game Engine inicializálása, hogy direkt a képernyőre dolgozzon
+  GE::SetMemory(GE::MEM_VID_ON);    // VIDEORAM belapozása a 2. memórialapra, a 32768-as (hexa: 8000) memóriacímre
+  // A csempe image-ek memóriacímeinek kiszámolása a hardware scroll demohoz
+  tileMemAddr := #TilesBitmap;
+  for i := 0 to TILE_COUNT do
+  begin
+	  TilesAddr[i] := tileMemAddr;
+	  tileMemAddr := tileMemAddr + TILE_SIZE;
+  end;
+end; /* Init */
+
+
+// A demo menüje   
+procedure Menu();
+begin
+	Init();
+  DrawMenuScreen();
+  // Egy végtelen ciklus, ami a lenyomott 1-7 gombok alapján meghívja az adott demot
+  while (true) do
+  begin
+	  GE::GetKeyboard();
+	  // menü gombok
+    if (GE::Pressed(GE::KEY_1)) then
+	    GameEngineIntro();
+	  if (GE::Pressed(GE::KEY_2)) then
+	    SpriteDemo();
+	  if (GE::Pressed(GE::KEY_3)) then
+	    SpriteFastDraw();	    
+	  if (GE::Pressed(GE::KEY_4)) then
+	    ImageTrick();	  
+	  if (GE::Pressed(GE::KEY_5)) then
+	    SpriteShowHide();	    
+	  if (GE::Pressed(GE::KEY_6)) then
+	    ImagePutRect();	  
+	  if (GE::Pressed(GE::KEY_7)) then
+	    HardwareScroll();
+  end; // while
+end; /* Menu */
+
+
+begin
+	// A program kezdete	
+  Menu();
+end.

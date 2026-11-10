@@ -1,0 +1,19 @@
+Ez a TRSE Rascalhoz készült Game Egine demó programja.
+A Game Engine VIDEOTON TV-Computerhez készült.
+
+Hozz létre egy új projektet a TRSE alatt és másold bele a fájlokat.
+
+A 2024. május 2-i Game Engin szükséges a forrás lefordításához.
+A units/TVC mappa tartalmát a trse/units/TVC mappába másold. Ez a 2024.05.02-i Game Engine unit.
+
+FIGYELEM! A program mérete betöltés után majdnem eléri a 
+2. memórialap kezdőcímét (32768 / $8000), ahova a VIDEORAM
+kerül belapozásra. Ezért, ha a program módosításával az 
+hosszabb lesz, akkor valószínűleg nem fog futni, elszáll, 
+mivel a kód 32767-es memóriacím fölé eső része kilapozódik,
+amikor a VIDEORAM-ot belapozza az Init() eljárás.
+A GameEngineVoice digi hang (GameEngine_8KHz.SFX) kiszedésével
+2961 byte hely nyerhető, ami kisebb módosításokhoz elegendő 
+lehet. Persze ekkor a digi hang lejátszását is ki kell venni 
+a forráskódból. Fordítás után az "Assembled file size" nem 
+haladhatja meg a 26 129 byte-ot.

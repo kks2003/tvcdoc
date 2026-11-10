@@ -1,0 +1,2 @@
+sampleRate  equ 10279           ;>100 Hz
+        include "sidbinttvc.src"

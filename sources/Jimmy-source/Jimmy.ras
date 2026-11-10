@@ -1,0 +1,738 @@
+/*
+ Jimmy - VIDEOTON TV-Computer játék program
+ TRSE + Game Engine tutorial
+ Készítette: Bery
+ Verzió: 2024.04.20.
+*/
+program Jimmy;
+@use "GE"
+
+var
+	// Konstansok
+	const LEVEL_WIDTH  	: byte = 8;    // a pálya egy sora ennyi csempéből áll
+	const LEVEL_HEIGHT 	: byte = 13;   // a pálya ennyi sor csempéből áll
+	const TILE_WIDTH   	: byte = 8;    // egy csempe bitmap szélessége byte-okban
+	const TILE_HEIGHT  	: byte = 16;   // egy csempe bitmap magassága pixelekben
+	const TILE_SIZE    	: byte = TILE_WIDTH*TILE_HEIGHT; // egy csempe bitmap mérete byte-okban
+	const TILE_COUNT   	: byte = 11;   // ennyi darab csempénk van
+	const TILE_EMPTY    : byte = 0;
+	const TILE_MUSHROOM : byte = 10;
+	const TILE_SPIDER   : byte = 50;   // pók csempe sorszáma, amit arra használunk, hogy a csempetérképen abból a csempepozícióból indítsuk a pók sprite-ot
+	// Irányok
+	const UP           	: byte = 1;
+	const RIGHT        	: byte = 2;
+	const DOWN         	: byte = 3;
+	const LEFT         	: byte = 4;
+	// Jimmy állapotai
+	const WALKING			  : byte = 1;
+	const FALLING       : byte = 2;
+	// 
+	const STEP_DELAY   	: byte = 0;	
+	FallSFX             : incbin("resources/images/Fall.sfx"); 			// 1478 byte
+	FallEndSFX          : incbin("resources/images/FallEnd.sfx");  	//  562 byte
+	SpiderBiteSFX       : incbin("resources/images/SpiderBite.sfx");//  884 byte
+	// Címkép
+	TitleImageZX7				: incbin("resources/images/JimmyTitle.zx7"); // A címkép ZX7 tömörítássel. Mérete: 9132 byte
+	// Karakterkészlet bitmap
+	CharSet							: incbin("resources/images/CharSet.bin"); /* ASCII 32-90 karakterek (SPACE-Z); mérete: 118 byte * 6 sor; 1 karakter 2 byte szélea és 6 pixel magas */
+	// Image bináris adatok
+	TileImages     			: incbin("resources/images/Tiles.bin"); // a csempék bitmapjei egymás után bináris formátumban
+	// Felső panel grafikák
+	JimmyTitle    			: incbin("resources/images/Jimmy.bin"); 	// Jimmy felirat	 29 byte x 28 pixel
+	EleteroText         : incbin("resources/images/Eletero.bin"); // Életerő felirat 14 byte x  8 pixel
+	PontText            : incbin("resources/images/Pont.bin"); 		// Pont felirat 		8 byte x  5 pixel	
+	// A csempék memóriacímeit tartalmazó tömb
+	TileAddr		   			: array [TILE_COUNT] of integer;
+	// Sprite-ok
+	JimmyLeftAnim  			: incbin("resources/images/JimmyStepsLeft.bin");  // a maszkolt Jimmy sprite 4 balra lépő fázisa bináris formátumban
+	JimmyRightAnim 			: incbin("resources/images/JimmyStepsRight.bin"); // a maszkolt Jimmy sprite 4 jobbra lépő fázisa bináris formátumban
+	// Ellenségek
+	SpiderBitmap  			: incbin("resources/images/Spider.bin");  // pók sprite (maszk nélkül)
+	SpiderMaskedBitmap  : incbin("resources/images/Spider+Mask.bin");  // pók sprite (maszkolt)	
+	// számok a pontszám kijelzéshez
+	NumbersBitmap       : incbin("resources/images/Numbers.bin"); // 0-9 számok; 3 byte x 8 pixel
+	NumbersBitmapAddr   : array[10] of integer; // a 0-9 számok bitmapjeire mutató pointerek
+	Score               : array[5] of byte; // a pontszám 5 számjegye
+	NumberImage         : GE::Image; // image a pontszám kiíráshoz
+	// Image és sprite változók
+	TileImage      			: GE::Image;  // segéd Image változó a pálya kirajzolásához
+	JimmySprite    			: GE::Sprite; // a játékos sprite
+	JimmyMapPos         : pointer;    // a játékos aktuális pozíciója a csempetérképen
+	JimmyMapXStep				: byte;       // a játékos vízszintes pozíciója egy csempén belül
+	JimmyMapYStep				: byte;	      // a játékos függőleges pozíciója egy csempén belül		
+	tileUnder           : byte;       // a játékos alatti csempe sorszáma			
+	// Pókok
+	const SPIDER_GROUP  : byte = 8;   // bármilyen szám lehet, ami nem nulla, és nem más csoport sorszáma
+	const SPIDER_COUNT  : byte = 5;   // maximum ennyi pók lehet a képernyőn
+	SpiderNr            : byte = 0;
+	Spiders             : array[SPIDER_COUNT] of GE::Sprite; // a pókok	tömbje
+	Spider              : pointer of GE::Sprite;
+	// Zene
+	MusicPos            : integer;
+	MusicPitch          : integer;
+	MusicDuration       : byte;
+	MusicVolume         : byte;
+	MusicPlayChannel1   : boolean = False;
+	const MUSIC_DURATION: byte = 6; // egy hang ennyi cikluson át fog szólni (ennyiszer 20 ms)
+	// A zene 1. szólamának a "kottája"
+	MusicChannel1       : array[] of integer = (3920,4095,3920,4095,3909,4095,3909,4095,3861,3816,3861,4095,4095,3744,3782,3744,3920,4095,3920,4095,3909,4095,3909,4095,3861,3816,
+																						  3861,4095,4095,3744,3782,3744,3816,4095,3816,4095,3782,4095,3782,4095,3744,3723,3744,4095,4095,3861,3887,3861,3956,4095,3964,4095,
+																							3956,4095,3939,4095,3920,3909,3920,4095,3861,4095,3887,4095,3920,4095,3920,4095,3909,4095,3909,4095,3861,3816,3861,4095,4095,3744,
+																							3782,3744,3920,4095,3920,4095,3909,4095,3909,4095,3861,3816,3861,4095,4095,3744,3782,3744,3816,4095,3816,4095,3782,4095,3782,4095,
+																							3744,3723,3744,4095,4095,3861,3874,3861,3956,4095,3964,4095,3956,4095,3939,4095,3920,4095,3920,4095,3978,4095,3991,4095,3920,4095,
+																							3920,4095,3909,4095,3909,4095,3861,3816,3861,4095,4095,3744,3782,3744,3920,4095,3920,4095,3909,4095,3909,4095,3861,3816,3861,4095,
+																							4095,3744,3782,3744,3816,4095,3816,4095,3782,4095,3782,4095,3744,3723,3744,4095,4095,3861,3887,3861,3956,4095,3964,4095,3956,4095,
+																							3939,4095,3920,3909,3920,4095,3861,4095,3874,4095,3920,4095,3920,4095,3909,4095,3909,4095,3861,3816,3861,4095,4095,3744,3782,3744,
+																							3920,4095,3920,4095,3909,4095,3909,4095,3861,3816,3861,4095,4095,3909,3920,3939,3956,4095,3956,4095,3939,4095,3939,4095,3920,3909,
+																							3920,4095,4095,3861,3874,3861,3956,4095,3978,4095,3956,4095,3939,4095,3920,3909,3920,4095,3861,4095,3874,4095,3920,4095,3920,4095,
+																							3909,4095,3909,4095,3861,3816,3909,4095,3920,4095,3978,4095,4095,4095,3920,4095,3909,4095,3909,4095,3861,3816,3861,4095,3920,4095,
+																							3939,4095,4095,4095,3816,4095,3782,4095,3782,4095,3744,4095,3861,4095,3920,4095,3956,4095,4095,4095,3991,4095,3978,4095,3964,4095,
+																							3920,3909,3920,4095,3782,4095,3816,4095,3920,4095,3920,4095,3909,4095,3909,4095,3861,3816,3909,4095,3920,4095,3978,4095,4095,4095,
+																							9999);
+  // A zene 2. szólamának a "kottája"
+  MusicChannel2       : array[] of integer = (4095,4095,3040,4095,4095,4095,3040,4095,4095,4095,3040,4095,4095,4095,3040,4095,4095,4095,3040,4095,4095,4095,3040,4095,4095,4095,
+																							3040,4095,4095,4095,3040,4095,4095,4095,3391,4095,4095,4095,3391,4095,4095,4095,3391,4095,4095,4095,3391,4095,4095,4095,3391,4095,
+																							4095,4095,3391,4095,4095,4095,3391,4095,4095,4095,3391,4095,4095,4095,3040,4095,4095,4095,3040,4095,4095,4095,3040,4095,4095,4095,
+																							3040,4095,4095,4095,3040,4095,4095,4095,3040,4095,4095,4095,3040,4095,4095,4095,3040,4095,4095,4095,3391,4095,4095,4095,3391,4095,
+																							4095,4095,3391,4095,4095,4095,3391,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,4095,3040,4095,
+																							3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,
+																							3040,4095,3568,4095,3258,4095,3677,4095,3208,4095,3677,4095,3208,4095,3677,4095,3258,4095,3677,4095,3391,4095,4095,4095,3391,4095,
+																							4095,4095,3391,4095,4095,4095,3391,4095,4095,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,
+																							3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3258,4095,3677,4095,3258,4095,3652,4095,3258,4095,
+																							3677,4095,3258,4095,3677,4095,3391,4095,4095,4095,3391,4095,4095,4095,3391,4095,4095,4095,3391,4095,4095,4095,3040,4095,3568,4095,
+																							3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,
+																							3568,4095,3258,4095,3677,4095,3208,4095,3677,4095,3208,4095,3677,4095,3208,4095,3677,4095,3391,4095,3677,4095,3391,4095,3568,4095,
+																							3391,4095,3391,4095,3468,4095,3537,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,3568,4095,3040,4095,
+																							9999);																							
+  // hangeffekt adatstruktúra, aminek az étékei alapján számos hangeffekt lejátszási módot írhatunk meg
+	SFXRecord       = record
+		SFXType    		: byte;				// hangeffekt típusa, ami alapján majd lejátszuk
+		Pitch					: integer;		// kezdő hangérték
+		EndPitch   		: integer;		// végső hangérték, ha olyan a hangeffekt típusa, ami egy kezdő hangtól skáláz egy záró hangig
+		PitchStep  		: integer;		// érték, amivel csökkentjük, vagy növeljük a Pitch értékét minden ciklusban
+		Duration    	: byte;       // ennyi ideig szól egy hang, ha olyan hangeffekt típushoz használjuk, aminél ez használatban van
+		PitchDuration : byte;       // ebben a változóban számoljuk, hogy még mennyi ideig kell szólnia a hangnak a Duration kezdőérték alapján
+		Volume				: byte;				// kezdő hangerő
+		EndVolume			: byte;				// végső hangerő, ha olyan a hangeffekt típusa, ahol a hangerő változik
+		VolumeStep  	: byte;				// érték, amivel csökkentjük, vagy növeljük a Volume értékét minden ciklusban
+	end;
+	SoundEffect     : SFXRecord;  // hangeffekt változó, amiben az aktuális hangeffekt paramétereit adjuk majd meg
+  IsSFXPlaying    : boolean = False; // ez a változó mutatja, hogy kell-e hangeffektet lejátszani
+	// 1. pálya térképe (Tile Map)
+	LevelMap       			: array[LEVEL_HEIGHT*LEVEL_WIDTH] of byte = ( 8, 0, 0, 0, 0, 0, 0, 1,
+                                                               			1, 0, 0, 0,11, 0, 4, 3,
+			                                                              4, 5, 0, 4, 5, 0,50, 9,
+			                                                              0,50, 0, 0,50, 0, 0, 7,
+			                                                              0, 0, 0, 0, 0,11, 0, 4,
+			                                                              5, 0,11,10, 0, 2, 0, 0,
+			                                                              9, 0, 4, 5, 0,50, 0,10,
+			                                                              8, 0, 0,50, 0, 0, 4, 3,
+			                                                              7, 0, 0, 0, 0, 0, 0, 0,
+			                                                              3, 5, 0, 0, 4, 5, 0,11,
+			                                                              1, 0, 0, 0, 0, 0, 0, 4,
+			                                                              1, 0,10, 0, 0, 0, 6, 0,
+			                                                              3, 3, 3, 3, 3, 3, 3, 3);					                                                              
+		
+// A játék alapbeállításai		
+procedure Init(); 
+var
+	i           : byte;
+  tileMemAddr : integer;
+  ptr         : pointer of integer;
+begin		
+  GE::SetGraphics(GE::Graphics16); 	// grafikus mód beállítása  
+  GE::Init(GE::USE_BACK_SCREEN);  	// Game Engine inicializálása
+  GE::SetRasterInterruptPos(239);	 	// raszter-megszakítás pozíciójának beállítása    
+  // Karakterkészlet inicializállása szövegkiíráshoz
+  GE::InitCharSet(#CharSet, 118, 2, 6);
+  // A csempék memóriacímeinek kiszámolása
+  tileMemAddr := #TileImages;
+  for i := 0 to TILE_COUNT do
+  begin
+	  TileAddr[i] := tileMemAddr;
+	  tileMemAddr := tileMemAddr + TILE_SIZE;
+  end;
+  // Pontszám kiírás előkészítése
+  NumberImage.Init(#NumbersBitmap, 3, 8);
+  NumberImage.Y := 16;
+  // a pontszám 0-9 bitmapjei memóriacímeinek kiszámolása
+  ptr := #NumbersBitmap;
+  for i := 0 to 10 do
+  begin
+  	NumbersBitmapAddr[i] := ptr;
+  	ptr := ptr + 3*8; // ennyi byte-ból áll egy szám bitmap
+  end;  
+  // Image és sprite inicializálások  
+  TileImage.Init(#TileImages, 8, 16); // TileImage inicializálása  
+  // Pók sprite-ok inicializálása
+  for i := 0 to SPIDER_COUNT do
+  begin
+  	Spiders[i].Init(#SpiderBitmap, 0, 0, True); 
+  	Spiders[i].GroupNr := SPIDER_GROUP;
+  	Spiders[i].Visible := False;
+  end;
+  // A játékos sprite inicializálása
+  JimmySprite.Init(#JimmyRightAnim, 24, 48, True); 
+  JimmySprite.InitAnimation(4, 1);   
+end; /* Init */
+
+
+// zene lejátszó eljárás
+procedure PlayMusic(); 
+begin
+	MusicPlayChannel1 := not MusicPlayChannel1; // ez mutatja, hogy az 1. vagy a 2. szólamot kell-e lejátszani éppen
+	Dec(MusicDuration); // hang megszólalási hosszának csökkentése
+	if (MusicDuration = 0) then // Ha nulla, akkor jön a következő hang lejátszása
+	begin
+		// a következő hang lejátszása
+		MusicPitch := MusicChannel1[MusicPos]; // a zene következő hangja
+		MusicDuration := MUSIC_DURATION; // az aktuális hang lejátszási hosszának beállítása
+		GE::Sound(MusicPitch); // a hang megszólaltatása
+		inc (MusicPos); // MusicPOs a következő hangra mutat
+		if (MusicChannel1[MusicPos] = 9999) then // a zene vége
+			MusicPos := 0; // kezdjük elölről
+	end
+	else // ha még nem nulla a MusicDuration, azaz tovább szól az aktuális hang
+	begin		
+		if MusicPlayChannel1 then
+		begin
+			MusicPitch := MusicChannel1[MusicPos]; 		// az 1. csatorna aktuális hangja
+			if (MusicPitch <> GE::SILENT_SOUND) then 	// ha nem szünet van éppen az 1. csatornán
+				GE::Sound(MusicPitch)										// az 1. csatorna aktuális hangjának megszólaltatása
+			else
+			  GE::Sound(MusicChannel2[MusicPos])			// ha a 1. csatornán éppen nincs hang, akkor az 2. csatorna hangjának megszólaltatása
+		end
+		else
+		begin
+			MusicPitch := MusicChannel2[MusicPos]; 		// a 2. csatorna aktuális hangja
+			if (MusicPitch <> GE::SILENT_SOUND) then 	// ha nem szünet van éppen a 2. csatornán
+				GE::Sound(MusicPitch)										// az 2. csatorna aktuális hangjának megszólaltatása
+			else
+			  GE::Sound(MusicChannel1[MusicPos])			// ha a 2. csatornán éppen nincs hang, akkor az 1. csatorna hangjának megszólaltatása
+		end;
+	end;
+end; /* PlayMusic */
+
+
+// Címképernyő
+procedure TitleScreen();
+begin	
+  GE::ZX7Decompress(#TitleImageZX7, GE::BACK_SCREEN_ADDR); // kicsomagoljuk a címképek a háttérképernyőre
+  GE::CopyBackScreenToScreen(); // a címképet kimásoljuk a háttérképernyőről a képernyőre
+	GE::GetKeyboard();
+	// várakozás az esetleg lenyomva levő gomb felengedésére
+	while (GE::KeyPressed()) do
+	  GE::GetKeyboard();
+  // Zene lejátszása	
+  MusicPos := 0;
+  MusicDuration := 1;
+  MusicPlayChannel1 := False;
+  GE::Volume(GE::MAX_VOLUME); // hangerő beállítása  
+	while (not GE::KeyPressed()) do // addig megy a zene lejátszása, amíg a játékos nem nyom egy gombot
+	begin
+		GE::WaitForSync; 		// a képszinkronnal időzítjük a zenelejátszást, így másodpercenként 50-szer hívódik meg a zenelejátszó
+		PlayMusic(); 				// a zene lejátszása: vagy hagyja szólni a korábban kiadott hangot, vagy kiolvassa a következő hangot, és azt szólaltaja meg
+		GE::GetKeyboard();	// a billentyűzet lekérdezése
+	end;
+	GE::NoSound(); // az éppen szóló hang helyett a hang elnémítása
+  GE::ClearScreen(GE::GR16_COLOR_BLACK); // képernyő törlése feketére
+end; /* TitleScreen */
+
+
+// Hangeffekt lejátszása a SoundEffect.SFXType-ban megadott típus szerint.
+// Tetszőleges további hangeffekt típusokat is meg lehet adni, ahol valamilyen új 
+// logika szerint módosul a hang lejátszása a SoundEffect-ben megadott paraméterek alapján.
+procedure PlaySFX(); 
+begin
+	if (IsSFXPlaying) then // van folyamatban hangeffekt lejátszás?
+	begin			
+		case SoundEffect.SFXType of
+			1 :	begin
+			      // Ennél a hangeffekt típusnál csak a hangerőt csökkentjük, 
+						// ezzel egy visszhang-szerű hatást kiválva. A Pitch értéke ugyanaz marad.
+						SoundEffect.Volume := SoundEffect.Volume - SoundEffect.VolumeStep; // csökkentjük a hangerő értékét
+						if (SoundEffect.Volume > SoundEffect.EndVolume) then
+							GE::Volume(SoundEffect.Volume) // beállítjuk az új hangerőt
+						else
+							IsSFXPlaying := False; // véget ért a hangeffekt
+					end; // SFXType = 1
+			2 : begin				
+            // Ennél a hangeffektnél a Pith és az EndPoitch hangok lesznek egymás után lejátszva, egyenként a Duration-ban megadott ideig
+						Dec(SoundEffect.PitchDuration); // csökkentjük az aktuálisan szóló hang megszólalási idejét
+						if (SoundEffect.PitchDuration = 0) then // ha az már nulla, akkor jön a következő hang, vagy az effekt vége
+						begin
+							SoundEffect.PitchDuration := SoundEffect.Duration; // beállítjuk a PitchDuration értékét ismét
+					    if (SoundEffect.Pitch <> SoundEffect.EndPitch) then
+					    begin
+						    SoundEffect.Pitch := SoundEffect.EndPitch; // beállítjuk a másik hangot
+					    	GE::Sound(SoundEffect.Pitch) // lejátszuk a másik hangot
+					    end
+					    else
+								IsSFXPlaying := False; // véget ért a hangeffekt
+						end;
+				  end; // SFXType = 2
+			3	:	begin
+			      // Ennél a hangeffektnél a Pitch értéke megy lefelé, az EndPitch érték felé,
+			      // a PitchStep értékkel csökkentve
+			      if (SoundEffect.Pitch > SoundEffect.EndPitch) then // ha még nem értük el az EndPitch értéket
+			      begin				     
+			      	SoundEffect.Pitch := SoundEffect.Pitch - SoundEffect.PitchStep; // csökkentjük a Pitch értékét
+				      GE::Sound(SoundEffect.Pitch); // lejátszuk az új hangot
+			      end
+			      else
+			      	IsSFXPlaying := False; // véget ért a hangeffekt
+					end; // SFXType = 3
+		end; // case SoundEffect.SFXType 
+		if (not IsSFXPlaying) then
+			GE::NoSound(); // ha véget ért a hangeffekt lejátszás, akkor megszüntetjük a hangkiadást
+	end; // if (IsSFXPlaying) 
+end; /* PlaySFX */
+
+
+// Esésből talajra érkezés hang lejátszásának inicializálása és indítása
+procedure PlayFallDawn();
+begin
+	IsSFXPlaying := True;
+	SoundEffect.SFXType 		:= 1;
+	SoundEffect.Pitch 			:= 100;
+	SoundEffect.Volume 			:= GE::MAX_VOLUME;
+	SoundEffect.EndVolume 	:= 3;		
+	SoundEffect.VolumeStep 	:= 4;		
+	GE::Sound(SoundEffect.Pitch);
+	GE::Volume(SoundEffect.Volume);
+end; /* PlayFallDawn */
+
+
+// Pókharapás hang lejátszásának inicializálása és indítása
+procedure PlaySpiderBite();
+begin
+	IsSFXPlaying:= True;
+	SoundEffect.SFXType 	:= 2;
+	SoundEffect.Pitch 		:= 3431;
+	SoundEffect.EndPitch 	:= 1436;
+	SoundEffect.Duration	:= 2;
+	SoundEffect.Volume 		:= GE::MAX_VOLUME;
+	SoundEffect.PitchDuration := SoundEffect.Duration;
+	GE::Sound(SoundEffect.Pitch);
+	GE::Volume(SoundEffect.Volume);
+end; /* PlaySpiderBite */
+
+
+// Érme felvétele hang lejátszásának inicializálása és indítása
+procedure PlayPickCoin();
+begin
+	IsSFXPlaying:= True;
+	SoundEffect.SFXType 		:= 1;
+	SoundEffect.Pitch 			:= 3971;
+	SoundEffect.Duration    := 2;
+	SoundEffect.Volume 			:= GE::MAX_VOLUME;
+	SoundEffect.EndVolume 	:= 1;		
+	SoundEffect.VolumeStep 	:= 2;			
+	GE::Sound(SoundEffect.Pitch);
+	GE::Volume(SoundEffect.Volume);
+end; /* PlayPickCoin */
+
+
+// Pontszám kiírása
+procedure DrawScore();
+var
+	i 		: byte;
+	num   : byte;
+begin
+	GE::SetMemory(GE::MEM_48K_VID); 		// belapozzuk a VIDEORAM-ot a 2. lapra, az összes többi lapon RAM lesz
+	GE::ScreenAddr := GE::SCREEN_ADDR; 	// a képernyőcímet átállítjuk a VIDEORAM-ra, hogy a kiíás direk a képernyőre történjen majd
+	NumberImage.X := 60;                // NumberImage.X := az első számjegy vízszintes pozíciója
+	// kirakjuk a pontszám 5 számjegyét egymás mellé, a legkisebb helyiértéktől a legnagyobbig
+  for i := 0 to 5 do
+	begin	
+		num := Score[i];                              // num = a pontszám i-dik helyiértékű számjegye (0-9)
+		NumberImage.Bitmap := NumbersBitmapAddr[num]; // beállítjuk a num-nak megfelelő szám bitmapjét
+		NumberImage.Put;															// kirakjuk a i. helyiértékű számjegyet
+		NumberImage.X := NumberImage.X - 3; 					// a következő, egyel nagyobb helyiérték vízsintes pozíciója
+	end;	
+	GE::ScreenAddr := GE::BACK_SCREEN_ADDR; // a képernyőcímet visszaátállítjuk a háttérképernyőre
+	GE::SetMemory(GE::MEM_FULL_64K); 				// belapozzuk a teljes 64k-t, mind a 4 memórialapon RAM van
+end; /* DrawScore */ 
+
+
+// A játék pályájának kirajzolása
+procedure DrawLevel();
+var
+	row, col, i, idx, tileNr : byte;
+	HeaderImage : GE::Image;	
+begin
+	GE::SetBorder(GE::BORDER_BLACK);
+	// =======================
+	// Felső panel kirajzolása
+	// =======================	
+	GE::FillRect(0, 0, GE::SCREEN_WIDTH, 2*TILE_HEIGHT, GE::GR16_COLOR_DARKCYAN);
+	GE::HBytesLine(GE::BACK_SCREEN_ADDR+(2*TILE_HEIGHT*GE::SCREEN_WIDTH)-GE::SCREEN_WIDTH, GE::SCREEN_WIDTH, GE::GR16_COLOR_BLACK);
+	// keret
+	GE::VBytesLine(GE::BACK_SCREEN_ADDR, 2*TILE_HEIGHT-2, 0+17); // Black + DarkCyan
+	GE::VBytesLine(GE::BACK_SCREEN_ADDR+GE::SCREEN_WIDTH-1, 2*TILE_HEIGHT-2, 34+81); // DarkCyan+Cyan
+	GE::HBytesLine(GE::BACK_SCREEN_ADDR, 2*GE::SCREEN_WIDTH, GE::GR16_COLOR_BLACK);	
+	GE::HBytesLine(GE::BACK_SCREEN_ADDR-GE::SCREEN_WIDTH+2*(TILE_HEIGHT-1)*GE::SCREEN_WIDTH, 2*GE::SCREEN_WIDTH, GE::GR16_COLOR_CYAN);
+	GE::HBytesLine(GE::BACK_SCREEN_ADDR+(2*GE::SCREEN_WIDTH)-1, 1, 0+81);	// Black + Cyan
+	GE::HBytesLine(GE::BACK_SCREEN_ADDR-GE::SCREEN_WIDTH+2*(TILE_HEIGHT-1)*GE::SCREEN_WIDTH, 1, 0+81);	// Black +Cyam
+	// Jimmy felirat
+	HeaderImage.Init(#JimmyTitle, 29, 28);
+	HeaderImage.X := 18;
+	HeaderImage.Y := 3;
+	HeaderImage.Put;
+	// Életerő felirat
+	HeaderImage.Init(#EleteroText, 14, 8);
+	HeaderImage.X := 2;
+	HeaderImage.Y := 7;
+	HeaderImage.Put;
+	// Életerő csík
+	GE::FillRect(2, 17, 15, 6, GE::GR16_COLOR_RED);
+	GE::HBytesLine(GE::BACK_SCREEN_ADDR+2+(23*GE::SCREEN_WIDTH), 15, GE::GR16_COLOR_BLACK);
+	// Pont felirat
+	HeaderImage.Init(#PontText, 8, 5);
+	HeaderImage.X := 54;
+	HeaderImage.Y := 7;
+	HeaderImage.Put;	
+	// ========================================
+	// Pálya kirajzolása a csempetérkép alapján
+	// ========================================
+	i := 0;
+  TileImage.Y := 32;
+  fori row := 1 to LEVEL_HEIGHT do
+  begin
+	  TileImage.X := 0;
+	  fori col := 1 to LEVEL_WIDTH do
+	  begin
+		  tileNr := LevelMap[i];
+		  case tileNr offpage of
+			  TILE_EMPTY	: GE::FillRect(TileImage.X, TileImage.Y, TILE_WIDTH, TILE_HEIGHT, GE::GR16_COLOR_DARKBLUE); // sötétkék színű csempe kirakása
+			  TILE_SPIDER	: begin
+                        // sötétkék színű csempe kirakása
+								        GE::FillRect(TileImage.X, TileImage.Y, TILE_WIDTH, TILE_HEIGHT, GE::GR16_COLOR_DARKBLUE);
+								        // a pók ellenfél kezdő beállítása abba a pozícióba, ahol a pók cseme sorszáma (TILE_SPIDER) van a csempetérképen
+											  Spiders[SpiderNr].Visible := True;
+												Spiders[SpiderNr].X := TileImage.X+2;
+											  Spiders[SpiderNr].Y := TileImage.Y;
+											  Spiders[SpiderNr].SetPosition();											  
+											  Spiders[SpiderNr].Direction := DOWN;
+											  Spiders[SpiderNr].Counter := 0;
+											  idx := i+LEVEL_WIDTH;
+											  tileNr := LevelMap[idx];
+											  while (tileNr = 0) do
+											  begin
+												  Spiders[SpiderNr].Counter += TILE_HEIGHT;
+												  idx += LEVEL_WIDTH;
+												  tileNr := LevelMap[idx];
+											  end;
+											  Spiders[SpiderNr].Timer := Spiders[SpiderNr].Counter; // ennyi pixelnyit fog mozogni le-fel a pók
+											  inc (SpiderNr);
+											end;
+				else
+	     	begin
+		     	// a tileNr-nek megfelelő sorszámú csempe kirakása a képernyőre
+		     	TileImage.Bitmap := TileAddr[tileNr-1];
+	        TileImage.Put();
+      end; // case
+      TileImage.X := TileImage.X + TILE_WIDTH; // TileImage.X-et egy csempeszélességgel növeljük
+      Inc (i);
+	  end; /* for col */
+	  TileImage.Y := TileImage.Y + TILE_HEIGHT; // TileImage.Y-t egy csempemagasággal növeljük
+  end; /* for row */    
+    
+  // ==========================
+	// A játékos kezdő beállítása  
+	// ==========================
+  JimmySprite.State     := WALKING;
+  JimmySprite.Direction := RIGHT;
+  JimmySprite.Counter   := STEP_DELAY;
+  JimmySprite.X 				:= TILE_WIDTH;
+  JimmySprite.Y 				:= 3*TILE_HEIGHT;
+  JimmySprite.SetPosition;
+  JimmyMapXStep := 0;
+  JimmyMapYStep := 0;
+	JimmyMapPos 	:= #LevelMap + LEVEL_WIDTH + 1;  	  
+  GE::SaveAllSpritesBackground(); // Az összes sprite hátterének elmentése a képernyőről.
+  GE::CopyBackScreenToScreen(); 	// A háttérképernyőt kimásolja a VIDEORAM-ba, azaz a tényleges képernyőre. A másoláshoz belapozza magának a VIDEORAM-ot, majd visszaállítja a meghívása előtti memórialapozást.
+  GE::SetBorder(GE::BORDER_GRAY); 	// keret színének beállítása
+  // Pontszám nullázása és kiírása
+  for i := 0 to 5 do 
+	  Score[i] := 0;	// a pontszám mind az 5 helyiértékének 0 értéket adunk
+  DrawScore(); // A játék pontszámának kiírása. Fontos, hogy a CopyBackScreenToScreen() után legyen, mivel a DrawScrore direktbe a képernyőre ír, így ha elé tennénk, akkor felülmásolódna a héttérképernyő tartalmával, ahol csak az üres panel van.
+end; /* DrawLevel */
+
+
+// A játék sprite-jainak kirajzolása
+procedure PutSprites();
+begin
+	GE::RenderAllSprites; 			// a sprite-ok megjelenítése egyetlen utasítással, ami a hátterük elmentését és visszarakását is megoldja
+	// GE::WaitForSync; 						// Képernyő frissítéshez megvárása
+	GE::CopyAllSpritesToScreen;
+end; /* PutSprites */
+
+
+// Jimmy járásának a vezérlése
+procedure JimmyWalkControl;
+var
+	tempMapPos : pointer;
+	stepped    : boolean;
+	tileNext   : byte;	
+begin
+	if JimmySprite.Counter > 0 then
+		Dec(JimmySprite.Counter) // Amíg a Counter > 0, nem irányítható Jimmy. Ezzel tudjuk lassítani a mozgatását, hogy ne legyen túl gyors.
+	else
+	begin
+		stepped := false;
+		// Csempetérkép info
+		case JimmySprite.Direction of
+			RIGHT: begin
+							tileNext := JimmyMapPos[1];							
+							if (JimmyMapXStep < 6) then
+								tempMapPos := JimmyMapPos + LEVEL_WIDTH
+							else
+							  tempMapPos := JimmyMapPos + LEVEL_WIDTH + 1;
+							tileUnder := tempMapPos[0];
+						end;
+			LEFT:	begin
+							tempMapPos := JimmyMapPos - 1;
+							tileNext   := tempMapPos[0];							
+							tempMapPos := JimmyMapPos + LEVEL_WIDTH;
+							tileUnder  := tempMapPos[0];
+						end;
+		end; /* case */
+		
+		// Mozgatás joystickkal
+		GE::GetJoysticks;
+		// Jobbra mozgatás
+		if (GE::Joystick(1, GE::JOY_RIGHT)) then
+		begin
+			if (JimmySprite.X < GE::SCREEN_WIDTH-JimmySprite.Width) then
+			begin
+				if (JimmySprite.Direction = RIGHT) then
+				begin
+					JimmySprite.Animation;
+					JimmySprite.Counter := STEP_DELAY; // mozgás lassítás alapértékének beállítása
+					if ((JimmyMapXStep < 5) or (tileNext = TILE_EMPTY or tileNext >= TILE_MUSHROOM)) then
+					begin
+						// mozgatás jobbra és a következő animációs fázis beállítása
+						JimmySprite.MoveRight;
+						stepped := true;
+	  				Inc(JimmyMapXStep);
+	  				if (JimmyMapXStep = TILE_WIDTH) then
+	  				begin
+	  					JimmyMapXStep := 0;
+	  					Inc(JimmyMapPos);
+	  				end;
+  				end;
+				end
+				else
+				begin
+					// beállítjuk a jobbra irányt és a hozzá tartozó animációs fázisokat
+					JimmySprite.Direction 	:= RIGHT;
+					JimmySprite.AnimSet 		:= #JimmyRightAnim+3;
+					JimmySprite.AnimPhaseNr := 1;
+				end;
+			end;
+		end;
+		// Balra mozgatás
+	  if (GE::Joystick(1, GE::JOY_LEFT)) then
+	  begin
+	  	if (JimmySprite.X > 0) then
+			begin
+				if (JimmySprite.Direction = LEFT) then
+				begin
+					JimmySprite.Animation;
+					JimmySprite.Counter := STEP_DELAY; // mozgás lassítás alapértékének beállítása	  			
+					if ((JimmyMapXStep > 0) or (tileNext = TILE_EMPTY or tileNext >= TILE_MUSHROOM)) then
+					begin
+						// mozgatás jobbra és a következő animációs fázis beállítása
+						JimmySprite.MoveLeft;
+						stepped := true;
+		  			if (JimmyMapXStep = 0) then
+		  			begin
+	  					JimmyMapXStep := TILE_WIDTH-1;
+	  					Dec(JimmyMapPos);
+	  				end
+	  				else
+	  					Dec(JimmyMapXStep);
+  				end;
+				end
+				else
+				begin
+					// beállítjuk a balra irányt és a hozzá tartozó animációs fázisokat
+					JimmySprite.Direction 	:= LEFT;
+					JimmySprite.AnimSet 		:= #JimmyLeftAnim+3;
+					JimmySprite.AnimPhaseNr := 1;
+				end;
+			end;
+		end;
+		// Esés vizsgálat
+		if (stepped) then // ha lépett
+		begin
+			case JimmySprite.Direction of
+				RIGHT:begin
+								if (tileUnder = TILE_EMPTY or tileUnder >= TILE_MUSHROOM) then
+								begin
+									JimmySprite.State := FALLING;
+									JimmySprite.Timer := 0; // a Timer-el számoljuk, hogy mióta zuhan
+								end;
+							end;
+				LEFT: begin
+				  			if (tileUnder = TILE_EMPTY or tileUnder >= TILE_MUSHROOM) then		
+				  			begin
+									JimmySprite.State := FALLING;
+									JimmySprite.Timer := 0; // a Timer-el számoljuk, hogy mióta zuhan
+								end;
+							end;
+			end; /* case */
+			if (JimmySprite.State = FALLING) then
+			  GE::PlayDigiSound(#FallSFX);
+		end; /* if (stepped) */
+	end; /* else: JimmySprite.Counter = 0 */
+end; /* JimmyWalkControl */
+
+
+// Jimmy esésének a vezérlése
+procedure JimmyFallControl;
+begin	
+	// tileUnder-be kiolvassuk, hogy éppen milyen csempe van Jimmy alatt
+	case JimmySprite.Direction of
+		RIGHT:begin
+						if (JimmyMapXStep < 6) then
+							tileUnder := JimmyMapPos[LEVEL_WIDTH] // LEVEL_WIDTH: egy csempesorral lentebb
+						else
+						  tileUnder := JimmyMapPos[LEVEL_WIDTH+1]; // LEVEL_WIDTH+1: egy csempesorral lentebb + 1 byte-tal jobbra
+					end;
+		LEFT:	tileUnder  := JimmyMapPos[LEVEL_WIDTH]; // LEVEL_WIDTH: egy csempesorral lentebb
+	end; /* case */
+		
+	if (tileUnder = TILE_EMPTY or tileUnder >= TILE_MUSHROOM) then
+	begin
+		// ha Jimmy alatt nem szilárd talaj csempe van, akkor esik lefelé
+		// a Timer-el számoljuk, hogy mióta esik, és a szerint gyorsítjuk a zuhanását
+		Inc(JimmySprite.Timer); 
+		if (JimmySprite.Timer >= 1 and JimmySprite.Timer <= 2) then
+	  begin
+			JimmySprite.MoveDownBy2(); // 2 pixelenként zuhan
+			JimmyMapYStep += 2;
+		end
+		else
+		if (JimmySprite.Timer >= 3 and JimmySprite.Timer <= 5) then
+		begin
+			JimmySprite.MoveDownBy4(); // 4 pixelenként zuhan
+			JimmyMapYStep += 4;
+  	end
+  	else
+  	begin
+	  	JimmySprite.MoveDownBy4(); // 2*4 pixelenként zuhan
+	  	JimmySprite.MoveDownBy4();
+			JimmyMapYStep += 8;
+  	end;		
+  	// ha 16 pixelnyit zuhant, akkor függölegesen az alatta levő csempére került
+		if (JimmyMapYStep = 16) then
+		begin
+			JimmyMapYStep := 0; 					// JimmyMapYStep-t 0-ra állítjuk, hogy számolni tudjuk, mikor kerül ismét egy csmpével lentebb
+			JimmyMapPos   += LEVEL_WIDTH; // JimmyMapPos-t egy csempesorral lentebb pozícionáljuk
+		end;
+	end
+	else
+	begin
+		JimmySprite.State := WALKING; // ha Jimmy alatt szilárd talaj csempe van, akkor zuhanásból járásra váltjuk át az állapotát
+		/* Digi hang lejátszás mellett a hagyomásnyos TVC hang nem műküdik jól!
+		// A földet érés hangeffekt lejátszása:
+		PlayFallDawn();
+		*/
+		// A földet érés digi hang lejátszása
+		GE::PlayDigiSound(#FallEndSFX);
+	end;
+end; /* JimmyFallControl */
+
+
+// A játékos irányítása
+procedure PlayerControl;
+begin	
+	// Jimmy állapota alapján vagy a járásának, vagy az esésének vezérlése
+	case JimmySprite.State of		
+		WALKING : JimmyWalkControl;
+		FALLING	:	JimmyFallControl;
+	end; /* case JimmySprite.State */	
+	
+  // Két sprite ütközésének vizsgálata
+	if (JimmySprite.CollidedWith(SPIDER_GROUP)) then // megnézzük, hogy Jimmy ütközött-e bármelyik pókkal
+	begin		  	  
+	  /* Digi hang lejátszás mellett a hagyomásnyos TVC hang nem műküdik jól!
+	  // lejátszuk a pókharapás hangeffektet
+	  if (not IsSFXPlaying) then
+	  	PlaySpiderBite(); 
+	  */
+	  // A pók csípés digi hang lejátszása
+	  if (not GE::IsDigiSoundPlaying()) then
+	    GE::PlayDigiSound(#SpiderBiteSFX);
+	  // ha ütköztek, akkor pirosra állítjuk a keret színét
+	  GE::SetBorder(GE::BORDER_RED); 
+	end
+	else
+    GE::SetBorder(GE::BORDER_GRAY); // ha nem ütköztek, akkor visszaállítjuk feketére a keret színét
+end; /* PlayerControl */
+
+
+// Ellenségek vezérlése
+procedure EnemiesControl; 
+begin	
+	// a pókok mozgatása
+	Spider := #Spiders;
+	for SpiderNr := 0 to SPIDER_COUNT do
+	begin
+		if Spider.Visible then
+		begin
+			case Spider.Direction offpage of
+				DOWN: begin
+		            // Ha ereszkedik, akkor 4 pixel magas "pókfonál" kirakása a pók sprite fölé
+								GE::VBytesLine(Spider.Position-(8*GE::SCREEN_WIDTH)+2, 8, 43);
+								GE::CopyBackScreenRectFromPosToScreen(Spider.Position-(8*GE::SCREEN_WIDTH)+2, 1, 8);
+								// pók mozgatása lefelé 4 pixelsorral
+								Spider.MoveDownBy4;
+								Spider.MoveDownBy4;
+								Spider.Timer -= 8;
+								// ha lefelé mozgott az előre kiszámolt magasságnyit, akkor irányt váltunk felfelé
+								if (Spider.Timer = 0) then
+								begin
+									Spider.Timer := Spider.Counter;
+									Spider.Direction := UP;
+								end;						
+							end;
+				UP	: begin
+					      // Ha felfelé megy, akkor 1 pixel magasan letöröljük a pókfonalat a sprite fölött
+					      GE::VBytesLine(Spider.Position-(2*GE::SCREEN_WIDTH)+2, 2, GE::GR16_COLOR_DARKBLUE);
+					      GE::CopyBackScreenRectFromPosToScreen(Spider.Position-(2*GE::SCREEN_WIDTH)+2, 1, 2);
+					      // pók mozgatása felfelé 1 pixelsorral
+								Spider.MoveUpBy2;
+								Spider.Timer -= 2;
+								// ha felfelé haladt az előre kiszámolt magasságban, akkor irányt váltunk lefelé
+								if (Spider.Timer = 0) then
+								begin
+									Spider.Timer := Spider.Counter;
+									Spider.Direction := DOWN;
+								end;
+							end;
+			end; // case
+		end; // if visible
+		Spider += GE::SPRITE_CLASS_SIZE;
+	end; // for SpiderNr
+end; /* EnemiesControl */
+
+
+// A program kezdete
+begin	
+  Init;					// a játék kezdeti beállítása (inicializálása)
+  TitleScreen;	// a játék címképernyője
+  DrawLevel; 		// pálya kirajzolása
+  GE::DigiSoundOn(GE::DIGI_FREQ_4_KHZ);
+  while (true) do
+  begin
+	  PutSprites; 		// sprite-ok kirakása
+	  PlayerControl;	// a játékos irányítása
+	  EnemiesControl; // az ellenfelek vezérlése	  
+	  /* Digi hang lejátszás mellett a hagyomásnyos TVC hang nem műküdik jól!
+	  PlaySFX;        // ha van hangeffekt folyamatban, annak lejátszása
+	  */
+  end;    
+end.

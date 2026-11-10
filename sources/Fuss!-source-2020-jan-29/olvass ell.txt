@@ -1,0 +1,34 @@
+FUSS! - Videoton TV Computer (TVC) játék forrás
+Verzió: 2020. január 29.
+
+A játék a TVC Studioval készült, így annak az assembly szintaxisával kompatibilis. 
+A forrás áttekinhetőségére kihasználtam a TVC Studio region kezelését, amiket a ;{ jelek nyitnak és a ;} jelek zárnak.
+
+
+KONSTANSOK
+----------
+A portok, rendszerváltozók és rendszerparamétrek számokkal történő leírása helyett beszédes elnevezésű konstansokat használok, amik a forrás elején találhatóak. Ezek között lehet olyan is, amit nem használ a program.
+
+
+MEGSZAKÍTÁS
+-----------
+Bár a forrásban van saját megszakítás-kezelés (GAME_INTERRUPT), azt elfelejtettem bekötni (SET_GAME_INTERRUPT), így végül nem használja a játék. Funkciója nem volt, csak amiatt tettem bele, mert csak a legszükségesebb dolgok vannak benne, így pár CPU ciklust nyerhettem volna frame-enként, ha szükséges.
+
+
+ZX7 TÖMÖRÍTETT ADATOK
+---------------------
+A mellékelt zx7 állományok grafikák és adatok tömörített változatani, amik include-olva vannak a forrásban. A kitömörítő kód benne van a forrásban. Ezek a tömörített adatoknak egy részét a játék az inicializáláskor felmásolja a legfelső 16K-ba és onnan tömöríti ki a helyükre. Van, amit saját magára tömörít ki, felülírva az utána elhelyezkezdő, de előtte már elmásolt tömörített adatokat.
+
+
+SCROLLOZÁS
+----------
+Az oldalra scrollozás a CRTC segítségével történik olyan módon, hogy a képernyő kezdőcímét egy byte-al eltolom minden képkockában. Emiatt elcsúszik a képernyő, amit a pályakirakó és a játékos sprite-kának kirakója is kompenzál.
+
+
+ZENE
+----
+A játék a cursor-megszakítás kivárását (HALT) használja a zene időzítésre, így a zenelejátszó a menü és a játék főciklusaiban kerül meghívásra (PLAY_MUSIC). A zenék váltott módon történő 2 szólamot valósítanak meg, bár a játék alatti zenében többnyire szándékosan csak az egyik szólamot használom, hogy ne legyen nagyon zavaró.
+
+
+Bertók Zsolt
+2020

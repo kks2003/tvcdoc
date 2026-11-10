@@ -1,0 +1,1490 @@
+;sampleRate  equ 10279           ;>100 Hz
+;sampleRate  equ 10850
+;sampleRate  equ 11488          ;50 Hz
+div_val     equ 2*4000*256/sampleRate
+        macro   exos n
+                rst   030h
+                defb  n
+        endm
+
+lptaddr equ     8000h
+
+;        org     19dfh
+;        db	    00,01
+;        dw	    len
+;        db	    01,00,00,00,00,00,00,00,00,00,00,00
+        org     19efh
+        db      0eh,0ah,00h,0ddh
+        db      "USR"
+        db      96h
+        db      "6656"
+        db      95h,0ffh,00h,00h,00h
+escprs
+startpr di
+        jp      init
+        call    filesel
+        call    decompressDataBlock
+        push    af
+        ld      bc,(0dffeh)     ;get and store block length
+        push    hl
+        ld      h,0dfh
+        call    setplen
+        pop     hl
+        out     (07h),a
+        pop     af
+        ei
+        jr      nz,smlsid
+;swpbuf  ld      de,0e000h
+decompressNextBlock
+restart 
+nextblk call    decompressDataBlock
+        push    af
+        ld      (chkunp),a
+waitply halt
+        and     0ffh
+        jr      nz,waitply
+        dec     a
+        ld      (waitply+2),a
+        pop     af
+        jr      z,nextblk
+smlsid  ld      hl,input_buf
+        ld      a,80h
+        jr      restart
+
+setplen ;ld      hl,02aah*0ch
+        ld      l,0f8h
+        or      a
+        sbc     hl,bc
+        ld      a,l
+        ld      (cpvall+1),a
+        ld      a,h
+        ld      (cpvalh+1),a
+        xor     a
+        ld      (chkunp),a
+        ret
+
+chkunp  db      00h
+
+BLOCK_SIZE              equ     2000h
+; total table size is 156 bytes, and should not cross a 256-byte page boundary
+;decodeTablesBegin       equ     0104h
+;decodeTablesBegin       defs    156
+
+nLengthSlots            equ     8
+nOffs1Slots             equ     4
+nOffs2Slots             equ     8
+maxOffs3Slots           equ     32
+
+decodeTablesBegin       defs    156
+lengthDecodeTable       equ     decodeTablesBegin
+offs1DecodeTable        equ     lengthDecodeTable + (nLengthSlots * 3)
+offs2DecodeTable        equ     offs1DecodeTable + (nOffs1Slots * 3)
+offs3DecodeTable        equ     offs2DecodeTable + (nOffs2Slots * 3)
+decodeTablesEnd         equ     offs3DecodeTable + (maxOffs3Slots * 3)
+        assert  decodeTablesBegin >= ((decodeTablesEnd - 1) & 0ff00h)
+
+; input/output parameters:
+;     HL:             source address - 1 (forward decompression)
+;     DE:             destination address (C000h or E000h)
+;     A:              shift register (should be 80h before the first block)
+;     Z flag:         0 after the last block
+; BC, HL:             undefined
+; AF', BC', DE', HL', IX, IY:   not changed
+
+decompressDataBlock:
+        ld    (decompressReadPos), hl
+        ld    b, 18                     ; ignore block size (must be BLOCK_SIZE
+        call  readEncodedValue.l2       ; bytes), read flag bits (E = 0)
+        srl   l
+        bit   0, l
+        push  af                        ; save last block flag (Z=0: yes)
+        jr    nc, .l7                   ; uncompressed data?
+        ld    b, 2
+        call  readBits8                 ; get prefix size for >= 3 byte matches
+        ld    c, a                      ; save shift register
+        ld    a, 2
+        add   a, l
+        ld    b, a
+        ld    (offs3PrefixSize), a
+        ld    a, 01h
+.l1:    rlca                            ; len >= 3 offset slots: 4, 8, 16, 32
+        djnz  .l1
+        add   a, nLengthSlots + nOffs1Slots + nOffs2Slots - 3
+        ld    b, a                      ; store total table size - 3 in B
+        ld    hl, decodeTablesBegin     ; initialize decode tables
+        push  de                        ; save decompressed data write address
+.l2:    ld    de, 1
+.l3:    ld    a, c
+        ld    c, 10h                    ; read 4 bits
+.l4:    add   a, a
+        call  z, readCompressedByte
+        rl    c
+        jr    nc, .l4
+        inc   c
+        ld    (hl), c                   ; store the number of bits to read + 1
+        inc   l
+        ld    (hl), e                   ; store base value LSB
+        inc   l
+        ld    (hl), d                   ; store base value MSB
+        inc   l
+        push  hl
+        ld    hl, 1                     ; calculate 2 ^ nBits
+        defb  0feh                      ; = CP nn
+.l6:    add   hl, hl
+        dec   c
+        jr    nz, .l6
+        ld    c, a
+        add   hl, de                    ; calculate new base value
+        ex    de, hl
+        pop   hl
+        ld    a, l
+        cp    low offs1DecodeTable
+        jr    z, .l2                    ; end of length decode table?
+        cp    low offs2DecodeTable
+        jr    z, .l2                    ; end of offset table for length = 1?
+        cp    low offs3DecodeTable
+        jr    z, .l2                    ; end of offset table for length = 2?
+        djnz  .l3                       ; continue until all tables are read
+        pop   de                        ; DE = decompressed data write address
+        ld    a, c
+        jr    .l11                      ; jump to main decompress loop
+.l7:    ld    bc, BLOCK_SIZE            ; copy uncompressed data block
+        jr    .l15
+.l8:    ld    c, a
+        ld    a, d
+        and   high (BLOCK_SIZE - 1)
+        ld    a, c
+        jr    nz, .l11                  ; not end of block?
+        ld    a, d
+        or    high 0c000h
+        ld    d, a
+        ld    hl, (decompressReadPos)
+        pop   af                        ; return with last block flag in Z
+        ld    a, c
+        ret
+.l9:    ld    hl, (decompressReadPos)   ; copy literal byte
+        inc   hl
+        ldi
+        dec   hl
+        ld    (decompressReadPos), hl
+.l10:   inc   e                         ; check the data size remaining:
+        dec   e
+        jr    z, .l8                    ; end of block?
+.l11:   add   a, a                      ; read flag bit
+        call  z, readCompressedByte
+        jr    nc, .l9                   ; literal byte?
+        ld    l, 0f8h
+.l13:   add   a, a                      ; read length prefix bits
+        call  z, readCompressedByte
+        jr    nc, copyLZMatch           ; LZ77 match?
+        inc   l
+        jr    nz, .l13
+        ld    b, 8                      ; literal sequence:
+        call  readBits8.l1              ; 0b1, 0b11111111, 0bxxxxxxxx
+        ld    c, 17                     ; length is 8-bit value + 17
+        ld    h, b                      ; B = 0
+        add   hl, bc
+        ld    c, l
+        ld    b, h
+.l15:   ld    hl, (decompressReadPos)   ; copy literal sequence,
+        inc   hl                        ; or uncompressed block
+        ldir
+        dec   hl
+        ld    (decompressReadPos), hl
+        jr    .l10                      ; return to main decompress loop
+
+copyLZMatch:
+        push  de
+        ld    b, low (lengthDecodeTable + 24)
+        call  readEncodedValue          ; decode match length
+        ld    (.l3 + 1), hl
+        dec   h
+        jp    p, .l4                    ; length >= 256 bytes?
+        ld    b, l
+        djnz  .l1                       ; length > 1 byte?
+        ld    bc, 0200h + (offs1DecodeTable & 00ffh)    ; no, read 2 prefix bits
+        jp    .l2
+.l1:    djnz  .l4                       ; length > 2 bytes?
+        ld    bc, 0300h + (offs2DecodeTable & 00ffh)    ; no, read 3 prefix bits
+.l2:    call  readBits8
+        ld    b, c
+        call  readEncodedValue          ; decode match offset
+        pop   de
+        ld    c, l
+        ld    b, h
+        ld    l, e
+        ld    h, d
+        sbc   hl, bc                    ; calculate LZ77 match read address
+        set   6, h
+.l3:    ld    bc, 0                     ; * BC = length
+        add   hl, bc
+        jr    c, .l5                    ; source sequence crosses page boundary?
+        sbc   hl, bc
+        ldir                            ; copy match data
+        jp    decompressDataBlock.l10   ; return to main decompress loop
+.l4:    ld    bc, 0400h + (offs3DecodeTable & 00ffh)    ; * length >= 3 bytes,
+        jp    .l2                                       ; variable prefix size
+.l5:    push  af
+        push  hl
+        xor   a
+        sbc   hl, bc
+        sub   l
+        ld    c, a
+        sbc   a, h
+        sub   c
+        ld    b, a
+        ldir
+        pop   bc
+        ld    a, c
+        or    b
+        jr    z, .l6
+        ld    h, high 0c000h
+        ldir
+.l6:    pop   af
+        jp    decompressDataBlock.l10
+
+offs3PrefixSize         equ     copyLZMatch.l4 + 2
+
+readEncodedValue:
+        ld    e, a
+        ld    a, l                      ; calculate table address L (3 * L + B)
+        add   a, a
+        add   a, l
+        add   a, b
+        ld    l, a
+        ld    a, e
+        ld    h, high decodeTablesBegin
+        ld    b, (hl)                   ; B = number of prefix bits + 1
+        inc   l
+        ld    e, (hl)                   ; DE = base value
+        inc   l
+        djnz  .l1
+        ld    h, (hl)                   ; no extra bits
+        ld    l, e
+        ret                             ; return with B = 0, Carry = 0
+.l1:    ld    d, (hl)
+        ld    hl, 0
+.l2:    add   a, a
+        jr    z, .l3
+        adc   hl, hl
+        djnz  .l2
+        add   hl, de
+        ret
+.l3:    call  readCompressedByte
+        adc   hl, hl
+        djnz  .l2
+        add   hl, de
+        ret
+
+; read B (must be > 0) bits to L
+
+readBits8:
+        ld    l, 0
+.l1:    add   a, a
+        jr    z, .l2
+        rl    l
+        djnz  .l1
+        ret
+.l2:    call  readCompressedByte
+        rl    l
+        dec   b
+        ret   z
+.l3:    rla
+        rl    l
+        djnz  .l3
+        ret
+
+readCompressedByte:
+        ld    a, (decompressReadPos)
+        inc   a
+        ld    (decompressReadPos), a
+        jr    z, .l2
+.l1:    ld    a, (0000h)                ; * decompressReadPos
+        rla
+        ret
+.l2:    ld    a, (decompressReadPos + 1)
+        inc   a
+        ld    (decompressReadPos + 1), a
+        jr    .l1
+
+decompressReadPos       equ     readCompressedByte.l1 + 1
+
+palblck ld      hl,pblack
+        jr      setpal1
+set_palette
+        ld      hl,palset
+setpal1 ld      bc,045fh
+setpal  inc     c
+        outi
+        jr      nz,setpal
+        ret
+
+set_crtc_reg
+        ld      c,71h
+        xor     a
+setcrtc out     (70h),a
+        outi
+        inc     a
+        cp      08h
+        jr      nz,setcrtc
+        ret
+                                           ;vert sync pos-1 (<char lines) decrease=up, increase=down
+                                       ;displayed char lines (<char lines)
+                                   ;scr add lines, full = char lines * 4 + scr add lines
+                               ;char lines-1 4e*4=312
+                           ;sync wdth vvvvhhhh
+                        ;hor sync
+                   ;disp char 
+               ;char/row-1  ??
+crtcset db      63h,54h,55h,32h,4dh,02h,0eh,30h
+crtcres db      63h,40h,4bh,32h,4dh,02h,3ch,42h
+palset  db      55h,01h,44h,11h
+pblack  db      00h,00h,00h,00h
+
+filesel xor     a
+        out     (05h),a
+        inc     a
+        out     (06h),a
+        ld      sp,fileNameBuffer
+        call    loads64
+;        ld      a,0b0h
+;        out     (02h),a
+        ld      sp,stack-2
+        ld      de,triangletable
+        call    sidWaveTables
+
+        ld      a,low (4096-(195312/sampleRate))
+        out     (04h),a
+        ld      a,high (4096-(195312/sampleRate)) + 20h
+        out     (05h),a
+        ld      a,07h
+        out     (70h),a
+        out     (03h),a         ;select key row
+        exx
+        ld      iy,0000h
+        ld      ix,0000h
+        ld      hl,0000h
+cyc1cnt ld      de,8013h
+        ld      (sidSynth.l1+1),hl
+        ld      (sidSynth.l5+1),hl
+        ld      (sidSynth.l9+1),hl
+        exx
+        ld      de,0dff8h-1-2aah
+        ld      (siddata+1),de
+;input_buf   equ 6000h
+        ld      hl,input_buf
+        ld      de,0c000h
+        ld      a,80h
+        ret
+
+copyint ld      de,0000h
+        ld      bc,syntlen
+        ldir
+        ret
+
+tapeload
+        ld      de,fileNameBuffer
+        exos    0d3h
+        or      a
+        jr      z,loadsng
+closec1 xor     a
+        jr      closech
+loadsng 
+        ld      bc,0010h
+        ld      de,input_buf-10h
+        exos    0d2h
+        ld      a,(input_buf-10h)
+        or      a
+        jr      nz,closec1
+        ld      a,(input_buf-0fh)
+        cp      "O"
+        jr      nz,closec1
+        ld      hl,(input_buf-0ch)  ;intspeed
+        ld      bc,10000h-25
+        add     hl,bc
+        jr      nc,closec1          ;<25 Hz?
+        ld      bc,10000h-(301-25)
+        add     hl,bc
+        jr      c,closec1           ;>300 Hz?
+        xor     a
+        ld      bc,(input_buf-0eh)  ;packed data length
+        ld      hl,3fffh+input_buf
+        add     hl,bc
+        jr      c,closec1
+;       ld      de,input_buf
+        exos    0d2h
+        jr      nz,closec1
+        call    chkfile
+closech push    af
+        xor     a
+        exos    0d4h
+        pop     af
+        ret
+
+diskload
+        exos    05h             ;clear screen
+        ld      c,00h
+        ld      de,dir
+        exos    0dah
+        jr      nz,diskload
+        ld      ix,0100h
+        ld      hl,8000h
+        ld      de,0040h
+srchm64 ld      a,"M"
+        cp      (ix+9)
+        jr      z,m64fnd
+        inc     h
+        inc     h
+        add     hl,de
+        add     hl,de
+        add     ix,de
+        ld      a,ixh
+        cp      07h
+        jr      nz,srchm64
+        inc     a
+m64fnd  jr      nz,waitkey
+waitky1 call    xorfile
+waitkey ld      b,04h
+waitky2 halt
+        djnz    waitky2
+        ld      a,08h
+        out     (03h),a
+        in      a,(058h)
+        rlca
+        rlca
+        ld      de,10000h-10h
+        jr      nc,left
+        rlca
+        ld      de,0010h
+        jr      nc,right
+        rlca
+        rlca
+        jp      nc,fire
+        rlca
+        ld      de,0040h
+        jr      nc,down
+        rlca
+        ld      de,10000h-40h
+        jr      nc,up
+        ld      a,07h
+        out     (03h),a
+        in      a,(058h)
+        bit     5,a
+        jp      z,fire
+        jr      waitkey
+
+right   ld      a,ixl
+        bit     4,a
+        jr      z,nextpos
+        jr      poschng
+left    ld      a,ixl
+        bit     4,a
+        jr      nz,nextpos
+poschng push    hl
+        ld      h,d
+        ld      l,e
+        add     hl,de
+        add     hl,de
+        pop     de
+        ex      de,hl
+        jr      nextpos
+
+notm64  pop     ix
+        jr      waitkey
+
+down
+up      
+nextpos push    ix
+        add     ix,de
+        ld      a,"M"
+        cp      (ix+9)
+        jr      nz,notm64
+        pop     af
+        call    xorfile
+        push    ix
+        pop     hl
+        ld      a,l
+        and     0c0h
+        ld      l,a
+        dec     h
+        add     hl,hl
+        ld      c,l
+        ld      b,h
+        add     hl,hl
+        add     hl,hl
+        add     hl,bc
+        set     7,h
+        ld      a,ixl
+        and     3fh
+        add     a,a
+        add     a,l
+        ld      l,a
+        jp      waitky1
+
+fire    ld      a,"M"
+        cp      (ix+9)
+        ret     nz
+        push    ix
+        pop     hl
+        ld      de,fileNameBuffer+1
+        ld      c,04h
+        ld      b,08h
+copyfil ld      a,(hl)
+        cp      20h
+        jr      z,nocopy
+        ld      (de),a
+        inc     de
+        inc     c
+nocopy  inc     hl
+        djnz    copyfil
+        ld      a,c
+        ld      (fileNameBuffer),a
+        ld      hl,ext
+        ld      c,04h
+        ldir
+        ret
+        
+xorfile push    hl
+        push    bc
+        ld      de,40h-12*2
+        ld      c,09h
+xorfil1 ld      b,12*2
+xorfil2 ld      a,(hl)
+        cpl
+        ld      (hl),a
+        inc     hl
+        djnz    xorfil2
+        add     hl,de
+        dec     c
+        jr      nz,xorfil1
+        pop     bc
+        pop     hl
+        ret
+
+vidpout ld      a,0b0h
+        db      21h
+vidpgin ld      a,90h
+        ld      (0003h),a
+        out     (02h),a
+        ret
+
+ext     db      ".M64"
+dir     db      0ch,"DIR *.M64 /W"
+loads64
+        di
+        xor     a
+        ld      (fileNameBuffer),a
+        ld      hl,savexos
+        call    copyint         ;restore exos int
+        call    vidpgin
+        ld      hl,08000h
+        push    hl
+        ld      de,0c000h
+        ld      bc,3ch*54h
+        ldir
+        pop     hl
+delscr  ld      (hl),b
+        inc     hl
+        bit     6,h
+        jr      z,delscr
+        ld      hl,crtcres
+        call    set_crtc_reg
+        ld      a,(0b10h)
+        or      04h
+        ld      (0b10h),a
+        call    set_palette
+        ei
+statusb call    vidpgin
+diskfil call    diskload        ; load routine for EXDOS
+        call    vidpout
+        call    tapeload        ; load routine for tape
+        jr      z,statusb
+        call    palblck
+        call    vidpgin
+        ld      hl,0c000h
+        ld      de,08000h
+        ld      bc,3ch*54h
+        ldir
+        call    vidpout
+        halt
+        ld      hl,crtcset
+        call    set_crtc_reg
+        call    buildiv
+        di
+        call    setvint
+;        ld      bc,1000h
+;waitcrt dec     bc
+;        ld      a,c
+;        or      b
+;        jr      nz,waitcrt
+        call    set_palette
+        ld      hl,videoIRQ
+        jp      copyint
+
+; DE = table start address
+
+sidWaveTables:
+;.mod1   ld    c, 2              ; triangle / sawtooth
+.mod1   ld    c, 1              ; triangle / sawtooth
+.l1:    ld    hl, 0080h
+.l2:    ex    de, hl
+        ld    b, h              ;write address high triangle
+        ld    a, h              ;write address high triangle
+;        add   a, high 1f00h
+        add   a, high 0f00h
+        ld    h, a              ;write address high sawtooth
+        ld    (hl), d           ; sawtooth
+        ld    h, b              ;write address high triangle
+        ld    b, l              ;write address low sawtooth
+        ld    a, l
+        rra                     ;get write address low triangle
+        jr    nc, .l3
+        cpl                     ;every odd byte to the beginning, even to the end
+.l3:    ld    l, a              ;flip-flop address of triangle
+        ld    (hl), d           ; triangle
+        ld    l, b              ;back write address high triangle
+        ex    de, hl
+        ld    b, 0
+        add   hl, bc
+        inc   e
+        jr    nz, .l2
+        inc   d
+.mod2   inc   c
+;        inc   c
+;        inc   c                 ;new
+;        inc   c                 ;new
+        bit   4, c
+        jr    z, .l1
+;        ld    de, triangletable + 3e00h
+        ld    de, triangletable + 1e00h
+.l4:    ld    c, 12h                    ; noise (23 bit LFSR)
+        ld    hl, 3456h
+.l5:    ld    b, c
+        ld    a, h
+        srl   b
+        rra
+        srl   b
+        rra
+        ld    b, a
+        ld    a, h
+        add   a, a
+        ld    a, c
+        rla
+        xor   b
+        ld    c, h
+        ld    h, l
+        ld    l, a
+        ld    a, d
+;        sub   high (triangletable + 3d00h)
+        sub   high (triangletable + 1d00h)
+        rla
+        push  bc
+        push  hl
+        ld    c, l                      ; HL = A * L (A < 64)
+        ld    b, 0
+        add   a, a
+        add   a, a
+        add   a, a
+        ld    h, a
+        jr    c, .l6
+        ld    l, b
+.l6:    add   hl, hl
+        jr    nc, .l7
+        add   hl, bc
+.l7:    add   hl, hl
+        jr    nc, .l8
+        add   hl, bc
+.l8:    add   hl, hl
+        jr    nc, .l9
+        add   hl, bc
+.l9:    add   hl, hl
+        jr    nc, .l10
+        add   hl, bc
+.l10:   add   hl, hl
+        jr    nc, .l11
+        add   hl, bc
+.l11:   
+        ld    a, h
+        sla   l
+        adc   a, b                      ; B = 0
+        pop   hl
+        pop   bc
+        srl     a               ;new
+        ld    (de), a
+        inc   e
+        jr    nz, .l5
+        inc   d
+        ld    a, d
+;        cp    high (triangletable + 5d00h)
+        cp    high (triangletable + 2d00h)
+        jr    nz, .l5       ;.l4
+        ret
+
+videoIRQ
+;divvalx equ     $+5
+;        phase   0000h
+;divfreq
+;mulbyax ld      c,00h
+;        ld      l,c
+;        ld      h,c
+;divval  ld      a,0c6h          ;198 for 4MHz 10KHz
+;
+;        defs    038h-$
+; 0038h
+
+        phase   0000h
+
+sidSynth:
+        ret
+        ret
+        ret
+
+.l21:   ld      e, 25                   ; *    12 (maincyc)
+        exx
+        ei
+        ex      af, af'
+        push    af                      ;      23
+.l23:   ld      a, 10                   ; *    68 (intcopy)
+        dec     a                       ;      72
+        jr      z, .l24                 ;      79
+        ld      (.l23 + 1), a           ;      99
+        pop     af                      ;     109
+        ret
+.l24:   ld      a, 10                   ; *
+.l25:   ld      (.l23 + 1), a
+.videoIRQ:
+        push    bc
+        push    hl
+        jp      videoIRQHandler
+.irqRet1:
+        pop     de
+.irqRet2:
+        pop     hl
+        pop     bc
+        pop     af
+        ret
+
+        defs    0038h-$
+
+.irqMain:
+        ex      af,af'          ;4
+        exx                     ;4
+        out     (07h),a         ;11
+;.lrs:   ld      a,00h           ; *
+;        out     (0b1h),a
+;        exx                     ;4
+.l1:    ld      bc,0000h        ;10 *
+        add     ix,bc           ;15
+;        ld      a,h             ;4
+;.l2:    xor     a               ;4 *  /and d
+;        xor     ixh             ;8
+        ld      a,ixh           ;noring
+.l3:    ld      bc,4000h        ;10 * high triangletable
+        ld      c,a             ;4
+        ld      a,(bc)          ;7
+;.l4:    xor     00h             ;7 *
+;.prt1   out     (06h),a         ;11         a8 / f0
+        ld      d,a
+.l5:    ld      bc,0000h        ;10 *
+        add     iy,bc           ;15
+;        ld      a,ixh           ;8
+;.l6:    xor     a               ;4 *  /and d
+;        xor     iyh             ;8
+        ld      a,iyh           ;noring
+.l7:    ld      bc,4000h        ;10 * high triangletable
+        ld      c,a             ;4
+        ld      a,(bc)          ;7
+;.l8:    xor     00h             ;7 *
+;.prt2   out     (06h),a         ;11         af / f2
+        add     a,d
+        ld      d,a
+.l9:    ld      bc,0000h        ;10 *
+        add     hl,bc           ;11
+;        ld      a,iyh           ;8
+;.l10:   xor     a               ;4 *  /and d  a2, af xor a
+;        xor     h               ;4
+        ld      a,h             ;noring
+.l11:   ld      bc,4000h        ;10 * high triangletable
+        ld      c,a             ;4
+        ld      a,(bc)          ;7
+        add     a,d
+        ld      c,a
+        ld      b,high voltabv
+        ld      a,(bc)
+;.l12:   xor     00h             ;7 *
+.prt3   out     (06h),a         ;11         ac / f1
+        dec     e
+        jr      z, .l21
+        exx
+        ex      af, af'
+        ei
+        ret
+
+syntlen equ     $-sidSynth
+        dephase
+        db      "Töki,Drazsé,Gombóc,Gyurmi,Bogyó,Lizi,Maszat,Gombóc."
+
+;port1   equ     videoIRQ + (sidSynth.prt1 + 1 - sidSynth)
+;port2   equ     videoIRQ + (sidSynth.prt2 + 1 - sidSynth)
+;port3   equ     videoIRQ + (sidSynth.prt3 + 1 - sidSynth)
+maincyc equ     videoIRQ + (sidSynth.l21 + 1 - sidSynth)
+intcopy equ     videoIRQ + (sidSynth.l23 - sidSynth)
+
+buildiv ld      hl,freqmulttable
+divvalx ld      c,div_val
+        call    D_Times_C
+        ld      (hl),a
+        inc     h
+        ld      (hl),c
+        dec     h
+        inc     l
+        jr      nz,divvalx
+        ret
+;text    db      " CPU Speed:  4MHz     Playback Speed: 10KHz "
+;Returns a 16-bit result
+;
+;===============================================================
+D_Times_C:
+;===============================================================
+;Inputs:
+;     D and C are factors
+;Outputs:
+;     A is the product (lower 8 bits)
+;     B is 0
+;     C is the overflow (upper 8 bits)
+;     DE, HL are not changed
+;Size:  15 bytes
+;Speed: 312+12z-y
+;     See Speed Summary below
+;===============================================================
+        xor     a               ;This is an optimised way to set A to zero. 4 cycles, 1 byte.
+        ld      b,8             ;Number of bits in E, so number of times we will cycle through
+.Loop:
+        add     a,a             ;We double A, so we shift it left. Overflow goes into the c flag.
+        rl      c               ;Rotate overflow in and get the next bit of C in the c flag
+        jr      nc,.loop1       ;If it is 0, we don't need to add anything to A
+        add     a,l             ;Since it was 1, we do A+1*D
+        jr      nc,.loop1       ;Check if there was overflow
+        inc     c               ;If there was overflow, we need to increment E
+.loop1  djnz   .Loop            ;Decrements B, if it isn't zero yet, jump back to Loop:
+        ret
+
+videoIRQHandler
+;        jp      nz,display
+.sidctl push    de
+;        push    af
+siddata ld      hl,0000h
+        inc     hl
+;        ld      (siddata+1),hl
+        ld      a,l
+cpvall  cp      0aah            ;low val of data length
+        jr      nz,nosngfn
+        ld      a,h
+;        and     01fh
+cpvalh  cp      02h
+        jr      nz,nosngfn
+;        ld      hl,(swpbuf+1)
+        ld      a,(chkunp)
+        or      a
+        jp      z,ctldone       ;if unpack did not finish
+        ex      de,hl
+        ld      a,h
+        xor     20h
+        add     a,1dh
+        ld      h,a
+        ld      l,4eh           ;dd4e or fd4e start of last block
+;        ld      (siddata+1),hl
+        ex      de,hl
+        add     a,02h
+        ld      h,a
+        ld      l,0feh
+        ld      c,(hl)
+        inc     l
+        ld      b,(hl)
+        call    setplen
+        ld      (waitply+2),a
+        ex      de,hl
+nosngfn ld      (siddata+1),hl
+        ld      de,10000h-02aah
+        ld      b,(hl)          ;ch3 pwm
+        add     hl,de
+        ld      c,(hl)          ;ch3 vol+wave
+        add     hl,de
+        push    bc
+        ld      b,(hl)          ;ch3 freq hi
+        add     hl,de
+        ld      c,(hl)          ;ch3 freq lo
+        add     hl,de
+        push    bc
+        ld      b,(hl)          ;ch2 pwm
+        add     hl,de
+        ld      c,(hl)          ;ch2 vol+wave
+        add     hl,de
+        push    bc
+        ld      b,(hl)          ;ch2 freq hi
+        add     hl,de
+        ld      c,(hl)          ;ch2 freq lo
+        add     hl,de
+        push    bc
+        ld      b,(hl)          ;ch1 pwm
+        add     hl,de
+        ld      c,(hl)          ;ch1 vol+wave
+        add     hl,de
+        ld      a,(hl)          ;ch1 freq hi
+        add     hl,de
+        ld      e,(hl)          ;ch1 freq lo
+        ld      d,a
+        ld      l,d
+        ld      h,high freqmulttable
+        ld      d,high (freqmulttable + 256)
+        ld      a,(de)
+        scf
+        adc     a,(hl)
+        inc     h
+        ld      h, (hl)
+        jr      nc, .l1
+        inc     h
+.l1:    srl     h
+        rra
+        ld      l, a
+                        ;b pulse waveform,
+                        ;c b7 ring mod, b6-b5 waveforms, b4-b0 volume
+                        ;(00h triangle, 20 sawtooth, 40h pulse, 60h noise)
+        or      a
+        ld      e, c
+        inc     d               ; D = high volumeConvTable
+        ld      a,(de)
+;        inc     d               ; D = high ringmodtable ;noring
+        rra
+        jr      c,pulse1
+        ld      (otherw+2),a    ;triangle sawtooth noise
+;        ld      a,(de)          ;xor a/and d ;noring
+        di  
+        ld      (sidSynth.l1+1),hl
+        ld      hl,otherw
+        jp      wavtab1
+pulse1  ;rrca                            ; * 8-bit d/a: add a, a (87h)
+        ld      (pulsevl+1),a   ;volume value
+        ld      a,b
+        ld      (pulsew+1),a    ;pwm
+;        ld      a,(de)          ;xor a/and d ;noring
+        di  
+        ld      (sidSynth.l1+1),hl
+        ld      hl,pulsew
+wavtab1 ;ld      a,(de)          ;ring mod
+;        ld      (sidSynth.l2),a    ;noring
+        ld      de,sidSynth.l3
+        ldi 
+        ldi 
+        ldi 
+        ldi 
+        ei  
+        ldi
+
+        pop     de
+        ld      l,d
+        ld      h,high freqmulttable
+        ld      d,high (freqmulttable + 256)
+        ld      a,(de)
+        scf
+        adc     a,(hl)
+        inc     h
+        ld      h, (hl)
+        jr      nc, .l1
+        inc     h
+.l1:    srl     h
+        rra
+        ld      l, a
+        pop     bc              ;b pulse waveform, c b7 ring mod, b6-b5 waveforms, b4-b0 volume (00h triangle, 20 sawtooth, 40h pulse, 60h noise)
+        or      a
+        ld      e, c
+        inc     d               ; D = high volumeConvTable
+        ld      a,(de)
+;        inc     d               ; D = high ringmodtable ;noring
+        rra
+        jr      c,pulse2
+        ld      (otherw+2),a    ;triangle sawtooth noise
+;        ld      a,(de)          ;xor a/and d ;noring
+        di  
+        ld      (sidSynth.l5+1),hl
+        ld      hl,otherw
+        jp      wavtab2
+pulse2  ;rrca                            ; * 8-bit d/a: add a, a (87h)
+        ld      (pulsevl+1),a   ;volume value
+        ld      a,b
+        ld      (pulsew+1),a    ;pwm
+;        ld      a,(de)          ;xor a/and d ;noring
+        di  
+        ld      (sidSynth.l5+1),hl
+        ld      hl,pulsew
+wavtab2 ;ld      a,(de)          ;ring mod
+;        ld      (sidSynth.l6),a ;noring
+        ld      de,sidSynth.l7
+        ldi 
+        ldi 
+        ldi 
+        ldi 
+        ei  
+        ldi
+
+        pop     de
+        ld      l,d
+        ld      h,high freqmulttable
+        ld      d,high (freqmulttable + 256)
+        ld      a,(de)
+        scf
+        adc     a,(hl)
+        inc     h
+        ld      h, (hl)
+        jr      nc, .l1
+        inc     h
+.l1:    srl     h
+        rra
+        ld      l, a
+        pop     bc              ;b pulse waveform, c b7 ring mod, b6-b5 waveforms, b4-b0 volume (00h triangle, 20 sawtooth, 40h pulse, 60h noise)
+        or      a
+        ld      e, c
+        inc     d               ; D = high volumeConvTable
+        ld      a,(de)
+;        inc     d               ; D = high ringmodtable ;noring
+        rra
+        jr      c,pulse3
+        ld      (otherw+2),a    ;triangle sawtooth noise
+;        ld      a,(de)          ;xor a/and d ;noring
+        di  
+        ld      (sidSynth.l9+1),hl
+        ld      hl,otherw
+        jp      wavtab3
+pulse3  ;rrca                            ; * 8-bit d/a: add a, a (87h)
+        ld      (pulsevl+1),a   ;volume value
+        ld      a,b
+        ld      (pulsew+1),a    ;pwm
+;        ld      a,(de)          ;xor a/and d ;noring
+        di  
+        ld      (sidSynth.l9+1),hl
+        ld      hl,pulsew
+wavtab3 ;ld      a,(de)          ;ring mod
+;        ld      (sidSynth.l10),a ;noring
+        ld      de,sidSynth.l11
+        ldi 
+        ldi 
+        ldi 
+        ldi 
+        ei  
+        ldi
+
+ctldone ld      a,60h
+moveval dec     a
+        ld      (ctldone+1),a
+        srl     a
+        out     (71h),a
+        cp      10h
+        jp      nc,chkdwn
+        ld      a,3ch           ;inc a
+        jp      movstor
+chkdwn  cp      48h
+        jp      c,moveok
+        ld      a,3dh           ;dec a
+movstor ld      (moveval),a
+moveok  
+        pop     de
+        
+nosndc  in      a,(58h)
+        inc     a
+        jp      z,sidSynth.irqRet2
+
+keyprs  dec     a
+        bit     3,a             ;esc
+        jr      z,escprs0
+        bit     4,a             ;ctrl
+        jp      nz,sidSynth.irqRet2
+        di
+        ld      sp,stack
+        ld      hl,savexos
+        call    copyint         ;restore exos int 
+        ld      hl,02d3h
+        ld      (4000h),hl
+        ld      a,0c3h
+        ld      (4002h),a
+        ld      hl,0000h
+        ld      (4003h),hl
+        xor     a
+        out     (05h),a
+        out     (07h),a
+        jp      4000h
+escprs0 ld      sp,stack
+        ld      a,(ctldone+1)
+        srl     a
+        ld      (crtcset+7),a
+        jp      escprs
+
+;intcnt  db      00h
+
+pulsew  cp      00h             ;PWM
+        sbc     a,a
+pulsevl and     00h             ;VOLUMEx2
+
+otherw  ld      bc,4000h
+        ld      c,a
+        ld      a,(bc)
+
+fillsquare
+        xor     a
+        ld      b,10h
+.l1     inc     a
+        ld      (hl),a
+        inc     l
+        ld      (hl),a
+        inc     l
+        dec     a
+        add     a,e
+        djnz    .l1
+        ret
+
+        defs    low -$
+freqmulttable
+        defs    0200h
+volumeConvTable
+;        db      01h                  ,high triangletable+00,high triangletable+01,high triangletable+02,high triangletable+03,high triangletable+04,high triangletable+05,high triangletable+06
+;        db      high triangletable+07,high triangletable+08,high triangletable+09,high triangletable+10,high triangletable+11,high triangletable+12,high triangletable+13,high triangletable+14
+;        db      01h                  ,high sawtoothtable+00,high sawtoothtable+01,high sawtoothtable+02,high sawtoothtable+03,high sawtoothtable+04,high sawtoothtable+05,high sawtoothtable+06
+;        db      high sawtoothtable+07,high sawtoothtable+08,high sawtoothtable+09,high sawtoothtable+10,high sawtoothtable+11,high sawtoothtable+12,high sawtoothtable+13,high sawtoothtable+14
+;        db      4*00+1,4*01+1,4*02+1,4*03+1,4*04+1,4*05+1,4*06+1,4*07+1
+;        db      4*08+1,4*09+1,4*10+1,4*11+1,4*12+1,4*13+1,4*14+1,4*15+1
+;        db      01h                  ,high noisetable+00,high noisetable+01,high noisetable+02,high noisetable+03,high noisetable+04,high noisetable+05,high noisetable+06
+;        db      high noisetable+07   ,high noisetable+08,high noisetable+09,high noisetable+10,high noisetable+11,high noisetable+12,high noisetable+13,high noisetable+14
+        defs    0100h
+ringmodtable    defs    80h,0afh
+        defs    80h,0a2h
+;b pulse waveform, c b7 ring mod, b6-b5 waveforms, b4-b0 volume (00h triangle, 20 sawtooth, 40h pulse, 60h noise)
+        
+savexos defs    syntlen
+
+chkfile ld      hl,10100h - input_buf
+        add     hl,de
+        push    de
+        ld      b,l
+        ld      c,h             ; CB = file size + 256
+        ld      de,10000h - (18 + 256)
+        add     hl,de
+        pop     hl
+        jr      nc,.l4          ;if file size<18
+        sbc     a,a
+        inc     b
+        ld      d,0ach
+        jr      .l3
+.l1:    dec     h
+.l2:    dec     l
+        xor     (hl)
+        rlca
+        add     a,d
+.l3:    djnz    .l2
+        dec     c
+        jr      nz,.l1
+        xor     80h
+        jr      nz,.l4
+        inc     hl
+        ld      a,(hl)
+        cp      high 2000h      ;error if 2nd byte >= 32
+        jr      nc,.l4
+        inc     hl
+        or      (hl)
+        ret     nz              ;if file was ok NZ
+.l4:    xor     a               ;if error then Z
+        ret
+
+findFreqDiv_:
+.l1:    ld    hl, sampleRate            ; * sampleRateHz
+        ld    de, (input_buf - 12)      ; intspeed
+
+sampleRateHz    equ     findFreqDiv_.l1 + 1
+
+; HL = sample rate
+; DE = SID control frequency
+;
+;; A = C = frequency divisor 1 (fSR / fINT)
+; C = frequency divisor 1 (fSR / fINT)
+; B = frequency divisor 2 (fINT / fCTRL)
+
+findFreqDiv:
+        ld    a, 10h
+.l1:    sla   e
+        rl    d
+        add   hl, hl
+        rla
+        jr    nc, .l1
+        ld    (.l3 + 1), hl
+        ld    (.l3 + 4), a
+        ld    (.l2 + 1), de
+        sbc   a, a                      ; Carry = 1
+        ld    (.l4 + 2), a
+        ld    de, 1                     ; div2
+.l2:    ld    bc, 50 * 16               ; * fCTRL * 16
+        push  de
+        call  multBCByEToHL
+        ld    e, l
+        ld    d, h
+.l3:    ld    hl, 0ffffh & (12500 * 16) ; * fSR * 16
+        ld    a, low ((12500 * 16) >> 16)
+        call  divAHLByDEToBC_R          ; BC = div1
+        inc   b
+        djnz  .l6                       ; div1 > 255?
+        pop   de
+        push  de                        ; A = B = 0
+        inc   a
+        cp    e
+        sbc   a, a
+        and   49                        ; E == 1: A = 0, E > 1: A = 49
+        cp    c
+        jr    nc, .l6                   ; div1 < 50?
+        ld    hl, (.l3 + 1)
+        ld    a, (.l3 + 4)
+        ld    e, c
+        ld    d, b
+        call  divAHLByDEToBC_R          ; BC = fINT * 16
+        ld    a, c
+        cp    low (125 * 16)
+        ld    a, b
+        sbc   a, high (125 * 16)
+        jr    c, .l6                    ; fINT < 125?
+        ld    l, c
+        ld    h, b
+        xor   a
+        ex    de, hl
+        ex    (sp), hl
+        ex    de, hl                    ; DE = div2
+        call  divAHLByDEToBC_R          ; BC = fINT * 16 / div2
+        ld    hl, (.l2 + 1)             ; HL = fCTRL * 16
+        xor   a
+        sbc   hl, bc
+        jr    nc, .l4
+        sub   l
+        ld    l, a
+        sbc   a, h
+        sub   l
+        ld    h, a
+.l4:    ld    bc, 0ffffh                ; * err
+        ld    a, l
+        cp    c
+        ld    a, h
+        sbc   a, b
+        pop   bc                        ; BC = div1
+        jr    nc, .l5
+        ld    (.l4 + 1), hl
+        ld    l, c
+        ld    h, e
+        ld    (.l7 + 1), hl
+.l5:    defb  3eh                       ; = LD a, n
+.l6:    pop   de
+        inc   e
+        ld    a, e
+        cp    11
+        jr    c, .l2
+.l7:    ld    bc, 0000h                 ; * C = div1, B = div2
+;        ld    a, c                      ; * div1
+        ret
+
+; BC = round(AHL / DE)
+
+divAHLByDEToBC_R:
+        ld    c, e
+        ld    b, d
+        srl   b
+        rr    c
+        add   hl, bc
+        adc   a, 0
+
+; BC = AHL / DE
+; HL = AHL % DE
+
+divAHLByDEToBC:
+        ld    c, l
+        ld    l, a
+        ld    a, h
+        ld    h, 0
+        ld    b, 16
+.l1:    sla   c
+        rla
+        adc   hl, hl
+        sbc   hl, de
+        jr    nc, .l2
+        add   hl, de
+        defb  0feh                      ; = CP n
+.l2:    inc   c
+        djnz  .l1
+        ld    b, a
+        ret
+
+; HL = BC * E
+
+multBCByEToHL:
+        ld    hl, 8000h
+        ld    a, e
+.l1:    add   hl, hl
+.l2:    adc   a, a
+        ret   z
+        jr    nc, .l1
+        add   hl, hl
+        add   hl, bc
+        jr    .l2
+
+setvint di
+        push    af
+        call    findFreqDiv_
+        ld      a,b             ;div2
+        ld      (intendx.l1+1),a
+        ld      (intendx.l2+1),a
+        ld      hl,intendx
+        djnz    div2gt1
+        ld      hl,intend1
+div2gt1 ld      a,c             ;div1
+        ld      (maincyc),a     ;sidSynth.l21+1
+        ld      (cyc1cnt+1),a
+        ld      de,intcopy      ;sidSynth.l23
+        ld      bc,intvidx
+        ldir
+        pop     af
+        ret
+
+intendx
+.l1:    ld      a, 10                   ; *    68 (= sidSynth.l23)
+        dec     a                       ;      72
+        jr      z, .l2                  ;      79
+        ld      (sidSynth.l23 + 1), a   ;      99
+        pop     af                      ;     109
+        ret
+.l2:    ld      a, 10                   ; *
+.l3:    ld      (sidSynth.l23 + 1), a
+intvidx equ     $-intendx
+
+intend1 push    bc
+        push    hl
+        jp      videoIRQHandler.sidctl
+        defs    intvidx-($-intend1)
+intvid1
+
+        defs    low -$
+;        defs    100h
+;triangletable
+;fileNameBuffer  equ     triangletable+1000h
+;sawtoothtable   equ     triangletable+1f00h
+;noisetable      equ     triangletable+3e00h
+;input_buf       equ     triangletable+5d00h
+triangletable
+fileNameBuffer  equ     triangletable+0800h
+sawtoothtable   equ     triangletable+0f00h
+noisetable      equ     triangletable+1e00h
+voltabv         equ     triangletable+2d00h
+input_buf       equ     triangletable+2e00h
+stack           equ     input_buf-10h
+;pulsetable1     equ     noisetable+3000h
+;pulsetable2     equ     noisetable+4000h
+;pulsetable3     equ     noisetable+5000h
+init    ;0      (tvcstck+1),sp
+        ld      sp,stack
+        ld      hl,0000h
+        ld      de,savexos
+        ld      bc,syntlen
+        ldir
+        ld      a,0afh
+        ld      hl,05d3h
+        ld      (escprs+1),a
+        ld      (escprs+2),hl   ;ld a,(fileseg) 
+        ld      c,00h
+        ld      de,vol
+        exos    0dah
+        jr      z,diskexs
+        ld      a,01h
+        ld      (diskfil),a
+diskexs ld      c,01h
+        exos    04              ;col 4 mode
+        call    palblck
+        ei
+        halt
+        ld      hl,volumeConvTable
+        ld      c,high (triangletable*2)
+        call    fillvoltable    ;triangle
+        call    fillvoltable    ;sawtooth
+        ld      e,02h
+        call    fillsquare      ;square
+        call    fillvoltable    ;noise
+        ld      d,h
+        ld      e,00h
+        ld      c,l
+        ld      b,e
+        ex      de,hl
+        ldir
+RAM448  
+        di
+        call    vidpgin
+        ld      hl,commodr
+        ld      de,8000h
+        ld      ixh,0fh
+copyscr ld      iyl,2ah*2
+copysc2 ld      ixl,04h
+        push    hl
+        push    de
+copysc1 ld      a,(hl)
+        ld      (de),a
+        ld      bc,2ah*2
+        add     hl,bc
+        ex      de,hl
+        ld      c,40h
+        add     hl,bc
+        ex      de,hl
+        dec     ixl
+        jr      nz,copysc1
+        pop     de
+        pop     hl
+        inc     hl
+        inc     de
+        dec     iyl
+        jr      z,onerowf
+copysc3 ld      a,e
+        and     3fh
+        jr      nz,copysc2
+        ld      e,00h
+        inc     d
+        jr      copysc2
+onerowf ld      bc,3*2ah*2
+        add     hl,bc
+        ld      iyl,2ah*2
+        dec     ixh
+        jr      nz,copysc3
+        ld      a,0b0h
+        out     (02h),a
+set_vol_tab
+        ld      hl,voltabv
+        ld      a,01h
+        ld      c,0fh
+        ld      (hl),a
+        inc     hl
+setvol1 ld      b,03h
+        add     a,04h
+setvolv ld      (hl),a
+        inc     hl
+        djnz    setvolv
+        dec     c
+        jr      nz,setvol1
+        jp      escprs
+
+fillvoltable
+        ld      (hl),01h
+        inc     l
+        ld      (hl),01h
+        inc     l
+        ld      b,0fh
+.l1     ld      (hl),c
+        inc     l
+        ld      (hl),c
+        inc     l
+        inc     c
+        inc     c
+        djnz    .l1
+        ret
+
+vol     db      3,"VOL"
+commodr incbin  "sidbpic",21
+
+vege
+len     equ $-startpr+11h
