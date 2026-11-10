@@ -1,0 +1,3575 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TVC256K TRSE Unit Dokumentáció & Kézikönyv (v0.24)</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --sidebar-bg: #111827;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent: #38bdf8;
+            --accent-green: #4ade80;
+            --accent-purple: #c084fc;
+            --border: #334155;
+            --tag-bg: #0369a1;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg-color);
+            color: var(--text-main);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #sidebar {
+            width: 320px;
+            background: var(--sidebar-bg);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+        #search-box {
+            padding: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        #search-input {
+            width: 100%;
+            padding: 10px 14px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: #1f2937;
+            color: white;
+            font-size: 14px;
+            outline: none;
+        }
+        #search-input:focus { border-color: var(--accent); }
+        #proc-list {
+            list-style: none;
+            overflow-y: auto;
+            flex-grow: 1;
+        }
+        #proc-list li {
+            padding: 10px 16px;
+            border-bottom: 1px solid rgba(255,255,255,0.03);
+            cursor: pointer;
+            font-family: monospace;
+            font-size: 13px;
+            color: var(--text-muted);
+            transition: all 0.15s;
+        }
+        #proc-list li:hover, #proc-list li.active {
+            background: #1e293b;
+            color: var(--accent);
+            border-left: 3px solid var(--accent);
+        }
+        #content {
+            flex-grow: 1;
+            padding: 32px 48px;
+            overflow-y: auto;
+        }
+        .header-title {
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        .header-title h1 { font-size: 28px; color: var(--accent); }
+        .header-title p { color: var(--text-muted); margin-top: 6px; }
+        .item-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 28px;
+        }
+        .sig-box {
+            background: #0f172a;
+            border: 1px solid #334155;
+            padding: 14px 18px;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 15px;
+            color: var(--accent-green);
+            margin-bottom: 16px;
+            word-break: break-all;
+        }
+        .sig-box .keyword { color: var(--accent-purple); font-weight: bold; }
+        .sig-box .func-name { color: #38bdf8; font-weight: bold; }
+        .section-h {
+            font-size: 14px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--accent);
+            margin: 16px 0 8px 0;
+        }
+        .doc-hu { line-height: 1.6; color: #e2e8f0; }
+        .doc-en { line-height: 1.6; color: #94a3b8; font-style: italic; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 6px; margin-top: 10px; border-left: 3px solid #64748b; }
+        ul { margin-left: 20px; margin-top: 6px; }
+        li { margin-bottom: 4px; }
+        code { background: #0f172a; padding: 2px 6px; border-radius: 4px; font-family: monospace; color: #f43f5e; }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <div id="search-box">
+            <h2 style="font-size: 16px; margin-bottom: 10px; color: var(--accent);">TVC256K API (171 eljárás)</h2>
+            <input type="text" id="search-input" placeholder="Keresés az eljárások között..." onkeyup="filterList()">
+        </div>
+        <ul id="proc-list">
+            <li onclick="scrollToItem(0)" id="nav-0">DetectCard</li>
+            <li onclick="scrollToItem(1)" id="nav-1">SetBasePort</li>
+            <li onclick="scrollToItem(2)" id="nav-2">WriteReg</li>
+            <li onclick="scrollToItem(3)" id="nav-3">ReadReg</li>
+            <li onclick="scrollToItem(4)" id="nav-4">MapCardMemory</li>
+            <li onclick="scrollToItem(5)" id="nav-5">UnmapCardMemory</li>
+            <li onclick="scrollToItem(6)" id="nav-6">ReadCardByte</li>
+            <li onclick="scrollToItem(7)" id="nav-7">WriteCardByte</li>
+            <li onclick="scrollToItem(8)" id="nav-8">WriteRegSec</li>
+            <li onclick="scrollToItem(9)" id="nav-9">ReadRegSec</li>
+            <li onclick="scrollToItem(10)" id="nav-10">SetP2FastPage</li>
+            <li onclick="scrollToItem(11)" id="nav-11">SetP3FastPage</li>
+            <li onclick="scrollToItem(12)" id="nav-12">SetP2SlowPage</li>
+            <li onclick="scrollToItem(13)" id="nav-13">SetP3SlowPage</li>
+            <li onclick="scrollToItem(14)" id="nav-14">SetSpritePos</li>
+            <li onclick="scrollToItem(15)" id="nav-15">EnableSprite</li>
+            <li onclick="scrollToItem(16)" id="nav-16">SetSpritePhase</li>
+            <li onclick="scrollToItem(17)" id="nav-17">SetSpriteColorMode</li>
+            <li onclick="scrollToItem(18)" id="nav-18">SetSpriteForeground</li>
+            <li onclick="scrollToItem(19)" id="nav-19">GetSpriteSpCollisions</li>
+            <li onclick="scrollToItem(20)" id="nav-20">GetSpriteBgCollisions</li>
+            <li onclick="scrollToItem(21)" id="nav-21">SetVideoMode</li>
+            <li onclick="scrollToItem(22)" id="nav-22">SetBorderColor</li>
+            <li onclick="scrollToItem(23)" id="nav-23">SetScroll</li>
+            <li onclick="scrollToItem(24)" id="nav-24">SetFuncBitmapBase</li>
+            <li onclick="scrollToItem(25)" id="nav-25">SetDriveSelect</li>
+            <li onclick="scrollToItem(26)" id="nav-26">SetParamStartPage</li>
+            <li onclick="scrollToItem(27)" id="nav-27">ExecFunction</li>
+            <li onclick="scrollToItem(28)" id="nav-28">GetFunctionResult</li>
+            <li onclick="scrollToItem(29)" id="nav-29">ClrScrText</li>
+            <li onclick="scrollToItem(30)" id="nav-30">ClrScrBitmap</li>
+            <li onclick="scrollToItem(31)" id="nav-31">PrintCharScreenCode</li>
+            <li onclick="scrollToItem(32)" id="nav-32">PrintHexByte</li>
+            <li onclick="scrollToItem(33)" id="nav-33">PrintHexWord</li>
+            <li onclick="scrollToItem(34)" id="nav-34">PrintStringScreenCode</li>
+            <li onclick="scrollToItem(35)" id="nav-35">PrintStringASCII</li>
+            <li onclick="scrollToItem(36)" id="nav-36">GetTextColor</li>
+            <li onclick="scrollToItem(37)" id="nav-37">SetTextColor</li>
+            <li onclick="scrollToItem(38)" id="nav-38">GetCursorXY</li>
+            <li onclick="scrollToItem(39)" id="nav-39">SetCursorXY</li>
+            <li onclick="scrollToItem(40)" id="nav-40">GetPenColor</li>
+            <li onclick="scrollToItem(41)" id="nav-41">SetPenColor</li>
+            <li onclick="scrollToItem(42)" id="nav-42">GetDotColor</li>
+            <li onclick="scrollToItem(43)" id="nav-43">SetDotColor</li>
+            <li onclick="scrollToItem(44)" id="nav-44">DrawLine</li>
+            <li onclick="scrollToItem(45)" id="nav-45">DrawRect</li>
+            <li onclick="scrollToItem(46)" id="nav-46">FillRect</li>
+            <li onclick="scrollToItem(47)" id="nav-47">FillTriangle2C</li>
+            <li onclick="scrollToItem(48)" id="nav-48">FillBox2C</li>
+            <li onclick="scrollToItem(49)" id="nav-49">FillRect2C</li>
+            <li onclick="scrollToItem(50)" id="nav-50">ScanlineFloodFill</li>
+            <li onclick="scrollToItem(51)" id="nav-51">ScanlineFloodFill2C</li>
+            <li onclick="scrollToItem(52)" id="nav-52">DrawEllipse</li>
+            <li onclick="scrollToItem(53)" id="nav-53">FillEllipse</li>
+            <li onclick="scrollToItem(54)" id="nav-54">MirrorSpritePhase</li>
+            <li onclick="scrollToItem(55)" id="nav-55">MirrorSpritePhaseEx</li>
+            <li onclick="scrollToItem(56)" id="nav-56">DecompressZX7</li>
+            <li onclick="scrollToItem(57)" id="nav-57">CopyImageBlock</li>
+            <li onclick="scrollToItem(58)" id="nav-58">CopyDirToPSRAM</li>
+            <li onclick="scrollToItem(59)" id="nav-59">CreatePsramDrive</li>
+            <li onclick="scrollToItem(60)" id="nav-60">GetFirstUsablePsramPos</li>
+            <li onclick="scrollToItem(61)" id="nav-61">DeletePsramDrive</li>
+            <li onclick="scrollToItem(62)" id="nav-62">ReadFileDest</li>
+            <li onclick="scrollToItem(63)" id="nav-63">GetMouseButtons</li>
+            <li onclick="scrollToItem(64)" id="nav-64">GetMouseDelta</li>
+            <li onclick="scrollToItem(65)" id="nav-65">SetMouseSpeed</li>
+            <li onclick="scrollToItem(66)" id="nav-66">WriteSID</li>
+            <li onclick="scrollToItem(67)" id="nav-67">ReadSID</li>
+            <li onclick="scrollToItem(68)" id="nav-68">CopySubImage</li>
+            <li onclick="scrollToItem(69)" id="nav-69">MemoryMoveShort</li>
+            <li onclick="scrollToItem(70)" id="nav-70">MemoryMoveFull</li>
+            <li onclick="scrollToItem(71)" id="nav-71">MemoryMoveFromSlow</li>
+            <li onclick="scrollToItem(72)" id="nav-72">MemoryMoveToSlow</li>
+            <li onclick="scrollToItem(73)" id="nav-73">ReplacePixelColor</li>
+            <li onclick="scrollToItem(74)" id="nav-74">MemoryMoveChunksFromBlock</li>
+            <li onclick="scrollToItem(75)" id="nav-75">MemoryMoveChunks</li>
+            <li onclick="scrollToItem(76)" id="nav-76">MemoryMoveChunks2Increments</li>
+            <li onclick="scrollToItem(77)" id="nav-77">OpenFile</li>
+            <li onclick="scrollToItem(78)" id="nav-78">GetOpenFileSize</li>
+            <li onclick="scrollToItem(79)" id="nav-79">CloseFile</li>
+            <li onclick="scrollToItem(80)" id="nav-80">WriteFileSource</li>
+            <li onclick="scrollToItem(81)" id="nav-81">ReadFile</li>
+            <li onclick="scrollToItem(82)" id="nav-82">WriteFile</li>
+            <li onclick="scrollToItem(83)" id="nav-83">SetDrive</li>
+            <li onclick="scrollToItem(84)" id="nav-84">FileSeek</li>
+            <li onclick="scrollToItem(85)" id="nav-85">OpenDir</li>
+            <li onclick="scrollToItem(86)" id="nav-86">CloseDir</li>
+            <li onclick="scrollToItem(87)" id="nav-87">ReadDir</li>
+            <li onclick="scrollToItem(88)" id="nav-88">GetDirEntryNamePtr</li>
+            <li onclick="scrollToItem(89)" id="nav-89">GetDirEntryAttrib</li>
+            <li onclick="scrollToItem(90)" id="nav-90">GetDirEntrySize</li>
+            <li onclick="scrollToItem(91)" id="nav-91">GetDirEntrySizeHigh</li>
+            <li onclick="scrollToItem(92)" id="nav-92">GetCwd</li>
+            <li onclick="scrollToItem(93)" id="nav-93">ChDir</li>
+            <li onclick="scrollToItem(94)" id="nav-94">MkDir</li>
+            <li onclick="scrollToItem(95)" id="nav-95">DelFile</li>
+            <li onclick="scrollToItem(96)" id="nav-96">SyncFS</li>
+            <li onclick="scrollToItem(97)" id="nav-97">SetRomPage</li>
+            <li onclick="scrollToItem(98)" id="nav-98">MountDSK</li>
+            <li onclick="scrollToItem(99)" id="nav-99">UnmountDSK</li>
+            <li onclick="scrollToItem(100)" id="nav-100">SetSIDVolume</li>
+            <li onclick="scrollToItem(101)" id="nav-101">SetSIDVoiceFreq</li>
+            <li onclick="scrollToItem(102)" id="nav-102">SetSIDVoicePW</li>
+            <li onclick="scrollToItem(103)" id="nav-103">SetSIDVoiceControl</li>
+            <li onclick="scrollToItem(104)" id="nav-104">SetSIDVoiceEnvelope</li>
+            <li onclick="scrollToItem(105)" id="nav-105">SetAutoInc</li>
+            <li onclick="scrollToItem(106)" id="nav-106">SetSpriteEnableMask</li>
+            <li onclick="scrollToItem(107)" id="nav-107">SetSpriteColorModeMask</li>
+            <li onclick="scrollToItem(108)" id="nav-108">SetSpriteColor</li>
+            <li onclick="scrollToItem(109)" id="nav-109">SetAllSpritePhases</li>
+            <li onclick="scrollToItem(110)" id="nav-110">SetScrollX</li>
+            <li onclick="scrollToItem(111)" id="nav-111">WaitRasterLine</li>
+            <li onclick="scrollToItem(112)" id="nav-112">LoadBMP</li>
+            <li onclick="scrollToItem(113)" id="nav-113">LoadFlashBMP</li>
+            <li onclick="scrollToItem(114)" id="nav-114">WaitForFunction</li>
+            <li onclick="scrollToItem(115)" id="nav-115">UploadSprite</li>
+            <li onclick="scrollToItem(116)" id="nav-116">LoadSpriteFile</li>
+            <li onclick="scrollToItem(117)" id="nav-117">BackupBitmapScreen</li>
+            <li onclick="scrollToItem(118)" id="nav-118">RestoreBitmapScreen</li>
+            <li onclick="scrollToItem(119)" id="nav-119">LoadBMPCustom</li>
+            <li onclick="scrollToItem(120)" id="nav-120">LoadSpriteFromBMP</li>
+            <li onclick="scrollToItem(121)" id="nav-121">PackBitmapRows</li>
+            <li onclick="scrollToItem(122)" id="nav-122">SilenceSID</li>
+            <li onclick="scrollToItem(123)" id="nav-123">DrawMultiLine</li>
+            <li onclick="scrollToItem(124)" id="nav-124">EvalMath</li>
+            <li onclick="scrollToItem(125)" id="nav-125">GetMathResultType</li>
+            <li onclick="scrollToItem(126)" id="nav-126">GetMathResultInt</li>
+            <li onclick="scrollToItem(127)" id="nav-127">EvalMathInt</li>
+            <li onclick="scrollToItem(128)" id="nav-128">RenameFile</li>
+            <li onclick="scrollToItem(129)" id="nav-129">GetStat</li>
+            <li onclick="scrollToItem(130)" id="nav-130">GetStatAttrib</li>
+            <li onclick="scrollToItem(131)" id="nav-131">GetStatSize</li>
+            <li onclick="scrollToItem(132)" id="nav-132">GetStatSizeHigh</li>
+            <li onclick="scrollToItem(133)" id="nav-133">IsPsramDriveValid</li>
+            <li onclick="scrollToItem(134)" id="nav-134">IsFlashDriveValid</li>
+            <li onclick="scrollToItem(135)" id="nav-135">IsDskDriveValid</li>
+            <li onclick="scrollToItem(136)" id="nav-136">GetFwVersionMajor</li>
+            <li onclick="scrollToItem(137)" id="nav-137">GetFwVersionMinor</li>
+            <li onclick="scrollToItem(138)" id="nav-138">GetFwVersion</li>
+            <li onclick="scrollToItem(139)" id="nav-139">ExecMultiFunction</li>
+            <li onclick="scrollToItem(140)" id="nav-140">SetSpriteForegroundMask</li>
+            <li onclick="scrollToItem(141)" id="nav-141">SetSpriteSpIRQMask</li>
+            <li onclick="scrollToItem(142)" id="nav-142">SetSpriteBgIRQMask</li>
+            <li onclick="scrollToItem(143)" id="nav-143">SetScreenBaseAddr</li>
+            <li onclick="scrollToItem(144)" id="nav-144">SetScreenColorBaseAddr</li>
+            <li onclick="scrollToItem(145)" id="nav-145">SetFontBaseAddr</li>
+            <li onclick="scrollToItem(146)" id="nav-146">SetBitmapBaseAddr</li>
+            <li onclick="scrollToItem(147)" id="nav-147">SetScrollY</li>
+            <li onclick="scrollToItem(148)" id="nav-148">GetRasterLine</li>
+            <li onclick="scrollToItem(149)" id="nav-149">SetScreenMaxY</li>
+            <li onclick="scrollToItem(150)" id="nav-150">GetPsramSizeMB</li>
+            <li onclick="scrollToItem(151)" id="nav-151">OS_GetPwd</li>
+            <li onclick="scrollToItem(152)" id="nav-152">OS_ChDir</li>
+            <li onclick="scrollToItem(153)" id="nav-153">OS_OpenDir</li>
+            <li onclick="scrollToItem(154)" id="nav-154">OS_ReadDir</li>
+            <li onclick="scrollToItem(155)" id="nav-155">OS_CloseDir</li>
+            <li onclick="scrollToItem(156)" id="nav-156">OS_MkDir</li>
+            <li onclick="scrollToItem(157)" id="nav-157">OS_Delete</li>
+            <li onclick="scrollToItem(158)" id="nav-158">OS_Rename</li>
+            <li onclick="scrollToItem(159)" id="nav-159">OS_SeekFile</li>
+            <li onclick="scrollToItem(160)" id="nav-160">OS_GetIoBase</li>
+            <li onclick="scrollToItem(161)" id="nav-161">OS_GetMemBase</li>
+            <li onclick="scrollToItem(162)" id="nav-162">OS_MountDSK</li>
+            <li onclick="scrollToItem(163)" id="nav-163">OS_UnmountDSK</li>
+            <li onclick="scrollToItem(164)" id="nav-164">SetRegisterIncrement</li>
+            <li onclick="scrollToItem(165)" id="nav-165">SetRegisterIncrementSec</li>
+            <li onclick="scrollToItem(166)" id="nav-166">GetUsbStatus</li>
+            <li onclick="scrollToItem(167)" id="nav-167">IsUsbMouseConnected</li>
+            <li onclick="scrollToItem(168)" id="nav-168">IsUsbDriveConnected</li>
+            <li onclick="scrollToItem(169)" id="nav-169">GetMouseWheel</li>
+            <li onclick="scrollToItem(170)" id="nav-170">CopyDirToPSRAMEx</li>
+        </ul>
+    </div>
+    <div id="content">
+        <div class="header-title">
+            <h1>TVC256k++ TRSE Unit Referencia Kézikönyv</h1>
+            <p>Hivatalos Firmware v0.25 (2026.11.01) funkciók, regiszterek, eljárások és magyarázatok gyűjteménye.</p>
+        </div>
+        <div class="item-card" id="item-0">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">DetectCard</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC256k++ kártya automatikus detektálása a slotokban.<br/>
+	<br/>
+	Végignézi a 0-3. slotokat a "256k++" kártyaazonosító után kutatva.<br/>
+	Megtalálás esetén frissíti a belső BasePort változót ($10, $20, $30, $40).<br/>
+	<br/>
+	Visszatérési értéke:<br/>
+	<ul>
+	<li>$10, $20, $30 vagy $40: A megtalált kártya I/O alapcíme</li>
+	<li>$00: Nem található kártya egyetlen slotban sem</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	cardPort := TVC256K::DetectCard();<br/>
+	if (cardPort = $00) then ShowError("Nincs TVC256k++ kartya!");<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Auto-detect TVC256k++ card in expansion slots.<br/>
+	Returns BasePort ($10, $20, $30, $40) or $00 if not found.<br/>
+	<br/>
+	Example:<br/>
+	cardPort := TVC256K::DetectCard();<br/>
+	if (cardPort = $00) then ShowError("No TVC256k++ card found!");<br/></div>
+        </div>
+        <div class="item-card" id="item-1">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetBasePort</span>(Slot : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">I/O Alap-port manuális beállítása slot számozás alapján.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Slot: Bővítőhely sorszáma (0 - 3)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetBasePort(0); // 0. slot -> $10 port<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Manually set Base Port by expansion slot index (0..3 -> $10..$40).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetBasePort(0); // Slot 0 -> $10 port<br/></div>
+        </div>
+        <div class="item-card" id="item-2">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">WriteReg</span>(Reg, Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Belső regiszter írása a kártyán.<br/>
+	2-lépéses OUT protokoll: először a regiszter címét írjuk a BasePort+0 portra,
+	majd a beírandó értéket a BasePort+1 portra.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Reg: Kártya regiszter sorszáma ($00 - $FF)</li>
+	<li>Val: Beírandó 8 bites érték</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::WriteReg($A7, %00000100); // Keretszín pirosra állítása<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Write value to specified TVC256k++ hardware register.<br/>
+	2-step OUT protocol: first write the register address to BasePort+0,
+	then write the value to BasePort+1.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::WriteReg($A7, %00000100); // Set border color to red<br/></div>
+        </div>
+        <div class="item-card" id="item-3">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">ReadReg</span>(Reg : global byte) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Belső regiszter olvasása a kártyáról.<br/>
+	2-lépéses IN protokoll: először a regiszter címét írjuk a BasePort+0 portra,
+	majd az értéket a BasePort+1 portról olvassuk be.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Reg: Kártya regiszter sorszáma ($00 - $FF)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	fwMajor := TVC256K::ReadReg(TVC256K::REG_FW_VERSION_MAJOR);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Read value from specified TVC256k++ hardware register.<br/>
+	2-step IN protocol: first write the register address to BasePort+0,
+	then read the value from BasePort+1.<br/>
+	<br/>
+	Example:<br/>
+	fwMajor := TVC256K::ReadReg(TVC256K::REG_FW_VERSION_MAJOR);<br/></div>
+        </div>
+        <div class="item-card" id="item-4">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MapCardMemory</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">U2 ($8000..$BFFF) tartomany belapozasa a TVC256k++ bovitokartyara.</div>
+
+        </div>
+        <div class="item-card" id="item-5">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">UnmapCardMemory</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC alapertelmezett rendszermemoriajanak visszaallitasa az U2 tartomanyban.</div>
+
+        </div>
+        <div class="item-card" id="item-6">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">ReadCardByte</span>(Addr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Egyetlen bajt biztonsagos kiolvasasa a kartya memoriajabol ($8000 tartomany).
+	Kezeli a TVC port 2 es port 3 slot-lapozast.</div>
+
+        </div>
+        <div class="item-card" id="item-7">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">WriteCardByte</span>(Addr : global integer; Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Egyetlen bajt biztonsagos beirasa a kartya memoriajaba ($8000 tartomany).
+	Kezeli a TVC port 2 es port 3 slot-lapozast.</div>
+
+        </div>
+        <div class="item-card" id="item-8">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">WriteRegSec</span>(Reg, Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Másodlagos I/O regiszter-készlet írása (Megszakításokhoz ajánlott).<br/>
+	A főprogram regiszter-kijelöléseit nem rontja el (másodlagos port párt használ: BasePort+4, BasePort+5).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::WriteRegSec($40, %00001111); // Megszakításból írja a 0. sprite színét<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Write register using secondary port set (BasePort+4, BasePort+5) for interrupt handlers.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::WriteRegSec($40, %00001111); // Write sprite 0 color in IRQ handler<br/></div>
+        </div>
+        <div class="item-card" id="item-9">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">ReadRegSec</span>(Reg : global byte) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Másodlagos I/O regiszter-készlet olvasása (Megszakításokhoz ajánlott).<br/>
+	Másodlagos port párt használ: BasePort+4 olvasáshoz és BasePort+5 az adat visszanyeréséhez.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	btn := TVC256K::ReadRegSec(TVC256K::REG_USB_MOUSE_BUTTONS);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Read register using secondary port set (BasePort+4, BasePort+5) for interrupt handlers.<br/>
+	<br/>
+	Example:<br/>
+	btn := TVC256K::ReadRegSec(TVC256K::REG_USB_MOUSE_BUTTONS);<br/></div>
+        </div>
+        <div class="item-card" id="item-10">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetP2FastPage</span>(Page : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Gyors-RAM (256kB MCU RAM) lapozása az U2 tartományba ($8000-$BFFF).<br/>
+	<br/>
+	Értékek:<br/>
+	<ul>
+	<li>0=$000000, 1=$004000, 2=$008000, 3=$00C000, 4=$010000 ... F=$03C000</li>
+	<li>$FF = kikapcsolja a bővítést (alap TVC RAM látszódik).</li>
+	</ul>
+	<ul>
+	<li>Alapértelmezett: $04</li>
+	<li>Időzítés: írásra azonnal érvényre jut. Felső 4 bit rövid idő múlva törlődik.</li>
+	<li>Figyelmeztetés: A 0-3 lapokat a kártya grafikai elemekre használja. BASIC-ben a lapváltás előtt javasolt a 'POKE 2842,128:NEW' parancs futtatása.</li>
+	<li>Különleges olvasás: Ha korábban PSRAM lett belapozva, olvasáskor $10 értéket ad vissza.</li>
+	</ul><br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Page: Lap sorszáma (0 - 15). $FF érték esetén kikapcsolja a bővítést.</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetP2FastPage(4); // 4. lap belapozása U2-re<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Map Fast-RAM 16kB page (0..15) to U2 memory area ($8000-$BFFF).<br/>
+	Values: 0=$000000, 1=$004000, ..., F=$03C000. $FF restores TVC internal RAM.<br/>
+	Default: $04. Write is immediate (upper 4 bits cleared after delay).<br/>
+	Warning: Pages 0-3 are used for graphics. Use 'POKE 2842,128:NEW' in BASIC before paging.<br/>
+	Special: Reads $10 if PSRAM is mapped.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetP2FastPage(4); // Map page 4 to U2<br/></div>
+        </div>
+        <div class="item-card" id="item-11">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetP3FastPage</span>(Page : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Gyors-RAM (256kB MCU RAM) lapozása az U3 tartományba ($C000-$FFFF).<br/>
+	<br/>
+	Értékek:<br/>
+	<ul>
+	<li>0=$000000, 1=$004000, 2=$008000, 3=$00C000, 4=$010000 ... F=$03C000</li>
+	<li>$FF = kikapcsolja a bővítést (alap TVC RAM látszódik).</li>
+	</ul>
+	<ul>
+	<li>Alapértelmezett: $05</li>
+	<li>Időzítés: írásra azonnal érvényre jut. Felső 4 bit rövid idő múlva törlődik.</li>
+	<li>Különleges olvasás: Ha korábban PSRAM lett belapozva, olvasáskor $11 értéket ad vissza.</li>
+	</ul><br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Page: Lap sorszáma (0 - 15). $FF érték esetén kikapcsolja a bővítést.</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetP3FastPage(5); // 5. lap belapozása U3-ra<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Map Fast-RAM 16kB page (0..15) to U3 memory area ($C000-$FFFF).<br/>
+	Values: 0=$000000, 1=$004000, ..., F=$03C000. $FF restores TVC internal RAM.<br/>
+	Default: $05. Write is immediate.<br/>
+	Special: Reads $11 if PSRAM is mapped.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetP3FastPage(5); // Map page 5 to U3<br/></div>
+        </div>
+        <div class="item-card" id="item-12">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetP2SlowPage</span>(PageLow, PageHigh : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Lassú-RAM (8MB PSRAM) lapozása az U2 tartományba ($8000-$BFFF).<br/>
+	Összesen 512 darab 16kB-os lap áll rendelkezésre.<br/>
+	<br/>
+	A 9-bites lapszámot (0-511) a High (MSB) és Low (alsó 8 bit) paraméterek adják meg.<br/>
+	A HIGH regiszter írása még nem indít folyamatot, a LOW regiszter írása elindítja a transzfert.<br/>
+	<ul>
+	<li>Időzítés: A transzfer ASZINKRON, KÉSLELTETETT. A LOW regiszter olvasásával polledhető; 
+	akkor kész, ha a beleírt értéket adja vissza.</li>
+	<li>Működés: Az MCU 16kB adatot másol a PSRAM-ból a belső gyors RAM 16. lapjára. Ha
+	korábban más lap volt betöltve és módosult, azt előbb visszamásolja a PSRAM-ba.</li>
+	</ul><br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PageLow: Lap sorszám alsó 8 bitje (LOW regiszter kiváltja a másolást)</li>
+	<li>PageHigh: Lap sorszám felső bitje (0 vagy 1)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetP2SlowPage(0, 0); // 0. PSRAM lap belapozása U2-re<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Map Slow-RAM (8MB PSRAM) 16kB page (0..511) to U2 memory area ($8000-$BFFF).<br/>
+	Uses a 9-bit page number. Writing the HIGH reg sets the MSB; writing the LOW reg triggers the transfer.<br/>
+	Transfer is DELAYED/ASYNCHRONOUS. Poll the LOW register until it returns the written value to confirm readiness.<br/>
+	The MCU copies 16kB from PSRAM into internal buffer (page 16), writing back the previous dirty buffer first.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetP2SlowPage(0, 0); // Map PSRAM page 0 to U2<br/></div>
+        </div>
+        <div class="item-card" id="item-13">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetP3SlowPage</span>(PageLow, PageHigh : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Lassú-RAM (8MB PSRAM) lapozása az U3 tartományba ($C000-$FFFF).<br/>
+	Összesen 512 darab 16kB-os lap áll rendelkezésre.<br/>
+	<br/>
+	A 9-bites lapszámot (0-511) a High (MSB) és Low (alsó 8 bit) paraméterek adják meg.<br/>
+	A HIGH regiszter írása még nem indít folyamatot, a LOW regiszter írása elindítja a transzfert.<br/>
+	<ul>
+	<li>Időzítés: A transzfer ASZINKRON, KÉSLELTETETT. A LOW regiszter olvasásával polledhető; 
+	akkor kész, ha a beleírt értéket adja vissza.</li>
+	<li>Működés: Az MCU 16kB adatot másol a PSRAM-ból a belső gyors RAM 17. lapjára. Ha
+	korábban más lap volt betöltve és módosult, azt előbb visszamásolja a PSRAM-ba.</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetP3SlowPage(10, 0); // 10. PSRAM lap belapozása U3-ra<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Map Slow-RAM (8MB PSRAM) 16kB page (0..511) to U3 memory area ($C000-$FFFF).<br/>
+	Uses a 9-bit page number. Writing the HIGH reg sets the MSB; writing the LOW reg triggers the transfer.<br/>
+	Transfer is DELAYED/ASYNCHRONOUS. Poll the LOW register until it returns the written value to confirm readiness.<br/>
+	The MCU copies 16kB from PSRAM into internal buffer (page 17), writing back the previous dirty buffer first.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetP3SlowPage(10, 0); // Map PSRAM page 10 to U3<br/></div>
+        </div>
+        <div class="item-card" id="item-14">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSpritePos</span>(SpriteId : global byte; SpriteX, SpriteY : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite X és Y koordinátáinak beállítása.<br/>
+	Azonnali hatású.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>SpriteX: 16 bites X koordináta. Látható képernyő bal felső sarka: (24, 21), jobb alsó látható: (279, 260). Teljesen elrejtve: (280, 261).</li>
+	<li>SpriteY: 16 bites Y koordináta.</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpritePos(0, 100, 120);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set 16-bit X and Y coordinates for a sprite (0..15). Immediate effect.<br/>
+	Visible screen coords: top-left=(24, 21), bottom-right visible=(279, 260).<br/>
+	Sprite fully hidden at (280, 261).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpritePos(0, 100, 120);<br/></div>
+        </div>
+        <div class="item-card" id="item-15">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">EnableSprite</span>(SpriteId, Enable : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite ki- és bekapcsolása. Azonnali hatású.<br/>
+	A nem 1-es bekapcsolt értékek kis késleltetés után 1-re normalizálódnak.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>Enable: 0 = Letiltva, nem 0 = Engedélyezve</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::EnableSprite(0, 1); // 0. sprite bekapcsolása<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Enable (non-zero) or disable (0) a sprite (0..15). Immediate effect.<br/>
+	Non-1 enabled values are normalized to 1 after a short delay.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::EnableSprite(0, 1); // Enable sprite 0<br/></div>
+        </div>
+        <div class="item-card" id="item-16">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSpritePhase</span>(SpriteId, Phase : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite fázisának (alakzatának) kiválasztása.<br/>
+	2 színű (2c) módban: 64 bájt/fázis. 16 színű (16c) módban: 256 bájt/fázis.<br/>
+	A fázisadatok a REG_SPRITE_BASE_ADDR címtől kezdődnek.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>Phase: Fázis sorszáma/index (0 - 255)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpritePhase(0, 2); // 0. sprite 2. fázisának beállítása<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set image phase index (0..255) for a sprite.<br/>
+	In 2c mode: 64 bytes/phase. In 16c mode: 256 bytes/phase.<br/>
+	Phase data starts at REG_SPRITE_BASE_ADDR.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpritePhase(0, 2); // Set phase 2 for sprite 0<br/></div>
+        </div>
+        <div class="item-card" id="item-17">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSpriteColorMode</span>(SpriteId, Mode16c : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite színmódjának beállítása. Azonnali hatású.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>Mode16c: 0 = 2 színű (szín a REG_SPRITE_COLOR-ból), nem 0 = 16 színű (szín a fázis bitmap-ből)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpriteColorMode(0, 1); // 16 színű üzemmód<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set color mode for a sprite. Immediate effect.<br/>
+	0 = 2-color (color from REG_SPRITE_COLOR), non-zero = 16-color (from phase bitmap).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpriteColorMode(0, 1); // 16-color mode<br/></div>
+        </div>
+        <div class="item-card" id="item-18">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSpriteForeground</span>(SpriteId, Fg : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite előtér/háttér pozicionálása a grafikához képest.<br/>
+	Megjegyzés: Minden TVC256k++ grafika a natív TVC képernyő felett van.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>Fg: 0 = Grafika mögött (háttér), 1 = Grafika előtt (előtér)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpriteForeground(0, 1); // Előtérbe helyezés<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set sprite layer depth: 0 = behind graphics (background), 1 = in front (foreground).<br/>
+	Note: All TVC256k++ graphics are above the native TVC screen.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpriteForeground(0, 1); // Put sprite to foreground<br/></div>
+        </div>
+        <div class="item-card" id="item-19">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetSpriteSpCollisions</span>() : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite-Sprite ütközési regiszter lekérdezése.<br/>
+	A visszatérési érték egy 16-bites maszk (bitek jelentik a 0-15. sprite-okat).<br/>
+	OLVASÁSI SORREND: Először a HIGH, majd a LOW bájtot kell olvasni.<br/>
+	FIGYELEM: A LOW bájt olvasása törli a 16-bites regisztert ÉS nyugtázza az IRQ-t!<br/>
+	<br/>
+	Példa a használatára:<br/>
+	spColl := TVC256K::GetSpriteSpCollisions();<br/>
+	if ((spColl & %0000000000000001) <> 0) then PlayerHit();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get 16-bit Sprite-to-Sprite collision bitmask.<br/>
+	READ ORDER: read HIGH first, then LOW.<br/>
+	Reading LOW clears the 16-bit register AND acknowledges the IRQ.<br/>
+	<br/>
+	Example:<br/>
+	spColl := TVC256K::GetSpriteSpCollisions();<br/>
+	if ((spColl & %0000000000000001) <> 0) then PlayerHit();<br/></div>
+        </div>
+        <div class="item-card" id="item-20">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetSpriteBgCollisions</span>() : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Háttér-Sprite ütközési regiszter lekérdezése.<br/>
+	A visszatérési érték egy 16-bites maszk.<br/>
+	OLVASÁSI SORREND: Először a HIGH, majd a LOW bájtot kell olvasni.<br/>
+	FIGYELEM: A LOW bájt ($98) olvasása törli a regisztert ÉS nyugtázza az IRQ-t!<br/>
+	<br/>
+	Példa a használatára:<br/>
+	bgColl := TVC256K::GetSpriteBgCollisions();<br/>
+	if ((bgColl & %0000000000000001) <> 0) then WallHit();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get 16-bit Background-to-Sprite collision bitmask.<br/>
+	READ ORDER: read HIGH first, then LOW.<br/>
+	Reading LOW ($98) clears the register AND acknowledges the IRQ.<br/>
+	<br/>
+	Example:<br/>
+	bgColl := TVC256K::GetSpriteBgCollisions();<br/>
+	if ((bgColl & %0000000000000001) <> 0) then WallHit();<br/></div>
+        </div>
+        <div class="item-card" id="item-21">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetVideoMode</span>(Mode : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC256k++ overlay videó üzemmód beállítása.<br/>
+	Alapértelmezett érték: 0.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Mode: 0 = Nincs overlay (kikapcsolva), 1 = 2 színű Text (1 szín+átlátszó), 2 = 16 színű Text, 3 = Bitmap (16 színű 256x240 4bpp)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetVideoMode(3); // 16 színű bitmap üzemmód<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set overlay video mode. Default = 0.<br/>
+	0 = No overlay, 1 = 2c text (1 color+transparent), 2 = 16c text, 3 = bitmap (16c 256x240 4bpp).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetVideoMode(3); // 16-color bitmap mode<br/></div>
+        </div>
+        <div class="item-card" id="item-22">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetBorderColor</span>(Color : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Bővített keret színének beállítása (IRGB formátumban).<br/>
+	Felülbírálja a TVC $00 port keretszínét. Alapértelmezés: követi a TVC-t.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Color: Alsó 4 bit = IRGB színkód (0 - 15)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetBorderColor(%00000001); // Sötétkék keret<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set expanded border color. Lower 4 bits = IRGB.<br/>
+	Overrides TVC $00 port border color. Default: follows TVC.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetBorderColor(%00000001); // Dark blue border<br/></div>
+        </div>
+        <div class="item-card" id="item-23">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetScroll</span>(ScrollX, ScrollY : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Képernyő finom eltolása (Scroll).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>ScrollX: Vízszintes eltolás. Bitek[2:0] = pixel offset 0-7, bit7 = széles oldalsó keret</li>
+	<li>ScrollY: Függőleges eltolás. Bitek[2:0] = pixel offset 0-7, bit7 = széles alsó/felső keret (8-8 pixel)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetScroll(4 | %10000000, 0); // 4px eltolás + széles keret maszkolás<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set fine scroll offset for X and Y.<br/>
+	X scroll: bits[2:0] = pixel offset 0-7, bit7 = wide side border.<br/>
+	Y scroll: bits[2:0] = pixel offset 0-7, bit7 = wide top/bottom border (8px each).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetScroll(4 | %10000000, 0); // 4px scroll + side border mask<br/></div>
+        </div>
+        <div class="item-card" id="item-24">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetFuncBitmapBase</span>(Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres rajzoló rutinok célterületének (pufferének) beállítása.<br/>
+	Alapértelmezett érték: $FF.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Val: $00..$1F = 32kB lépések a FastRAM-ban, $FF = Közvetlen mód (a REG_SCREEN_BITMAP_BASE képernyő bitmapjére rajzol)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetFuncBitmapBase($FF); // Közvetlenül a képernyőre rajzoljon<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set destination bitmap base for HW drawing functions. Default = $FF.<br/>
+	$00..$1F = 32kB steps in FastRAM, $FF = direct mode (draws to screen bitmap from REG_SCREEN_BITMAP_BASE).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetFuncBitmapBase($FF); // Draw directly on screen<br/></div>
+        </div>
+        <div class="item-card" id="item-25">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetDriveSelect</span>(Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Aktív fájlkezelő meghajtó kiválasztása. Memóriába ágyazva a $D810 címen.<br/>
+	Alapértelmezett: 2 (Flash).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Val: 0 = USB (FAT16/32/exFAT, R/W), 1 = PSRAM (LittleFS, R/W, kisbetűs), 2 = Flash (R/O, kisbetűs)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetDriveSelect(0); // USB Pendrive kijelölése<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Select active file system drive. Memory-mapped at $D810. Default = 2.<br/>
+	0 = USB (FAT16/32/exFAT, R/W), 1 = PSRAM (LittleFS, R/W, lowercase), 2 = Flash (R/O, lowercase).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetDriveSelect(0); // Select USB drive<br/></div>
+        </div>
+        <div class="item-card" id="item-26">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetParamStartPage</span>(Page : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">MCU funkciók paraméter-kezdőcímének beállítása (Little-endian paraméterek).<br/>
+	Alapértelmezett érték: 0 ($8000).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Page: 0-127 = U2 lap ($8000+page*128), 128-255 = U3 lap ($C000+(page-128)*128)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetParamStartPage(0); // U2 lap legeleje ($8000)<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set parameter start page for MCU hardware function calls. Little-endian params.<br/>
+	Addressing: 0-127 = U2 ($8000+page*128), 128-255 = U3 ($C000+(page-128)*128). Default = 0 ($8000).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetParamStartPage(0); // Top of U2 page ($8000)<br/></div>
+        </div>
+        <div class="item-card" id="item-27">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">ExecFunction</span>(FuncCode : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres MCU funkció indítása és megvárása.<br/>
+	Protokoll: funkció kód írása, majd olvasással várás (poll), amíg $FF-et nem ad (kész).<br/>
+	Eredmény a REG_FUNCTION_RESULT regiszterből olvasható. Hardver hiba (Hardware Fault) rossz paraméterek esetén.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>FuncCode: Funkció kódja ($00 - $91)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ExecFunction($01); // Bitmap képernyő törlése<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Execute HW function on card MCU and wait until completion.<br/>
+	Protocol: write function code, poll until reads $FF (complete).<br/>
+	Result from REG_FUNCTION_RESULT. Hardware Fault if bad params.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ExecFunction($01); // Clear bitmap screen<br/></div>
+        </div>
+        <div class="item-card" id="item-28">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetFunctionResult</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Az utoljára lefutott MCU funkció visszatérési értékének / hibakódjának lekérdezése.<br/>
+	Visszatérési érték: 0=sikeres, nem nulla és bit7 beállítva=hibakód ($80+err).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	res := TVC256K::GetFunctionResult();<br/>
+	if ((res & %10000000) <> 0) then HandleError(res);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get last HW function result status code.<br/>
+	Returns: 0=success, non-zero with bit7 set=error code ($80+err).<br/>
+	<br/>
+	Example:<br/>
+	res := TVC256K::GetFunctionResult();<br/>
+	if ((res & %10000000) <> 0) then HandleError(res);<br/></div>
+        </div>
+        <div class="item-card" id="item-29">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">ClrScrText</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Karakteres képernyő törlése ($00 funkció).<br/>
+	Letörli a screenRAM-ot ($20 szóköz karakterekkel), feltölti a ColorRAM-ot az aktuális karakterszínnel, és (0,0)-ra állítja a kurzort. A műveletet a REG_SCREEN_MAXY regiszter határolja.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ClrScrText();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Clear text screen RAM with $20 (space), fill ColorRAM with current font color, and reset cursor to (0,0). Bounded by REG_SCREEN_MAXY.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ClrScrText();<br/></div>
+        </div>
+        <div class="item-card" id="item-30">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">ClrScrBitmap</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Bitmap képernyő törlése ($01 funkció).<br/>
+	Kitölti a 32KB bitmap RAM-ot $88-cal (átlátszó képpontok / félbájtok). A célcímet a REG_FUNCTION_BITMAP_BASE ($C7) határozza meg.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ClrScrBitmap();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Clear 32KB bitmap screen RAM with $88 (transparent nibbles). Target set by REG_FUNCTION_BITMAP_BASE ($C7).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ClrScrBitmap();<br/></div>
+        </div>
+        <div class="item-card" id="item-31">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">PrintCharScreenCode</span>(ValByte : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Képernyőkód karakter kiírása az aktuális kurzorpozícióba ($02 funkció).<br/>
+	Nyers font glyph kódot ír ki (nem ASCII). Alapértelmezett font: kód 0=@, 1=A. A kurzor halad, sortörés/görgetés (wrap/scroll) megtörténik.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>ValByte: Megjelenítendő karakter képernyőkódja</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PrintCharScreenCode(1); // 'A' betű kiírása<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Print character screen code at current text cursor position.<br/>
+	Writes raw font glyph code (not ASCII). Default font: code 0=@, 1=A. Advances cursor, wraps/scrolls.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::PrintCharScreenCode(1); // Print 'A'<br/></div>
+        </div>
+        <div class="item-card" id="item-32">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">PrintHexByte</span>(ValByte : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Bájt kiírása hexadecimális formában az aktuális kurzorpozíciótól ($03 funkció).<br/>
+	2 számjegyes hexadecimális értéket ír ki a kurzorhoz, C/+4 font kódokat használva.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>ValByte: Hexadecimálisan kiírandó bájt</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PrintHexByte($FE); // "FE" kiírása<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Print byte in hexadecimal format at text cursor position.<br/>
+	Prints 2-digit hex at cursor. Uses C/+4 font codes.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::PrintHexByte($FE); // Prints "FE"<br/></div>
+        </div>
+        <div class="item-card" id="item-33">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">PrintHexWord</span>(ValWord : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">16-bites szó (word) kiírása hexadecimálisan ($04 funkció).<br/>
+	4 számjegyes hexadecimális értéket ír ki. A Word paraméter little-endian.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>ValWord: Hexadecimálisan kiírandó 16-bites érték</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PrintHexWord($8000); // "8000" kiírása<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Print 16-bit word in hexadecimal format at text cursor position.<br/>
+	Prints 4-digit hex. Word param is little-endian.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::PrintHexWord($8000); // Prints "8000"<br/></div>
+        </div>
+        <div class="item-card" id="item-34">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">PrintStringScreenCode</span>(SrcAddr : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Képernyőkódokból álló null-terminált karakterlánc kiírása ($05 funkció).<br/>
+	Null-terminált képernyőkód stringet jelenít meg.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: A memóriában lévő képernyőkód string kezdőcíme</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PrintStringScreenCode(#ScreenCodeStr);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Print null-terminated screen-code string.<br/>
+	Prints a null-terminated string of screen codes.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::PrintStringScreenCode(#ScreenCodeStr);<br/></div>
+        </div>
+        <div class="item-card" id="item-35">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">PrintStringASCII</span>(SrcAddr : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">ASCII karakterlánc kiírása konverzióval ($06 funkció).<br/>
+	Vezérlőkódok: $04/$13/$05/$18=kurzormozgás, $0C=cls, $0D=CR+LF, $80-$87=HU nagybetűk, $90-$97=HU kisbetűk, $A0-$DF=speciális karakterek, $F0-$FF=beágyazott színbeállítás.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: A memóriában lévő null-terminált ASCII string kezdőcíme</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PrintStringASCII(#HelloStr);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Print null-terminated ASCII string with automatic screen code conversion.<br/>
+	Control codes: $04/$13/$05/$18=cursor moves, $0C=cls, $0D=CR+LF, $80-$87=HU upper vowels, $90-$97=HU lower vowels, $A0-$DF=special font chars, $F0-$FF=set color inline.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::PrintStringASCII(#HelloStr);<br/></div>
+        </div>
+        <div class="item-card" id="item-36">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetTextColor</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Aktuális karakterszín lekérdezése ($07 funkció).<br/>
+	<br/>
+	Visszatérési érték: Az aktuális karakterszín (IRGB 0..15). irgb formátum (alsó 4 bit: Intensity,Red,Green,Blue).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	col := TVC256K::GetTextColor();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get active text color (0..15). irgb format (lower 4 bits: Intensity,Red,Green,Blue).<br/>
+	<br/>
+	Example:<br/>
+	col := TVC256K::GetTextColor();<br/></div>
+        </div>
+        <div class="item-card" id="item-37">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetTextColor</span>(Color : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Karakteres szövegszín beállítása ($08 funkció).<br/>
+	irgb formátum (alsó 4 bit: Intensity,Red,Green,Blue).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Color: Színkód IRGB formátumban (0..15)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetTextColor(%00001111); // Fehér szövegszín<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set active text color. irgb format (lower 4 bits: Intensity,Red,Green,Blue).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetTextColor(%00001111); // White text color<br/></div>
+        </div>
+        <div class="item-card" id="item-38">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">GetCursorXY</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Aktuális karakteres kurzorpozíció lekérdezése ($09 funkció).<br/>
+	Az eredmény a TVC256K::StartX (X tartomány 0-31) és TVC256K::StartY (Y tartomány 0-23) változókba kerül.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::GetCursorXY();<br/>
+	curX := TVC256K::StartX;<br/>
+	curY := TVC256K::StartY;<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get active text cursor X, Y positions into StartX and StartY variables.<br/>
+	X range 0-31, Y range 0-23.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::GetCursorXY();<br/>
+	curX := TVC256K::StartX;<br/>
+	curY := TVC256K::StartY;<br/></div>
+        </div>
+        <div class="item-card" id="item-39">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetCursorXY</span>(StartX, StartY : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Karakteres kurzorpozíció beállítása ($0A funkció).<br/>
+	$FF érték=ne változtassa meg azt a koordinátát. Az X maximális értéke 31, az Y maximális értéke 29 (clamped).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>StartX: X koordináta (0..31)</li>
+	<li>StartY: Y koordináta (0..29)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetCursorXY(10, 5);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set text mode cursor X, Y position.<br/>
+	$FF=don't change that coordinate. X clamped to 31, Y clamped to 29.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetCursorXY(10, 5);<br/></div>
+        </div>
+        <div class="item-card" id="item-40">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetPenColor</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres rajzoló toll színének lekérdezése ($15 funkció).<br/>
+	A toll színét minden rajzoló funkció használja. irgb formátum.<br/>
+	<br/>
+	Visszatérési érték: Aktuális rajzoló toll színe (0..15).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	penCol := TVC256K::GetPenColor();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get active drawing pen color.<br/>
+	Pen color used by all drawing functions. irgb format.<br/>
+	<br/>
+	Example:<br/>
+	penCol := TVC256K::GetPenColor();<br/></div>
+        </div>
+        <div class="item-card" id="item-41">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetPenColor</span>(Color : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres rajzoló toll színének beállítása ($16 funkció).<br/>
+	A toll színét minden rajzoló funkció használja. irgb formátum.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Color: IRGB színkód (0 - 15)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetPenColor(%00000100); // Piros rajzolószín<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set active drawing pen color for HW graphic functions.<br/>
+	Pen color used by all drawing functions. irgb format.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetPenColor(%00000100); // Red pen<br/></div>
+        </div>
+        <div class="item-card" id="item-42">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetDotColor</span>(StartX, StartY : global byte) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Adott pixel színének lekérdezése ($17 funkció).<br/>
+	Beolvassa a pixelt (x,y) a REG_FUNCTION_BITMAP_BASE által kijelölt bitmap-ből. Hiba 1, ha y>=maxY.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>StartX: X koordináta (0..255)</li>
+	<li>StartY: Y koordináta (0..239)</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték: A pixel IRGB színe.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	dotCol := TVC256K::GetDotColor(100, 100);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get pixel color at (X, Y).<br/>
+	Reads pixel at (x,y) from bitmap designated by REG_FUNCTION_BITMAP_BASE. Returns error 1 if y>=maxY.<br/>
+	<br/>
+	Example:<br/>
+	dotCol := TVC256K::GetDotColor(100, 100);<br/></div>
+        </div>
+        <div class="item-card" id="item-43">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetDotColor</span>(StartX, StartY : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Egyetlen pixel színének beállítása ($18 funkció).<br/>
+	Beállítja a pixelt az aktuális toll színére. Hiba 1, ha y>=maxY.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetDotColor(128, 120);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set single dot/pixel color at X, Y.<br/>
+	Sets pixel to current pen color. Error 1 if y>=maxY.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetDotColor(128, 120);<br/></div>
+        </div>
+        <div class="item-card" id="item-44">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">DrawLine</span>(X1, Y1, X2, Y2 : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres vonalrajzolás két pont között ($19 funkció).<br/>
+	16-bites előjeles koordináták, automatikus vágás (clipping).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>X1, Y1: Kezdőpont előjeles koordinátái</li>
+	<li>X2, Y2: Végpont előjeles koordinátái</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DrawLine(0, 0, 255, 239);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Draw HW line between (X1, Y1) and (X2, Y2) using active pen color.<br/>
+	16-bit signed coords, automatic clipping.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DrawLine(0, 0, 255, 239);<br/></div>
+        </div>
+        <div class="item-card" id="item-45">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">DrawRect</span>(X1, Y1, RectW, RectH : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres téglalap kontúr rajzolása ($1A funkció).<br/>
+	(x,y)=bal felső, w/h=dimenziók. DrawRect=csak körvonal.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>X1, Y1: Bal felső sarok előjeles koordinátái</li>
+	<li>RectW, RectH: Szélesség és magasság bájtokban/pixelekben</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DrawRect(10, 10, 100, 50);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Draw HW rectangle outline.<br/>
+	(x,y)=top-left, w/h=dimensions. DrawRect=outline only.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DrawRect(10, 10, 100, 50);<br/></div>
+        </div>
+        <div class="item-card" id="item-46">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">FillRect</span>(X1, Y1, RectW, RectH : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres kitöltött téglalap rajzolása ($1B funkció).<br/>
+	(x,y)=bal felső, w/h=dimenziók. FillRect=teli.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::FillRect(20, 20, 80, 40);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Draw HW filled rectangle.<br/>
+	(x,y)=top-left, w/h=dimensions. FillRect=solid.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::FillRect(20, 20, 80, 40);<br/></div>
+        </div>
+        <div class="item-card" id="item-47">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">FillTriangle2C</span>(X0, Y0, X1, Y1, X2, Y2 : global integer; TwoColors : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Kétszínű (pepita / ditherelt) háromszög kitöltése ($26 funkció).<br/>
+	A csúcsoknak az óramutató járásával ellentétes irányban (CCW) kell lenniük, különben a kártya automatikusan eldobja (backface culling).<br/>
+	Ha a tollszín (pen_color) nem 8 (átlátszó), a háromszög kerete is kirajzolódik a toll színével.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>X0, Y0, X1, Y1, X2, Y2: A háromszög 3 csúcspontjának koordinátái (előjeles 16 bites egészek)</li>
+	<li>TwoColors: 2db 4 bites szín (felső 4 bit = páros pontok színe, alsó 4 bit = páratlan pontok színe)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::FillTriangle2C(50, 20, 20, 80, 80, 80, $12); // Kék és piros pepita háromszög<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Fill triangle with 2 alternating/dithered colors ($26 function).<br/>
+	Vertices must be defined counter-clockwise (CCW), otherwise culled (auto backface culling for 3D).<br/>
+	If pen_color != 8 (transparent), outline is also drawn with pen_color.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::FillTriangle2C(50, 20, 20, 80, 80, 80, $12);<br/></div>
+        </div>
+        <div class="item-card" id="item-48">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">FillBox2C</span>(X1, Y1, RectW, RectH : global integer; TwoColors : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Kétszínű (pepita / ditherelt) téglalap kitöltése ($27 funkció).<br/>
+	A csúcsok sorrendjére nincs megkötés. Ha pen_color nem 8 (átlátszó), a keret is kirajzolódik a toll színével.<br/>
+	Megjegyzés: a szélesség és magasság 1-gyel nagyobb értéket jelöl (w=0 -> 1 pixel, w=1 -> 2 pixel stb.).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>X1, Y1: Téglalap bal felső sarka (előjeles 16 bites egészek)</li>
+	<li>RectW, RectH: Szélesség és magasság (8 bites előjel nélküli)</li>
+	<li>TwoColors: 2db 4 bites szín (felső 4 bit és alsó 4 bit)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::FillBox2C(10, 10, 100, 50, $24); // Kétszínű pepita doboz<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Fill rectangle with 2 alternating/dithered colors ($27 function).<br/>
+	No restriction on vertex order. Outline drawn if pen_color != 8.<br/>
+	Note: width and height denote 1-based size (w=0 -> 1px, w=1 -> 2px etc.).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::FillBox2C(10, 10, 100, 50, $24);<br/></div>
+        </div>
+        <div class="item-card" id="item-49">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">FillRect2C</span>(X1, Y1, RectW, RectH : global integer; TwoColors : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Kétszínű kitöltött téglalap rajzolása ($27 funkció - FillBox2C alternatív név).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-50">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">ScanlineFloodFill</span>(StartX, StartY : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres zárt alakzat kitöltés / Flood Fill ($1D funkció).<br/>
+	Lecseréli a régi színt a kezdőpontnál. Hiba 1=y a képernyőn kívül, Hiba 2=memória túlcsordulás.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>StartX, StartY: Kitöltés kezdőpontja</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ScanlineFloodFill(50, 50);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Scanline flood fill starting from (StartX, StartY).<br/>
+	Replaces old color at start point. Error 1=y off-screen, Error 2=memory overflow.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ScanlineFloodFill(50, 50);<br/></div>
+        </div>
+        <div class="item-card" id="item-51">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">ScanlineFloodFill2C</span>(StartX, StartY : global byte; TwoColors : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Kétszínű (pepita / ditherelt) területkitöltés ($28 funkció).<br/>
+	A kiindulópontnál lévő régi színt lecseréli a megadott 2 szín pepita kitöltésére.<br/>
+	Figyelem: a kezdőpont színe nem egyezhet meg a megadott 2 szín egyikével sem!<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>StartX, StartY: Kitöltés kezdőpontja (8 bites előjel nélküli)</li>
+	<li>TwoColors: 2db 4 bites szín (felső 4 bit és alsó 4 bit)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ScanlineFloodFill2C(50, 50, $13); // Pepita kitöltés<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Scanline flood fill with 2 alternating/dithered colors ($28 function).<br/>
+	Replaces old color at start point with 2-color checker pattern.<br/>
+	Warning: original color at (StartX, StartY) must not equal either of the two colors.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ScanlineFloodFill2C(50, 50, $13);<br/></div>
+        </div>
+        <div class="item-card" id="item-52">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">DrawEllipse</span>(CX, CY : global integer; RadiusA, RadiusB : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres ellipszis kontúr rajzolása ($1E funkció).<br/>
+	Középpont koordináták + a,b féltengelyek. Automatikus vágás (clipping).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>CX, CY: Ellipszis középpontja</li>
+	<li>RadiusA: Szélesség fele (A sugár)</li>
+	<li>RadiusB: Magasság fele (B sugár)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DrawEllipse(128, 120, 40, 20);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Draw HW ellipse outline.<br/>
+	Center coords + semi-axes a,b. Auto clipping.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DrawEllipse(128, 120, 40, 20);<br/></div>
+        </div>
+        <div class="item-card" id="item-53">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">FillEllipse</span>(CX, CY : global integer; RadiusA, RadiusB : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres kitöltött ellipszis rajzolása ($1F funkció).<br/>
+	Középpont koordináták + a,b féltengelyek. Automatikus vágás (clipping).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::FillEllipse(128, 120, 40, 20);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Draw HW filled ellipse.<br/>
+	Center coords + semi-axes a,b. Auto clipping.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::FillEllipse(128, 120, 40, 20);<br/></div>
+        </div>
+        <div class="item-card" id="item-54">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MirrorSpritePhase</span>(SrcAddr : global integer; Count, Is16Color, FlipMode : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite fázis(ok) tükrözése a memóriában helyben ($13 funkció).<br/>
+	flip_mode 0=vízszintes, nem nulla=függőleges. 2c=64bytes/phase, 16c=256bytes/phase. Hiba $81 ha túlcsordulás történik.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: Sprite fázis adatok kezdőcíme a FastRAM-ban</li>
+	<li>Count: Tükrözendő fázisok száma</li>
+	<li>Is16Color: 0 = 2 színű sprite, 1 = 16 színű sprite</li>
+	<li>FlipMode: 0 = Vízszintes, 1 = Függőleges tükrözés</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MirrorSpritePhase($0000, 4, 1, 0); // 4 db 16c sprite tükrözése vízszintesen<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	In-place mirror sprite phases in FastRAM (FlipMode: 0 = Horizontal, 1 = Vertical).<br/>
+	flip_mode 0=horizontal, non-zero=vertical. 2c=64bytes/phase, 16c=256bytes/phase. Error $81 if overflow.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MirrorSpritePhase($0000, 4, 1, 0); // Horizontally flip 4 16c sprites<br/></div>
+        </div>
+        <div class="item-card" id="item-55">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MirrorSpritePhaseEx</span>(Page : global byte; SrcAddr : global integer; Count, Is16Color, FlipMode : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite fázis(ok) tükrözése tetszőleges FastRAM lapon helyben ($13 funkció).<br/>
+	Támogatja a teljes 3-bájtos FastRAM címet (Page + 16-bites cím).<br/>
+	A megadott címtől kezdve egymás után lévő Count darab fázist tükrözi helyben.<br/>
+	Lépésköz: 2c esetén 64 bájt/fázis, 16c esetén 256 bájt/fázis.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Page: FastRAM lap sorszáma (0 - 15)</li>
+	<li>SrcAddr: Sprite fázis kezdőcím az adott lapon</li>
+	<li>Count: Tükrözendő fázisok száma</li>
+	<li>Is16Color: 0 = 2 színű sprite, nem 0 = 16 színű sprite</li>
+	<li>FlipMode: 0 = Vízszintes tükrözés, nem 0 = Függőleges tükrözés</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MirrorSpritePhaseEx(4, $8000, 4, 1, 0); // 4 db 16c sprite tükrözése a 4. lapon vízszintesen<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	In-place mirror sprite phases across arbitrary FastRAM page (Function $13).<br/>
+	Supports 3-byte FastRAM address (Page + 16-bit offset).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MirrorSpritePhaseEx(4, $8000, 4, 1, 0);<br/></div>
+        </div>
+        <div class="item-card" id="item-56">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">DecompressZX7</span>(SrcAddr, DestAddr : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres ZX7 kicsomagolás MCU-val ($14 funkció).<br/>
+	Megspórolja a Z80 processzor számítási idejét.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: Tömörített adat forrás címe</li>
+	<li>DestAddr: Kicsomagolási célcím</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DecompressZX7(#CompressedPic, $8000);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Decompress ZX7 data using card MCU.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DecompressZX7(#CompressedPic, $8000);<br/></div>
+        </div>
+        <div class="item-card" id="item-57">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">CopyImageBlock</span>(X1, Y1, RectW, RectH : global integer; SrcAddr : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Képtömb másolása átlátszó pixelek megtartásával ($20 funkció).<br/>
+	Az átlátszó pixelek nem másolódnak. A páratlan szélességű képekhez soronként egy kitöltő félbájt (pixel) tartozik. Forrás Bit23: 1=PSRAM, 0=FastRAM.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CopyImageBlock(10, 10, 32, 32, #TileData);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Copy image block with transparency to destination bitmap.<br/>
+	Transparent pixels not copied. Odd-width images have padding nibble per row. Bit23 of source: 1=PSRAM, 0=FastRAM.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CopyImageBlock(10, 10, 32, 32, #TileData);<br/></div>
+        </div>
+        <div class="item-card" id="item-58">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">CopyDirToPSRAM</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Aktuális USB könyvtár másolása a PSRAM-ba gyorsítótárazás céljából ($0F funkció).<br/>
+	Átállítja az aktív meghajtót 1-re (PSRAM). Másolás közben mutatja a fájlneveket. Hiba $80=nincs PSRAM, $81=nincs USB.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CopyDirToPSRAM();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Copy current USB directory to PSRAM drive cache and switch active drive to PSRAM.<br/>
+	Shows filenames during copy. Error $80=no PSRAM, $81=no USB.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CopyDirToPSRAM();<br/></div>
+        </div>
+        <div class="item-card" id="item-59">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">CreatePsramDrive</span>(SizeInBlocks : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Üres PSRAM meghajtó létrehozása a PSRAM elejétől ($22 funkció).<br/>
+	Méret 4KB blokkokban, max 2048 a 8MB-hoz. Destruktív. Hiba $FF=túl nagy.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SizeInBlocks: Méret 4kB-os blokkokban (max 2048)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CreatePsramDrive(512); // 2MB méretű PSRAM drive létrehozása<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Create empty PSRAM drive with specified size in 4kB blocks (max 2048).<br/>
+	Size in 4KB blocks, max 2048 for 8MB. Destructive. Error $FF=too large.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CreatePsramDrive(512); // Create 2MB PSRAM drive<br/></div>
+        </div>
+        <div class="item-card" id="item-60">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetFirstUsablePsramPos</span>() : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Első szabadon használható PSRAM cím lekérdezése ($23 funkció).<br/>
+	24-bites címet ad vissza. $000000=nincs meghajtó, $00FFFFFF=nincs szabad hely.<br/>
+	<br/>
+	Visszatérési érték: A PSRAM azon címe, ami mögött már nincs PSRAM meghajtó lefoglalva.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	freePos := TVC256K::GetFirstUsablePsramPos();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get first usable memory position in PSRAM beyond the active PSRAM drive.<br/>
+	Returns 24-bit address. $000000=no drive, $00FFFFFF=no free space.<br/>
+	<br/>
+	Example:<br/>
+	freePos := TVC256K::GetFirstUsablePsramPos();<br/></div>
+        </div>
+        <div class="item-card" id="item-61">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">DeletePsramDrive</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A létező PSRAM meghajtó törlése és felszabadítása ($24 funkció).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DeletePsramDrive();<br/>
+	<br/>
+	/**
+	Meglévő PSRAM meghajtó törlése.<br/>
+	A fejlécet $FF-fel tölti fel, az első használható pozíciót $000000-ra állítja vissza.<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Delete existing PSRAM drive.<br/>
+	Wipes header with $FF, resets first usable pos to $000000.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DeletePsramDrive();<br/></div>
+        </div>
+        <div class="item-card" id="item-62">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">ReadFileDest</span>(FileHandle, BlockLen, DestAddr : global integer) : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Fájl beolvasása közvetlenül a kártya RAM-jába (FastRAM/PSRAM) ($89 funkció).<br/>
+	Megkerüli a Z80 CPU másolási ciklusát, maximális betöltési sebességet biztosítva.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>FileHandle: Megnyitott fájl azonosítója</li>
+	<li>BlockLen: Beolvasandó blokk hossza (max 256kB)</li>
+	<li>DestAddr: Célcím a kártya memóriájában. A cím 23. bitje határozza meg a cél RAM-ot: 0=FastRAM, 1=PSRAM.</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték: A valóban beolvasott bájtok száma. Fájl vége (EOF) esetén 0 státuszt ad vissza.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	readBytes := TVC256K::ReadFileDest(handle, 16384, $8000);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Read file block directly into card RAM (FastRAM/PSRAM) without Z80 CPU copy overhead.<br/>
+	Bit 23 of destination address: 0=FastRAM, 1=PSRAM. Max size is 256KB. Returns actual bytes read. EOF returns 0 status.<br/>
+	<br/>
+	Example:<br/>
+	readBytes := TVC256K::ReadFileDest(handle, 16384, $8000);<br/></div>
+        </div>
+        <div class="item-card" id="item-63">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetMouseButtons</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">USB Egér gombjainak lekérdezése.<br/>
+	<br/>
+	Visszatérési érték (Bitmaszk): 0 esetén nincsenek lenyomott gombok.<br/>
+	<ul>
+	<li>Bit 0 (%00000001): Bal egérgomb</li>
+	<li>Bit 1 (%00000010): Középső egérgomb (görgő)</li>
+	<li>Bit 2 (%00000100): Jobb egérgomb</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	btn := TVC256K::GetMouseButtons();<br/>
+	if ((btn & %00000001) <> 0) then LeftClick();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get USB mouse button states (Bit 0 = Left, Bit 1 = Middle/wheel, Bit 2 = Right). 0 = no buttons.<br/>
+	<br/>
+	Example:<br/>
+	btn := TVC256K::GetMouseButtons();<br/>
+	if ((btn & %00000001) <> 0) then LeftClick();<br/></div>
+        </div>
+        <div class="item-card" id="item-64">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">GetMouseDelta</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">USB Egér utolsó olvasás óta történt előjeles 8 bites elmozdulásának (Delta X, Delta Y) lekérdezése.<br/>
+	A lekérdezés (olvasás) után a kártya belső elmozdulási regiszterei (akkumulátorai) nyugtázódnak és nullázódnak.<br/>
+	Az eredmény a TVC256K::StartX (DX) és TVC256K::StartY (DY) változókba kerül.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::GetMouseDelta();<br/>
+	mouseX := mouseX + TVC256K::StartX;<br/>
+	mouseY := mouseY + TVC256K::StartY;<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get mouse relative 8-bit signed movement offsets (DX, DY) since last read into StartX and StartY variables.<br/>
+	Reading clears/acknowledges internal accumulator.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::GetMouseDelta();<br/>
+	mouseX := mouseX + TVC256K::StartX;<br/>
+	mouseY := mouseY + TVC256K::StartY;<br/></div>
+        </div>
+        <div class="item-card" id="item-65">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetMouseSpeed</span>(Speed : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">USB Egér mozgási sebességének (szorzójának) beállítása.<br/>
+	Felső 2 bit = egész rész, alsó 6 bit = tört rész. Alapértelmezett $10 (0.5x).<br/>
+	FIGYELEM: Az érték a FLASH-ben tárolódik! Cikluson belül NE hívd meg (munkamenetenként 256 írás biztonságos).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetMouseSpeed($10); // 0.5x sebesség (alapértelmezett)<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set USB mouse movement speed multiplier.<br/>
+	Upper 2 bits = integer part, lower bits = fractional. Default $10 (0.5x).<br/>
+	FLASH persistent! 256 writes/session safe. Do NOT call in loops.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetMouseSpeed($10); // 0.5x speed default<br/></div>
+        </div>
+        <div class="item-card" id="item-66">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">WriteSID</span>(SidReg, Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Virtuális SID (vSID) hangchip regiszterének írása.<br/>
+	A kártya vSID-je a MOS 6581/8580-at emulálja. Órajel 985,337Hz (~PAL C64), 41kHz mintavételezési ráta. Szűrők nincsenek implementálva.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SidReg: vSID regiszter sorszáma ($00 - $18)</li>
+	<li>Val: Beírandó érték</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::WriteSID(24, %00001111); // Fő hangerő maximumra állítása<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Write value to virtual SID (vSID) sound chip register ($00..$18).<br/>
+	vSID emulates MOS 6581/8580. Clock 985,337Hz (~PAL C64). 41kHz sample rate. Filters NOT implemented.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::WriteSID(24, %00001111); // Set master volume to 15<br/></div>
+        </div>
+        <div class="item-card" id="item-67">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">ReadSID</span>(SidReg : global byte) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Virtuális SID (vSID) regiszter olvasása.<br/>
+	A valódi SID-del ellentétben minden regiszter olvasható.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	val := TVC256K::ReadSID(24);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Read value from virtual SID (vSID) sound register.<br/>
+	Unlike real SID, all registers are readable.<br/>
+	<br/>
+	Example:<br/>
+	val := TVC256K::ReadSID(24);<br/></div>
+        </div>
+        <div class="item-card" id="item-68">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">CopySubImage</span>(X1, Y1 : global integer; DW, DH : global byte; CX, CY, SW, SH : global integer; SrcAddr : global integer; OptsDefColor : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Egy képről kisebb részlet kimásolása átlátszósági opciókkal ($21 funkció).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>X1, Y1: Cél koordináták</li>
+	<li>DW, DH: Cél kép szélessége és magassága</li>
+	<li>CX, CY: Forrás kivágás bal felső sarkának koordinátái</li>
+	<li>SW, SH: Forrás kép teljes szélessége és magassága</li>
+	<li>SrcAddr: Forrás kép címe</li>
+	<li>OptsDefColor: Alsó 4 bit (0-3): hiányzó/területen kívüli pixelek színe. Felső 4 bit (4-7): 0=minden pixel másolása, nem 0=átlátszó pixelek kihagyása. Kiváló sprite atlasz kivágására PSRAM-ból.</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CopySubImage(10, 10, 16, 16, 0, 0, 64, 64, #AtlasPic, $F0);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Copy sub-image with pixel positioning and optional transparency ($21 HW function).<br/>
+	opts_defColor bits 0-3=out-of-bounds color, bits 4-7: 0=copy all pixels, non-zero=skip transparent. Great for sprite atlas extraction from PSRAM.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CopySubImage(10, 10, 16, 16, 0, 0, 64, 64, #AtlasPic, $F0);<br/></div>
+        </div>
+        <div class="item-card" id="item-69">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MemoryMoveShort</span>(MemBlock : global byte; DestAddr, SrcAddr, BlockLen : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Gyors memóriamásolás 16kB-os blokkon belül ($0B funkció).<br/>
+	Másolás max 16KB méretben egyetlen 16KB-os bankon belül (0-17). Bank 16 és 17 a lapozott SlowRAM.<br/>
+	Hibakódok: $81=érvénytelen bank, $82=túlcsordulás.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>MemBlock: Blokk sorszáma (0..17)</li>
+	<li>DestAddr, SrcAddr: Blokk-beli cél és forrás címek</li>
+	<li>BlockLen: Másolandó bájtmennyiség</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveShort(4, $0100, $0000, 1024);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Copy memory <16KB within single 16KB bank (0-17) handling overlapping areas ($0B HW function).<br/>
+	Banks 16,17=paged SlowRAM. Error $81=invalid bank, $82=overflow.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveShort(4, $0100, $0000, 1024);<br/></div>
+        </div>
+        <div class="item-card" id="item-70">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MemoryMoveFull</span>(DestAddr, SrcAddr, BlockLen : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Teljes 256kB FastRAM-on belüli blokkmásolás ($0C funkció).<br/>
+	Tetszőleges méretű másolás a FastRAM-ban 24 bites címekkel. Átfedések biztonságosak. Hiba $81=túlcsordulás.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveFull($8000, $0000, 16384);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Arbitrary size copy across 256KB FastRAM with 24-bit addresses ($0C HW function).<br/>
+	Overlaps safe. Error $81=overflow.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveFull($8000, $0000, 16384);<br/></div>
+        </div>
+        <div class="item-card" id="item-71">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MemoryMoveFromSlow</span>(DestAddr, SrcAddr, BlockLen : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Adatmásolás PSRAM-ból FastRAM-ba ($0D funkció).<br/>
+	Közvetlen DMA másolás PSRAM-ból FastRAM-ba. Nincs szükség lapozásra, nagyon gyors.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveFromSlow($8000, $0000, 4096);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	PSRAM to FastRAM direct DMA copy ($0D HW function).<br/>
+	No paging needed. Very fast.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveFromSlow($8000, $0000, 4096);<br/></div>
+        </div>
+        <div class="item-card" id="item-72">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MemoryMoveToSlow</span>(DestAddr, SrcAddr, BlockLen : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Adatmásolás FastRAM-ból PSRAM-ba ($0E funkció).<br/>
+	Közvetlen másolás FastRAM-ból PSRAM-ba. Figyelem: tönkreteheti a PSRAM meghajtó fájlrendszerét!<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveToSlow($0000, $8000, 4096);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	FastRAM to PSRAM direct copy ($0E HW function).<br/>
+	Warning: can corrupt PSRAM drive filesystem.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveToSlow($0000, $8000, 4096);<br/></div>
+        </div>
+        <div class="item-card" id="item-73">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">ReplacePixelColor</span>(SrcAddr, BlockLen : global integer; ColorFrom, ColorTo : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Szín cseréje 16 színű képen/sprite-on a FastRAM-ban ($10 funkció).<br/>
+	A funkció külön-külön vizsgálja a bájtok alsó és felső félbájtját (pixelét, 2 pixel/bájt). 16 színű bitmap/sprite/font adatokhoz.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: Kezdőcím a FastRAM-ban</li>
+	<li>BlockLen: Terület mérete bájtban</li>
+	<li>ColorFrom: Lecserélendő IRGB szín ($00..$0F)</li>
+	<li>ColorTo: Új IRGB szín ($00..$0F)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ReplacePixelColor($8000, 32768, %00000100, %00000001);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Replace pixel color (lower & upper nibble) in 16-color FastRAM data ($10 HW function).<br/>
+	Scans both nibbles per byte (2 pixels). For 16c bitmap/sprites/fonts.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ReplacePixelColor($8000, 32768, %00000100, %00000001);<br/></div>
+        </div>
+        <div class="item-card" id="item-74">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MemoryMoveChunksFromBlock</span>(DestAddr, SrcAddr, ChunkSize : global integer; Count : global byte; IncVal : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Folytonos memóriablokkból töredékek (chunkok) másolása cél-léptetéssel ($11 funkció).<br/>
+	A forráscím folytonos, míg a célcím minden chunk másolása után növekszik az IncVal értékével.<br/>
+	Kiváló pl. bitmap képernyő szélső oszlopának frissítéséhez scrollozáskor. Hibák: $81/$82/$83.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>DestAddr: Célcím a FastRAM-ban</li>
+	<li>SrcAddr: Forráscím (Fast/Slow RAM, $800000 bit = PSRAM)</li>
+	<li>ChunkSize: Egy töredék mérete bájtban</li>
+	<li>Count: Töredékek száma (byte)</li>
+	<li>IncVal: Célcím növekménye minden lépésben</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveChunksFromBlock($8000, #TileBlock, 4, 240, 128);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Copy memory chunks from a contiguous source block to a destination with stride/increment ($11 HW function).<br/>
+	Source contiguous, dest strided by increment. Bit23 of source: 1=PSRAM. Error $81/$82/$83 details.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveChunksFromBlock($8000, #TileBlock, 4, 240, 128);<br/></div>
+        </div>
+        <div class="item-card" id="item-75">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MemoryMoveChunks</span>(DestAddr, SrcAddr, ChunkSize : global integer; Count : global byte; IncVal : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Memóriatöredékek (chunkok) másolása forrás- és céloldali léptetéssel ($12 funkció).<br/>
+	Mind a forrás-, mind a célcím növekszik az IncVal értékével a chunkok másolása között. Átfedések biztonságosak a FastRAM-ban.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>DestAddr: Célcím a FastRAM-ban</li>
+	<li>SrcAddr: Forráscím</li>
+	<li>ChunkSize: Töredék mérete bájtban</li>
+	<li>Count: Töredékek száma (byte)</li>
+	<li>IncVal: Címek növekménye</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveChunks($8000, $0000, 16, 10, 128);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Copy memory chunks where both source and destination increment by IncVal ($12 HW function).<br/>
+	BOTH source and dest advance by increment. Overlaps safe in FastRAM.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveChunks($8000, $0000, 16, 10, 128);<br/></div>
+        </div>
+        <div class="item-card" id="item-76">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MemoryMoveChunks2Increments</span>(DestAddr, SrcAddr, ChunkSize, ChunkCount, IncDest, IncSrc : global integer; SrcFromPSRAM : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Memóriatöredékek másolása független forrás- és céloldali lépésközzel ($29 funkció).<br/>
+	A $12 funkció általánosított formája: külön megadható a forrás (IncSrc) és cél (IncDest) növekménye minden blokk másolása után.<br/>
+	Kiváló 2D strided másoláshoz, ablakozáshoz, textúrázáshoz.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>DestAddr: Kezdő célcím a gyors FastRAM-ban</li>
+	<li>SrcAddr: Kezdő forráscím a gyors vagy lassú RAM-ban</li>
+	<li>ChunkSize: Egy töredék (chunk) mérete bájtban (16 bites)</li>
+	<li>Count: Töredékek száma (16 bites)</li>
+	<li>IncDest: Célcím növekménye chunkonként</li>
+	<li>IncSrc: Forráscím növekménye chunkonként</li>
+	<li>SrcFromPSRAM: 0 = FastRAM-ból, 1 = PSRAM-ból olvas</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveChunks2Increments($8000, $0000, 32, 100, 128, 64, 0);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Generalized chunked memory move with separate destination and source increments ($29 function).<br/>
+	Source and destination address advance by IncSrc and IncDest respectively after each chunk.<br/>
+	Perfect for 2D blitting, texture extraction, sprite blitting.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveChunks2Increments($8000, $0000, 32, 100, 128, 64, 0);<br/></div>
+        </div>
+        <div class="item-card" id="item-77">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">OpenFile</span>(FileMode, FileType : global byte; PathPtr : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Fájl megnyitása olvasásra vagy írásra ($81 funkció).<br/>
+	A .cas fájloknál a 128 bájtos fejléc átugrásra kerül. A paraméter blokk címe (offset+0) a file_handle-t fogja tartalmazni a következő hívásokhoz.<br/>
+	Kimenet: handle(4) + size(4) + filename.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>FileMode: Nyitási mód ($00=OPEN_EXISTING, $01=READ, $02=WRITE, $04=CREATE_NEW, $08=CREATE_ALWAYS, $10=OPEN_ALWAYS, $30=OPEN_APPEND)</li>
+	<li>FileType: $01 vagy $11 új CAS fájl esetén</li>
+	<li>PathPtr: Fájlnév TVC-string kezdőcíme</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::OpenFile($01, 0, #FileNameStr);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Open file for reading or writing ($81 HW function).<br/>
+	Mode flags: $00=OPEN_EXISTING, $01=READ, $02=WRITE, $04=CREATE_NEW, $08=CREATE_ALWAYS, $10=OPEN_ALWAYS, $30=OPEN_APPEND.<br/>
+	.cas files skip 128-byte header. file_handle at offset+0 ready for next call. Output: handle(4)+size(4)+filename.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::OpenFile($01, 0, #FileNameStr);<br/></div>
+        </div>
+        <div class="item-card" id="item-78">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetOpenFileSize</span>() : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Az utoljára megnyitott fájl méretének (CAS fejléc nélküli adatméret) lekérdezése.<br/>
+	A megnyitási funkció ($81) által a paraméter puffer $8004..$8005 címére írt 16 bites méretet adja vissza.<br/>
+	<br/>
+	Visszatérési érték: Fájl adatmérete bájtban.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	fsize := TVC256K::GetOpenFileSize();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get file size (payload size without 128-byte CAS header) of last opened file ($81 function).<br/>
+	Reads 16-bit word at $8004..$8005 in parameter buffer.<br/></div>
+        </div>
+        <div class="item-card" id="item-79">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">CloseFile</span>(FileHandle : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Megnyitott fájl lezárása ($82 funkció).<br/>
+	A függőben lévő adatokat (flush) kiírja. Írásra megnyitott fájloknál automatikusan szinkronizál.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CloseFile(fileHandle);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Close opened file handle ($82 HW function).<br/>
+	Flushes pending data. Auto sync on write files.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CloseFile(fileHandle);<br/></div>
+        </div>
+        <div class="item-card" id="item-80">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">WriteFileSource</span>(FileHandle, BlockLen, SrcAddr : global integer) : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Adatblokk írása fájlba közvetlenül FastRAM-ból vagy PSRAM-ból ($88 funkció).<br/>
+	Közvetlen RAM-ból lemezre írás, max 256KB. Forrás cím 23. bitje: 0=FastRAM, 1=PSRAM. Hiba $83=csak olvasható meghajtó.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	writtenBytes := TVC256K::WriteFileSource(handle, 16384, $8000);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Write file block directly from FastRAM or PSRAM ($88 HW function).<br/>
+	Direct RAM-to-disk write, up to 256KB. Bit23 of source: 0=FastRAM, 1=PSRAM. Error $83=read-only drive.<br/>
+	<br/>
+	Example:<br/>
+	writtenBytes := TVC256K::WriteFileSource(handle, 16384, $8000);<br/></div>
+        </div>
+        <div class="item-card" id="item-81">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">ReadFile</span>(FileHandle, BlockLen, BufferPtr : global integer) : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Adatblokk beolvasása megnyitott fájlból a paraméterterületen keresztül ($83 funkció).<br/>
+	Maximális blokkméret: 1534 bájt.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>FileHandle: Megnyitott fájl azonosítója</li>
+	<li>BlockLen: Beolvasandó blokkméret (max 1534 bájt)</li>
+	<li>BufferPtr: Célpuffer memóriacíme a TVC RAM-ban</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték: A beolvasott bájtok száma.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	readBytes := TVC256K::ReadFile(handle, 512, #Buffer);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Read block from file via parameter buffer area ($83 HW function).<br/>
+	Max block size: 1534 bytes.<br/>
+	<br/>
+	Example:<br/>
+	readBytes := TVC256K::ReadFile(handle, 512, #Buffer);<br/></div>
+        </div>
+        <div class="item-card" id="item-82">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">WriteFile</span>(FileHandle, BlockLen, BufferPtr : global integer) : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Adatblokk kiírása megnyitott fájlba a paraméterterületen keresztül ($84 funkció).<br/>
+	Csak USB meghajtó esetén működik. Maximális blokkméret: 1534 bájt.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>FileHandle: Megnyitott fájl azonosítója</li>
+	<li>BlockLen: Kiírandó blokkméret (max 1534 bájt)</li>
+	<li>BufferPtr: Forráspuffer memóriacíme a TVC RAM-ban</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték: A kiírt bájtok száma.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	writtenBytes := TVC256K::WriteFile(handle, 512, #Buffer);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Write block to file via parameter buffer area ($84 HW function).<br/>
+	USB, PSRAM or DSK drive. Max block size: 1786 bytes.<br/>
+	<br/>
+	Example:<br/>
+	writtenBytes := TVC256K::WriteFile(handle, 512, #Buffer);<br/></div>
+        </div>
+        <div class="item-card" id="item-83">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetDrive</span>(Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Aktív meghajtó váltása teljes regiszter és memória szinkronizációval.<br/>
+	Beállítja a hardver portot ($C5), a munkaterület tükörbájtját ($D810), és visszaállítja a paraméterlapot ($8000).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Val: 0 = USB pendrive, 1 = PSRAM, 2 = Flash ROM</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetDrive(0); // USB kiválasztása<br/>
+	TVC256K::SetDrive(2); // Flash kiválasztása<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Switch active drive with full register and workspace memory sync.<br/>
+	Sets HW port ($C5), workspace mirror ($D810), and resets ParamStartPage.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetDrive(0); // Select USB drive<br/></div>
+        </div>
+        <div class="item-card" id="item-84">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">FileSeek</span>(FileHandle, FilePos : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Fájl mutató pozicionálása ($8A funkció).<br/>
+	Abszolút bájt ofszetre pozícionál a fájl elejétől.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::FileSeek(handle, 128); // Ugrás a 128. bájtra<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Seek file pointer position ($8A HW function).<br/>
+	Repositions to absolute byte offset from file start.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::FileSeek(handle, 128); // Seek to byte 128<br/></div>
+        </div>
+        <div class="item-card" id="item-85">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">OpenDir</span>(PathPtr : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Könyvtár megnyitása olvasásra ($85 funkció).<br/>
+	A 32-bites dir_handle-t az offset+0 címen adja vissza.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::OpenDir(#PathStr);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Open directory for reading entries ($85 HW function).<br/>
+	Returns 32-bit dir_handle at offset+0.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::OpenDir(#PathStr);<br/></div>
+        </div>
+        <div class="item-card" id="item-86">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">CloseDir</span>(DirHandle : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Megnyitott könyvtár lezárása ($86 funkció).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CloseDir(dirHandle);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Close opened directory handle ($86 HW function).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CloseDir(dirHandle);<br/></div>
+        </div>
+        <div class="item-card" id="item-87">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">ReadDir</span>(DirHandle : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Könyvtárbejegyzés olvasása ($87 funkció).<br/>
+	Kimenet összesen 278 bájt. Offset+4=fájlnév (256 bájt TVC string, 0 hossz=EOD), +260=típus (FatFS attrs), +261=méret(4), +265=rövid név(13). Visszatérési kód 0 még EOD esetén is!<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ReadDir(dirHandle);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Read next directory entry ($87 HW function).<br/>
+	Output is 278 bytes total. Offset+4=filename (256-byte TVC string, length=0 means EOD), +260=type (FatFS attrs), +261=size(4), +265=short_name(13). Return code 0 even for EOD!<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ReadDir(dirHandle);<br/></div>
+        </div>
+        <div class="item-card" id="item-88">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetDirEntryNamePtr</span>() : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Az utolsó ReadDir() hívás által beolvasott fájlnévre (Pascal stringre) mutató pointer.<br/>
+	A fájlnév címe: ParamPtr + 4.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-89">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetDirEntryAttrib</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Az utolsó ReadDir() hívás által beolvasott könyvtárbejegyzés attribútumát adja vissza.<br/>
+	Cím: ParamPtr + $104 (0x100 méretű FILINFO + 4 bájt handle offset).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-90">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetDirEntrySize</span>() : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Az utolsó ReadDir() hívás által beolvasott fájlméret alsó 16 bitjét adja vissza.<br/>
+	Cím: ParamPtr + $105.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-91">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetDirEntrySizeHigh</span>() : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Az utolsó ReadDir() hívás által beolvasott fájlméret felső 16 bitjét adja vissza.<br/>
+	Cím: ParamPtr + $107.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-92">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">GetCwd</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Aktuális munkakönyvtár lekérdezése ($8B funkció).<br/>
+	TVC stringet ad vissza. PSRAM esetén mindig '/'-t ad.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::GetCwd();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Get current working directory ($8B HW function).<br/>
+	Returns TVC string. PSRAM always returns '/'.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::GetCwd();<br/></div>
+        </div>
+        <div class="item-card" id="item-93">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">ChDir</span>(PathPtr : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Munkakönyvtár váltása ($8C funkció).<br/>
+	Kezdő '/' = abszolút útvonal. Záró '*' = helyettesítő karakter (wildcard). PSRAM-on nem támogatott.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ChDir(#NewPathStr);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Change current directory ($8C HW function).<br/>
+	Leading '/' = absolute. Trailing '*' = wildcard. Not supported on PSRAM.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ChDir(#NewPathStr);<br/></div>
+        </div>
+        <div class="item-card" id="item-94">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MkDir</span>(PathPtr : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Új könyvtár létrehozása USB meghajtón ($8D funkció).<br/>
+	Csak USB meghajtón működik.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MkDir(#DirNameStr);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Create new directory on USB drive ($8D HW function).<br/>
+	USB drive only.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MkDir(#DirNameStr);<br/></div>
+        </div>
+        <div class="item-card" id="item-95">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">DelFile</span>(PathPtr : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Fájl vagy üres könyvtár törlése USB meghajtóról ($8E funkció).<br/>
+	Csak USB meghajtón. A könyvtáraknak üresnek kell lenniük.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DelFile(#FileNameStr);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Delete file or empty directory on USB drive ($8E HW function).<br/>
+	USB drive only. Dirs must be empty.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DelFile(#FileNameStr);<br/></div>
+        </div>
+        <div class="item-card" id="item-96">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SyncFS</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Fájlrendszer szinkronizálása / gyorsítótár kiírása USB drive-ra ($91 funkció).<br/>
+	Csak USB meghajtón. A CloseFile automatikusan végrehajtja.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SyncFS();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Sync file system cache to USB drive ($91 HW function).<br/>
+	USB only. Auto-performed by CloseFile.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SyncFS();<br/></div>
+        </div>
+        <div class="item-card" id="item-97">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetRomPage</span>(Page : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">IO ROM lap beállítása ($B7 regiszter).<br/>
+	A kártya az IO ROM terület első 6kB-ját cseréli le a megadott lapra.<br/>
+	A másolás lassú művelet; a regiszter olvasásakor csak akkor adja vissza az új értéket,<br/>
+	ha a másolás befejeződött.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Page: 0 vagy 1 (érvényes ROM lap szám). 1-nél nagyobb érték figyelmen kívül lesz hagyva. A kártya 12kB IO ROM-mal rendelkezik, a TVC ablak 8kB (6kB ROM + 2kB work RAM a $D800-$DFFF címen).</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetRomPage(1); // 1. IO ROM lap belapozása<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set IO ROM page (0 or 1). The card copies the selected 6kB block into the TVC ROM area.<br/>
+	The copy is a slow operation; reading the register returns the new value only when done.<br/>
+	Card has 12kB IO ROM. TVC window is 8kB (6kB ROM + 2kB work RAM at $D800-$DFFF). Valid: 0 or 1. >1 ignored. Slow/async operation. Poll readback.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetRomPage(1); // Switch to ROM page 1<br/></div>
+        </div>
+        <div class="item-card" id="item-98">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">MountDSK</span>(PathPtr : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">DSK floppy lemezkép fájl csatolása meghajtóként ($92 funkció).<br/>
+	A .dsk fájl tartalma csak olvasható DSK meghajtóként lesz elérhető, és az aktív meghajtóvá válik.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: A .dsk fájlnév null-terminált string kezdőcíme</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MountDSK(#DskFileName);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Mount a .dsk floppy disk image file as a read-only drive ($92 HW function).<br/>
+	The mounted image becomes the active drive.<br/>
+	Mounts .dsk floppy image as read-only DSK Drive. Image becomes active drive.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MountDSK(#DskFileName);<br/></div>
+        </div>
+        <div class="item-card" id="item-99">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">UnmountDSK</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Csatolt DSK floppy lemezkép leválasztása ($93 funkció).<br/>
+	A leválasztás után az aktív meghajtó visszaáll arra, ahonnan a .dsk fájlt csatoltuk.<br/>
+	Visszaállítja a korábbi aktív meghajtót.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::UnmountDSK();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Unmount the currently mounted DSK drive ($93 HW function).<br/>
+	Restores the active drive to the one from which the .dsk file was mounted.<br/>
+	Restores previous active drive.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::UnmountDSK();<br/></div>
+        </div>
+        <div class="item-card" id="item-100">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSIDVolume</span>(Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Fő hangerő beállítása a vSID-en.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Volume: Hangerő 0-15 (a regiszter alsó 4 bitje)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSIDVolume(15); // Max hangerő<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set vSID master volume (0..15).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSIDVolume(15);<br/></div>
+        </div>
+        <div class="item-card" id="item-101">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSIDVoiceFreq</span>(Voice : global byte; SidFreq : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">vSID Csatorna frekvenciájának beállítása (16 bites érték).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Voice: Csatorna sorszáma (1, 2 vagy 3)</li>
+	<li>SidFreq: 16 bites C64 SID frekvencia érték ($0000 - $FFFF)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSIDVoiceFreq(1, $1163); // Voice 1 -> C-4 hang ($1163)<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set 16-bit frequency for specified vSID voice (1..3).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSIDVoiceFreq(1, $1163); // C-4 pitch<br/></div>
+        </div>
+        <div class="item-card" id="item-102">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSIDVoicePW</span>(Voice : global byte; SidPW : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">vSID Csatorna négyszöghullám kitöltési tényezőjének (Pulse Width) beállítása.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Voice: Csatorna sorszáma (1, 2 vagy 3)</li>
+	<li>SidPW: 12 bites kitöltési tényező ($0000 - $0FFF)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSIDVoicePW(1, $0800); // 50%-os szimmetrikus négyszöghullám<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set 12-bit pulse width for specified vSID voice (1..3).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSIDVoicePW(1, $0800); // 50% square wave<br/></div>
+        </div>
+        <div class="item-card" id="item-103">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSIDVoiceControl</span>(Voice, SidCtrl : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">vSID Csatorna vezérlő regiszterének (hullámalak, Gate, Sync, Ring) beállítása.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Voice: Csatorna sorszáma (1, 2 vagy 3)</li>
+	<li>SidCtrl: Bitenkénti maszk (SID_CTRL_GATE, SID_CTRL_SAW, SID_CTRL_TRIANGLE, SID_CTRL_PULSE, SID_CTRL_NOISE, stb.)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	// Voice 1 indítása fűrészfog hullámmal és Gate bittel:<br/>
+	TVC256K::SetSIDVoiceControl(1, TVC256K::SID_CTRL_SAW | TVC256K::SID_CTRL_GATE);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set control register (waveform, Gate, Sync, Ring, Test) for specified vSID voice (1..3).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSIDVoiceControl(1, TVC256K::SID_CTRL_SAW | TVC256K::SID_CTRL_GATE);<br/></div>
+        </div>
+        <div class="item-card" id="item-104">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSIDVoiceEnvelope</span>(Voice, SidAD, SidSR : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">vSID Csatorna ADSR burkológörbéjének beállítása.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Voice: Csatorna sorszáma (1, 2 vagy 3)</li>
+	<li>SidAD: Attack (felső 4 bit) és Decay (alsó 4 bit)</li>
+	<li>SidSR: Sustain (felső 4 bit) és Release (alsó 4 bit)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	// Attack: 0, Decay: 9, Sustain: 15, Release: 0<br/>
+	TVC256K::SetSIDVoiceEnvelope(1, $09, $F0);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set ADSR envelope for specified vSID voice (1..3).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSIDVoiceEnvelope(1, $09, $F0);<br/></div>
+        </div>
+        <div class="item-card" id="item-105">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetAutoInc</span>(Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Hardveres automatikus címnövelési (léptetési) lépésköz beállítása.<br/>
+	A kártya BasePort + 2 regiszterébe ír.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Val: Léptetés lépésköze bájtban (0 = nincs léptetés, 1 = +1 bájt, 2 = +2 bájt)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetAutoInc(1);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set hardware I/O port auto-increment step (writes to BasePort + 2).<br/>
+	Val: 0 = disabled, 1 = +1 byte, 2 = +2 bytes per data access.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetAutoInc(1);<br/></div>
+        </div>
+        <div class="item-card" id="item-106">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSpriteEnableMask</span>(LowMask, HighMask : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite-ok engedélyezési bitmaszkjának beállítása.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>LowMask: 0-7. sprite-ok maszkja ($90 regiszter, bit N = 1 ha engedélyezett)</li>
+	<li>HighMask: 8-15. sprite-ok maszkja ($91 regiszter, bit N = 1 ha engedélyezett)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpriteEnableMask($FF, $FF); // Mind a 16 sprite bekapcsolása<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set sprite enable bitmasks (LowMask=$90 for sprites 0..7, HighMask=$91 for sprites 8..15).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpriteEnableMask($FF, $FF);<br/></div>
+        </div>
+        <div class="item-card" id="item-107">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSpriteColorModeMask</span>(LowMask, HighMask : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite-ok színmód bitmaszkjának beállítása (16 színű vs 2 színű).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>LowMask: 0-7. sprite-ok színmód maszkja ($94 regiszter, bit N = 1 ha 16-színű, 0 ha 2-színű)</li>
+	<li>HighMask: 8-15. sprite-ok színmód maszkja ($95 regiszter, bit N = 1 ha 16-színű, 0 ha 2-színű)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpriteColorModeMask($0F, $F0);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set sprite color mode bitmasks (LowMask=$94 for sprites 0..7, HighMask=$95 for sprites 8..15).<br/>
+	Bit=1: 16-color mode (252-256 byte phase), Bit=0: 2-color mode (64 byte phase).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpriteColorModeMask($0F, $F0);<br/></div>
+        </div>
+        <div class="item-card" id="item-108">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSpriteColor</span>(SpriteId, Color : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Egyedi 2-színű sprite rajzolási színének beállítása ($40..$4F regiszterek).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>Color: TVC256k paletta színsorszám (0 - 15)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpriteColor(4, 15);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set drawing color for a 2-color sprite (0..15).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpriteColor(4, 15);<br/></div>
+        </div>
+        <div class="item-card" id="item-109">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetAllSpritePhases</span>(Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Mind a 16 sprite fázisának egyidejű beállítása hardveres auto-incrementtel ($50 regiszter).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Phase: Sprite fázis azonosító (pl. 64)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetAllSpritePhases(64);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set the phase of all 16 sprites in bulk using hardware auto-increment.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetAllSpritePhases(64);<br/></div>
+        </div>
+        <div class="item-card" id="item-110">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetScrollX</span>(Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Horizontális finom scroll (görgetés) regiszter beállítása ($A5).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Val: Görgetési eltolás ($80..$87) vagy 0 ha nincs</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetScrollX($88);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Set horizontal fine scroll register ($A5).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetScrollX($88);<br/></div>
+        </div>
+        <div class="item-card" id="item-111">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">WaitRasterLine</span>(Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Várakozás a megadott rasztersor (képpontsor) eléréséig ($A8 regiszter).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Line: Kívánt rasztersor sorszáma (0 - 255)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::WaitRasterLine(244);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Wait until the video beam reaches scanline 'Line' ($A8).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::WaitRasterLine(244);<br/></div>
+        </div>
+        <div class="item-card" id="item-112">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">LoadBMP</span>(PathPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">256x240 felbontású, 16 színű BMP kép közvetlen betöltése a VRAM memóriába ($8000..$F780).<br/>
+	1. Megnyitja a fájlt olvasásra (OpenFile $01)<br/>
+	2. Átugorja a 118 bájtos BMP fejlécet (FileSeek 118)<br/>
+	3. Átvált 256x240 16-színű Bitmap grafikus módba (SetVideoMode 3)<br/>
+	4. Alulról felfelé (y=239..0) soronként 128 bájtot olvas a VRAM $8000+(y*128) címre (ReadFileDest $89)<br/>
+	5. Lezárja a fájlt (CloseFile $82)<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: A megnyitandó .bmp fájlnév nullával lezárt string kezdőcíme (pl. #bmpFileName)</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték:<br/>
+	<ul>
+	<li>0: Sikeres betöltés és megjelenítés</li>
+	<li>$80 feletti érték: Kártya vagy fájlrendszer hibakód</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	res := TVC256K::LoadBMP(#imageName);<br/>
+	if (res <> 0) then ShowError(res);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Load and display a 256x240 16-color BMP image directly into TVC VRAM ($8000..$F780).<br/>
+	Streams bottom-to-top directly via HW ReadFileDest ($89).<br/>
+	<br/>
+	Example:<br/>
+	res := TVC256K::LoadBMP(#imageName);<br/></div>
+        </div>
+        <div class="item-card" id="item-113">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">LoadFlashBMP</span>(DirPathPtr, FileNamePtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">256x240 16 színű BMP kép betöltése közvetlenül a beépített Flash (Drive 2) tárolóról.<br/>
+	Átvált Flash meghajtóra (SetDrive 2), belép a megadott könyvtárba (ChDir), betölti a BMP-t a VRAM-ba (LoadBMP).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>DirPathPtr: Flash könyvtár útvonal string kezdőcíme (pl. #dirStr vagy 0 ha nem kell)</li>
+	<li>FileNamePtr: BMP fájlnév string kezdőcíme (pl. #bmpStr)</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték: 0 = siker, hibakód egyébként.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::LoadFlashBMP(#dirPath, #bmpFile);<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Load 256x240 16-color BMP image directly from onboard Flash (Drive 2).<br/>
+	Switches to Flash drive, enters directory, and streams BMP to VRAM.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::LoadFlashBMP(#dirPath, #bmpFile);<br/></div>
+        </div>
+        <div class="item-card" id="item-114">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">WaitForFunction</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Várakozás a kártyán futó hardveres funkció befejeződésére.<br/>
+	Kiolvassa az állapotot, amíg $FF nem lesz, majd lekérdezi az eredménykódot.<br/>
+	Visszatérési érték: 0 = sikeres, egyéb = hibakód.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	res := TVC256K::WaitForFunction();<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Wait for card hardware function to complete.<br/>
+	Polls status until $FF, then retrieves function result.<br/>
+	Return value: 0 = success, other = error code.<br/>
+	<br/>
+	Example:<br/>
+	res := TVC256K::WaitForFunction();<br/></div>
+        </div>
+        <div class="item-card" id="item-115">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">UploadSprite</span>(SrcAddr : global integer; DestPhase, PhaseCount, Is16Color : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite adatok feltöltése memóriából a FastRAM sprite területére.<br/>
+	Kiszámolja a cél FastRAM lapot és memóriacímet a megadott fázis és színmód alapján,
+	belapozza a megfelelő lapot az U2-re ($8000), átmásolja a fázisokat, majd visszaállítja a lapozást.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: Forrás adatterület memóriacíme (#spriteArray)</li>
+	<li>DestPhase: Cél kezdő fázis sorszáma (0 - 255)</li>
+	<li>PhaseCount: Feltöltendő fázisok száma</li>
+	<li>Is16Color: 0 = 2-színű sprite (64 bájt/fázis), 1 = 16-színű sprite (256 bájt/fázis)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::UploadSprite(#sp_VIDEOTON, 2, 8, 0); // 8 db 2-színű fázis a 2. fázistól<br/>
+	TVC256K::UploadSprite(#sp_SANTAS_HAT, 64, 1, 1); // 1 db 16-színű fázis a 64. fázisra<br/>
+	<br/></div>
+            <div class="doc-en"><strong>English Description:</strong><br/><br/>
+	-------------<br/>
+	Upload sprite data from host RAM to FastRAM sprite bank.<br/>
+	Calculates FastRAM page and offset from phase and color mode,<br/>
+	maps page to U2 ($8000), copies phases, and restores memory mapping.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::UploadSprite(#sp_VIDEOTON, 2, 8, 0);<br/></div>
+        </div>
+        <div class="item-card" id="item-116">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">LoadSpriteFile</span>(PathPtr : global integer; DestPhase, PhaseCount, Is16Color : global byte) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite adatok betöltése fájlból közvetlenül a FastRAM sprite területére.<br/>
+	Megnyitja a megadott fájlt, kiszámolja a cél fázis FastRAM lapját és címét,
+	beolvassa a fázisokat a kártya DMA funkciójával, majd lezárja a fájlt.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: Fájlnév string pointer (#fileName)</li>
+	<li>DestPhase: Cél kezdő fázis sorszáma (0 - 255)</li>
+	<li>PhaseCount: Betöltendő fázisok száma</li>
+	<li>Is16Color: 0 = 2-színű sprite (64 bájt/fázis), 1 = 16-színű sprite (256 bájt/fázis)</li>
+	</ul><br/>
+	Visszatérési érték: 0 = sikeres, egyéb = hibakód.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	status := TVC256K::LoadSpriteFile(#fileName, 0, 16, 0);<br/></div>
+
+        </div>
+        <div class="item-card" id="item-117">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">BackupBitmapScreen</span>(BufferBlock : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">30KB-os Mode 3 képernyő mentése a FastRAM egy háttérpufferébe ($0C DMA másolás).<br/>
+	Gyors hardveres DMA mentés (a 0. FastRAM lapról a megadott BufferBlock pufferbe).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>BufferBlock: Cél FastRAM 16KB blokkpár sorszáma (1 = 4. FastRAM lap, $010000)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::BackupBitmapScreen(1); // Mentés az 1. pufferbe (4. FastRAM lap)<br/></div>
+
+        </div>
+        <div class="item-card" id="item-118">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">RestoreBitmapScreen</span>(BufferBlock : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">30KB-os Mode 3 képernyő visszaállítása a FastRAM háttérpufferéből ($0C DMA másolás).<br/>
+	Gyors hardveres DMA visszaállítás (a megadott BufferBlock pufferből a 0. FastRAM lapra).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>BufferBlock: Forrás FastRAM 16KB blokkpár sorszáma (1 = 4. FastRAM lap, $010000)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::RestoreBitmapScreen(1); // Visszaállítás az 1. pufferből<br/></div>
+
+        </div>
+        <div class="item-card" id="item-119">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">LoadBMPCustom</span>(PathPtr, DestAddr, Width, Height, LinePitch : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Tetszőleges méretű 16-színű BMP képfájl beolvasása a FastRAM-ba.<br/>
+	Automatikusan kezeli a 118 bájtos BMP fejléc átugrását, a 4 bájtos sorigazítást (padding),
+	valamint a képsorok alulról felfelé történő elhelyezését a megadott sortávolsággal (LinePitch).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: Fájlnév string pointere (#fileName)</li>
+	<li>DestAddr: Cél kezdőmemóriacím a FastRAM-ban ($8000)</li>
+	<li>Width: Képszélesség képpontban (pl. 100, 256)</li>
+	<li>Height: Képmagasság sorokban (pl. 100, 240)</li>
+	<li>LinePitch: Két egymást követő sor közti távolság bájtokban (pl. 128 a képernyőn)</li>
+	</ul><br/>
+	Visszatérési érték: 0 = sikeres, egyéb = hibakód.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	res := TVC256K::LoadBMPCustom(#clownName, $8000, 100, 100, 128);<br/></div>
+
+        </div>
+        <div class="item-card" id="item-120">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">LoadSpriteFromBMP</span>(PathPtr : global integer; DestPhase, PhaseCount : global byte) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">16x16-os 16-színű sprite-ok betöltése közvetlenül BMP képfájlból a FastRAM sprite memóriájába.<br/>
+	A fájlból a 16x16-os képadatot közvetlenül a megadott sprite fázis területére tölti.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: Fájlnév string pointer (#fileName)</li>
+	<li>DestPhase: Cél kezdő fázis sorszáma (0 - 255)</li>
+	<li>PhaseCount: Betöltendő fázisok száma</li>
+	</ul><br/>
+	Visszatérési érték: 0 = sikeres, egyéb = hibakód.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	status := TVC256K::LoadSpriteFromBMP(#sprBmpName, 64, 1);<br/></div>
+
+        </div>
+        <div class="item-card" id="item-121">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">PackBitmapRows</span>(DestAddr, SrcAddr, BlockLen, Height, LinePitch : global integer);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Képsorok tömörítése/átrendezése a FastRAM-ban ($0C DMA másolással).<br/>
+	Hasznos, ha egy beolvasott képet (pl. 100x100 clown) összefüggő pufferré akarunk alakítani blokkmásoláshoz.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>DestAddr: Cél összefüggő kezdőcím ($4000, 1. blokk)</li>
+	<li>SrcAddr: Forrás ritkított kezdőcím ($8000, 0. blokk)</li>
+	<li>RowBytes: Egy sor hasznos bájtmérete (pl. 50 bájt)</li>
+	<li>Height: Sorok száma (pl. 100 sor)</li>
+	<li>SrcPitch: Forrás sortávolság bájtokban (pl. 128 bájt)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PackBitmapRows($4000, $8000, 50, 100, 128);<br/></div>
+
+        </div>
+        <div class="item-card" id="item-122">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SilenceSID</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Mind a 25 SID regiszter lenullázása / némítása.<br/>
+	Azonnal elnémítja a kártyán lévő MOS 6581/8580 SID chip összes hangcsatornáját és szűrőjét.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SilenceSID();<br/></div>
+
+        </div>
+        <div class="item-card" id="item-123">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">DrawMultiLine</span>(PointsPtr : global integer; PointCount : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Törtvonal / Poligon rajzolása a bitmap képernyőn ($1C funkció).<br/>
+	Összefüggő egyenesek sorozatát rajzolja ki az aktuális tollszínnel a REG_FUNCTION_BITMAP_BASE által kijelölt bitmapre.<br/>
+	Ha az első és utolsó pont azonos, zárt alakzatot (poligont) kapunk.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PointsPtr: Pointer a pontok tömbjére. Minden pont 2 db 16 bites előjeles egészből áll (X: int16, Y: int16).</li>
+	<li>PointCount: A pontok száma (legalább 2).</li>
+	</ul></div>
+
+        </div>
+        <div class="item-card" id="item-124">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">EvalMath</span>(ExprPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Fordított lengyel jelölésű (RPN) matematikai kifejezés kiértékelése ($25 funkció).<br/>
+	Az RP2350B MCU hardveres lebegőpontos/egész kiértékelőjét futtatja.<br/>
+	A kifejezésnek 0-val (MATH_OP_FINISH) lezárt bájtsorozatnak kell lennie.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>ExprPtr: Pointer a nullával zárt matematikai kifejezés token-sorozatára.</li>
+	</ul>
+	Visszatérési érték: 0 = sikeres kiértékelés, egyéb = hibakód.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-125">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetMathResultType</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A matematikai kiértékelő ($25) eredményének típusát adja vissza.<br/>
+	16 = UINT8, 17 = INT16, 18 = INT32, 20 = FLOAT.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-126">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetMathResultInt</span>() : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A matematikai kiértékelő ($25) 16 bites egész végeredményét olvassa ki.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-127">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">EvalMathInt</span>(ExprPtr : global integer) : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Matematikai kifejezés kiértékelése és 16 bites egész eredmény közvetlen visszaadása.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-128">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">RenameFile</span>(OldPathPtr, NewPathPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Fájl vagy könyvtár átnevezése ($8F HW funkció).<br/>
+	USB, PSRAM és DSK meghajtókon működik.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>OldPathPtr: A régi fájlnév/útvonal string címe (Pascal vagy C string).</li>
+	<li>NewPathPtr: Az új fájlnév/útvonal string címe (Pascal vagy C string).</li>
+	</ul>
+	Visszatérési érték: 0 = siker, >0 = hibakód ($80 feletti érték).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-129">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetStat</span>(PathPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Fájl vagy könyvtár státuszának, méretének lekérdezése ($90 HW funkció).<br/>
+	A fájl megnyitása nélkül ellenőrzi a létezést, lekérdezi a méretet és az attribútumokat.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: A fájl neve / útvonala.</li>
+	</ul>
+	Visszatérési érték: 0 = a fájl létezik, adatok kitöltve; >0 = hiba / nem létezik.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-130">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetStatAttrib</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Az utolsó GetStat() hívás által visszaadott fájl attribútumot adja vissza.<br/>
+	($01=RO, $02=HID, $04=SYS, $10=DIR, $20=ARC).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-131">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetStatSize</span>() : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Az utolsó GetStat() hívás által visszaadott fájlméret alsó 16 bitjét adja vissza.<br/>
+	(Offset $0000..$0001 a paraméter pufferben).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-132">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetStatSizeHigh</span>() : integer;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Az utolsó GetStat() hívás által visszaadott fájlméret felső 16 bitjét adja vissza.<br/>
+	(Offset $0002..$0003 a paraméter pufferben).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-133">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">IsPsramDriveValid</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Kártya PSRAM meghajtó érvényességének ellenőrzése ($C8 regiszter).<br/>
+	Visszatérési érték: 0 = nincs érvényes/formázott PSRAM meghajtó, >0 = van.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-134">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">IsFlashDriveValid</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Kártya beépített Flash meghajtó érvényességének ellenőrzése ($C9 regiszter).<br/>
+	Visszatérési érték: 0 = nincs érvényes Flash meghajtó, >0 = van.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-135">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">IsDskDriveValid</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Kártya felcsatolt DSK meghajtó érvényességének ellenőrzése ($CA regiszter).<br/>
+	Visszatérési érték: 0 = nincs felcsatolva DSK lemezkép, >0 = van érvényes DSK meghajtó.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-136">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetFwVersionMajor</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A kártya firmware fő verziószámának (Major) kiolvasása ($C3 regiszter).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-137">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetFwVersionMinor</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A kártya firmware al-verziószámának (Minor) kiolvasása ($C4 regiszter).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-138">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">GetFwVersion</span>();
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A kártya firmware verziószámának egyidejű kiolvasása a globális FwMajor és FwMinor változókba.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-139">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">ExecMultiFunction</span>(Count : global byte) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Több hardveres függvény láncolt végrehajtása egymás után ($C6 regiszter).<br/>
+	A függvények a ParamPtr memóriaterületen egymás után fűzött [FuncCode, Params...] blokkokból állnak.<br/>
+	A kártya csak addig hajtja végre a láncot, amíg mindegyik 0-val tér vissza.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Count: Az összefűzött függvényhívások száma.</li>
+	</ul>
+	Visszatérési érték: 0 = minden függvény sikeres volt, >0 = az első hibás függvény kódja/státusza.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-140">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSpriteForegroundMask</span>(LowMask, HighMask : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Mind a 16 sprite előtér/háttér prioritásának beállítása maszkkal ($92, $93 regiszterek).<br/>
+	0: háttér (a grafika mögött halad), 1: előtér (a grafika előtt halad).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>LowMask: 0-7. sprite-ok maszkja ($92)</li>
+	<li>HighMask: 8-15. sprite-ok maszkja ($93)</li>
+	</ul></div>
+
+        </div>
+        <div class="item-card" id="item-141">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSpriteSpIRQMask</span>(LowMask, HighMask : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite-to-Sprite ütközési IRQ maszk beállítása ($9A, $9B regiszterek).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-142">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetSpriteBgIRQMask</span>(LowMask, HighMask : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Sprite-to-Background grafikai ütközési IRQ maszk beállítása ($9C, $9D regiszterek).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-143">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetScreenBaseAddr</span>(BaseVal : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A karakteres ScreenRAM báziscímének kijelölése a FastRAM első 128KB-ján ($A1 regiszter).<br/>
+	Értéke: 0..$7F (0x000000 + BaseVal * 0x000400). Alapértelmezett: 1 ($000400).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-144">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetScreenColorBaseAddr</span>(BaseVal : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A karakteres ColorRAM báziscímének kijelölése a FastRAM első 128KB-ján ($A2 regiszter).<br/>
+	Értéke: 0..$7F (0x000000 + BaseVal * 0x000400). Alapértelmezett: 2 ($000800).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-145">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetFontBaseAddr</span>(BaseVal : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A karakterkészlet (Font) báziscímének kijelölése a FastRAM-ban ($A3 regiszter).<br/>
+	Értéke: 0..$3F (0x000000 + BaseVal * 0x000800). Alapértelmezett: 2 ($001000).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-146">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetBitmapBaseAddr</span>(BaseVal : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A bitmap terület báziscímének kijelölése a FastRAM első 64KB-ján ($A4 regiszter).<br/>
+	Értéke: 0..3 ($0000, $8000, $10000, $18000). Alapértelmezett: 1 ($8000).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-147">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetScrollY</span>(Val : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Függőleges képernyő finomgörgetés (Y scroll) és keretszélesítés beállítása ($A6 regiszter).<br/>
+	Alsó 3 bit: eltolás lefelé (0-7 pixel). Bit 7: szélesített alsó-felső keret bekapcsolása (8-8 pixel levágás).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-148">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetRasterLine</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Az MCU által éppen feldolgozott belső rasztersor / képsor lekérdezése ($A8 regiszter).<br/>
+	Debugoláshoz és szinkronizációhoz használható (értéke 21..255 és 0..6).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-149">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetScreenMaxY</span>(MaxY : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A megjelenítendő képernyőmagasság beállítása sorszámban ($A9 regiszter).<br/>
+	Alapértelmezett érték: 240. Minimum érték: 2, maximum: 240.<br/>
+	CRTC módosítások esetén szinkronban kell tartani.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-150">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetPsramSizeMB</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">A kártyán lévő PSRAM / SlowRAM memória méretének kiolvasása megabájtban ($B6 regiszter).<br/>
+	Jellemzően 8 (8MB PSRAM).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-151">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_GetPwd</span>(BufferPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: Aktuális munkakönyvtár lekérdezése (RST $30, $D6).<br/>
+	A megadott legalább 256 bájtos pufferbe másolja a könyvtár nevét TVC stringként.<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $FE = nincs pendrive, $EE = I/O hiba.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-152">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_ChDir</span>(PathPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: Munkakönyvtár váltása (RST $30, $56).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $ED = sikertelen, $FE = nincs pendrive.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-153">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_OpenDir</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: Aktuális könyvtár megnyitása listázásra (RST $30, $57).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $F0 = I/O hiba, $EF = nincs pendrive.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-154">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_ReadDir</span>(BufferPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: Könyvtárbejegyzés olvasása a megnyitott könyvtárból (RST $30, $D8).<br/>
+	A DE által címzett legalább 274 bájtos pufferbe írja az adatokat (név, attr, méret, short név).<br/>
+	A lista végét a 0 hosszúságú név jelzi.<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $F1 = hiba, $FE = nincs pendrive.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-155">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_CloseDir</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: Könyvtár listázás lezárása (RST $30, $58).<br/>
+	Visszatérési érték (A regiszter): 0 = OK.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-156">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_MkDir</span>(PathPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: Új könyvtár létrehozása (RST $30, $59).<br/>
+	USB, PSRAM és DSK meghajtókon működik.<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $EF = hiba, $FE = nincs pendrive.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-157">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_Delete</span>(PathPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: Fájl vagy üres könyvtár törlése (RST $30, $5A).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $EF = hiba, $FE = nincs pendrive.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-158">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_Rename</span>(FromPathPtr, ToPathPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: Fájl vagy könyvtár átnevezése (RST $30, $5B).<br/>
+	A DE regiszternek két egymást követő TVC stringre kell mutatnia (forrás és cél név).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $EF = hiba, $FE = nincs pendrive.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-159">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_SeekFile</span>(Pos4BytesPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: Fájlpozíció beállítása a megnyitott fájlban (RST $30, $5C).<br/>
+	A DE egy 4 bájtos pozíció struktúrára mutat.<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $E0 = nincs megnyitott fájl, $E1 = hiba, $FE = nincs pendrive.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-160">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_GetIoBase</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: Kártya I/O alapcímének lekérdezése (RST $30, $5D).<br/>
+	Visszaadja a kártya slot alapcímét (C regiszter -> $10, $20, $30, $40).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-161">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_GetMemBase</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: Kártya memória alapcímének alsó bájtját kérdezi le (RST $30, $5E).<br/>
+	Visszaadja a mem base címet (C regiszter -> $40, $70, stb.).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-162">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_MountDSK</span>(PathPtr : global integer) : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: DSK lemezkép felcsatolása a TVC rendszerbe (RST $30, $5F).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $EF = hiba.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-163">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">OS_UnmountDSK</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">TVC OS: DSK meghajtó lecsatolása a rendszerből (RST $30, $DF).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $EF = nincs felcsatolva DSK.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-164">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetRegisterIncrement</span>(RegIncVal : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">I/O regiszter automatikus léptetési (címnövelési) lépésközének beállítása (Port + 2).<br/>
+	0 = automatikus léptetés letiltása (a belső cím nem változik adat írásakor/olvasásakor),<br/>
+	1 = 1 bájtos léptetés (alapértelmezett),<br/>
+	2 = 2 bájtos léptetés (16 bites regiszterpároknál kényelmes).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-165">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">SetRegisterIncrementSec</span>(RegIncVal : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Másodlagos I/O regiszter automatikus léptetési (címnövelési) lépésközének beállítása (Port + 6).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-166">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetUsbStatus</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">USB Host állapotregiszter ($D0) lekérdezése.<br/>
+	Bit 0 (0x01): USB Egér csatlakoztatva / aktív.<br/>
+	Bit 1 (0x02): USB Mass Storage (pendrive) csatlakoztatva / mountolva.<br/>
+	0x00: USB Host inicializálva, de nincs eszköz.<br/>
+	0xF0..0xFF: Inicializálási hiba.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-167">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">IsUsbMouseConnected</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Igaz (1), ha USB egér van csatlakoztatva a TVC256k++ kártyához.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-168">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">IsUsbDriveConnected</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Igaz (1), ha USB pendrive van csatlakoztatva és elérhető a TVC256k++ kártyán.<br/></div>
+
+        </div>
+        <div class="item-card" id="item-169">
+            <div class="sig-box">
+                <span class="keyword">function</span> <span class="func-name">GetMouseWheel</span>() : byte;
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">USB egér görgő (delta wheel) relatív elmozdulásának lekérdezése ($D4).<br/></div>
+
+        </div>
+        <div class="item-card" id="item-170">
+            <div class="sig-box">
+                <span class="keyword">procedure</span> <span class="func-name">CopyDirToPSRAMEx</span>(PathPtr : global integer; DisplayProgress : global byte);
+            </div>
+            <div class="section-h">Magyar Leírás & Paraméterek</div>
+            <div class="doc-hu">Könyvtár tartalmának másolása a PSRAM-ba beállítható mappával és folyamatkijelzéssel ($0F funkció).<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: Mappa neve (Pascal vagy C string, 0 vagy üres = gyökér/aktuális)</li>
+	<li>DisplayProgress: 1 = folyamat kijelzése a képernyőn, 0 = csendes betöltés</li>
+	</ul><br/></div>
+
+        </div>
+    </div>
+
+    <script>
+        function filterList() {
+            let input = document.getElementById('search-input').value.toLowerCase();
+            let items = document.querySelectorAll('#proc-list li');
+            items.forEach(li => {
+                if (li.innerText.toLowerCase().includes(input)) {
+                    li.style.display = '';
+                } else {
+                    li.style.display = 'none';
+                }
+            });
+        }
+
+        function scrollToItem(idx) {
+            document.querySelectorAll('#proc-list li').forEach(li => li.classList.remove('active'));
+            let nav = document.getElementById('nav-' + idx);
+            if (nav) nav.classList.add('active');
+            let card = document.getElementById('item-' + idx);
+            if (card) {
+                card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+    </script>
+</body>
+</html>
