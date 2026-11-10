@@ -1,0 +1,79 @@
+TV-Computer assembly grafika / játék programozás
+STARTER KIT
+Verzió: 2020.02.16. (Bertók Zsolt)
+
+Témába vágó PDF dokumentáció innen tölthető le:
+https://www.sbxinvoice.com/others/TVC_Grafika_Gepi_kodban_2019.marc.11.pdf
+
+Javasolt fejlesztőeszköz:
+------------------------
+TVC Studio (jelenleg az 1.6.0.0 verzió érhető el)
+TVC studio beállításai a mellékelt képrnyőképeken
+
+FIGYELEM!
+A mellékelt példaprogram (TVC-asm-rutinok.tvcasm) fordításához mindenképp célszerű alkalmazni a képernyőképeken látható Assembly szerkesztő beállításokat, hogy a kód jól formázódjon, különben nem biztos, hogy lefordul.
+
+
+Javasolt TVC emulátor:
+---------------------
+WinTVC (jelenleg az 1.1.1 verzió érhető el a TVC facebook csoportban)
+Korábbi verzió: http://tvc.homeserver.hu/bin/emu/WinTVC1.1.0.zip
+
+WinTVC beállítások:
+- Opciók menüben a "Gyors boot"-ot be kell kapcsolni az emulátor TVC Studio-ból történő futtatásához. Ekkor elindítja a programot, majd az leáll. Ez egy ismert hiba. Egy RUN utasítással azonban futni fog a betöltött program.
+- Opciók / "Szimbolikus billentyűzet" bekapcsolása javasolt.
+- lemez képfájlok betöltéséhez a File menü, I/O kártya illesztése menübe ki kell tallózni a "hbf.rom" fájlt mondjuk az 1. kártyahelyre, ezt követően dsk fájlok is behelyezhetőek lesznek a Lemez menüben és automatikusan indíthatóak lesznek a File / Autostart file menüponttal.
+
+tvc64emu - debuggolásra is használható TVC emulátor
+http://ep128emu.sourceforge.net/
+
+
+TVC-asm-rutinok.tvcasm
+----------------------
+A mellékelt példaprogram tartalmaz:
+. BASIC fejlécet a futtatható cas fájl elkészítéséhez
+- tömörített kép kirakást
+- joystick és billentyűzet olvasás
+- sprite kirakást és mozgatást
+- képernyő függőleges scrolozást CRTC-vel
+- cursor-megszakítás átállítása
+- zenelejátszást
+- saját megszakítás-rutin használatát (bár a példában nem csinál semmi pluszt, de picit gyorsabb, mint az eredeti, mivel nem mindent végez el, amit a gyári rutin, csak amit szükséges)
+
+Valamint néhány egyéb grafikai és egyéb segédrutint, amit a program nem demonstrál, de az assembly forrás tartalmazza. Például:
+- teljes 64K belapozása
+- 16 bites szám kiírható karakterekké alakítása (NUM_TO_STR)
+- kitöltött négyzet rajzolása (csak bájt szélességű)
+- függőleges, vízszíntes vonal rajzolás
+- mind a 256 sor megjelenítése
+
+FIGYELEM!
+A BG_pic.zx7 fájl a példaprogram által használt háttérkép tömörített változata, a TVC-asm-rutinok.tvcasm fájl mellé kell másolni!
+
+
+ZX7 tömörítő
+------------
+Bármilyen bináris fájl betömörítésére alkalmas, ami így kisebb helyet foglal a végleges cas fájlban és tetszőleges helyere kitömöíthető a TVC memóriájában.
+
+ZX7.exe használata:
+ZX7 binarisfile.bin -> eredmény egy zx7 kiterjesztésű fájl
+
+A betömörített fájl kitömörítésére példa a TVC-asm-rutinok.tvcasm forrásban.
+A kitömörítést a ZX7_DECOMPRESS rutin végzi.
+
+
+BmpToTVCSprite
+--------------
+24 bites BMP fájlból képes TVC kép / sprite adatokat exportálni assembly forrás vagy bináris formátumban. Célszerű TVC színekkel megrajzolni a képet, de ha nem ez a helyzet, akkor a program lekonvertálja TVC színekre a képet, aminek a végeredményét a színcsúszkák segítségével lehet módosítani.
+
+Konvertálás folyamata:
+1. bmp fájl (vagy fájlok) betöltése a BMP fájl(ok) megnyitása gombbal
+2. Grafikus mód kiválasztása (Graphics 4 vagy Graphics 16)
+3. Kimeneti fájltípus kiválasztása (DB text vagy bináris)
+4. Ha maszkolt sprite-ra van szükség, akkor a [X] mentés maszkkal kijelölendő
+5. Graphics 16 esetén maszkkal mentés esetén a maszk színe kiválasztható, Graphics 4 esetén a 0. palettaszín lesz az, így ennek megfelelően kell a képet / sprite-ot megrajolni.
+6. TVC sprite(ok) mentése gombra exportálásra kerülnek a konvertált sprite-ok.
+
+Az Export BMP-be gomb csak egy extra, hogy a TVC színekre konvertált kép kimenthető legyen és esetleg rajzolóprogramban kézzel javítható legyen még.
+
+

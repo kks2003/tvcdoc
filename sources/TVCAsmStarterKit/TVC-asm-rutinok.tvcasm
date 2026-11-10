@@ -1,0 +1,1191 @@
+﻿                              ; TVC grafikai rutinok és assembly induló forrás - Bertók Zsolt
+                              ; Verzió: 2020.02.16.
+                              ; TVC grafikai programozás doksi: https://www.sbxinvoice.com/others/TVC_Grafika_Gepi_kodban_2019.marc.11.pdf
+
+                              ORG  6639                                    ; TVC programok kezdőcíme
+                              ;{BASIC Header
+                              DB   $0F,$0A,$0,$DD                          ; "10 PRINT" - basic token
+                              DB   ' USR'                                  ; " USR"
+                              DB   $96                                     ; "("
+                              DB   '6659'                                  ; "6659"
+                              DB   $95,$FF                                 ; ")"                         
+                              DB   0,0,0,0,0                               ; így 20 byte a BASIC header, a kód pedig 6659-nél ($1A03) kezdődik
+                              ;}
+                              
+                              JP   INIT                                    ; <- 6659 ($1A03) memóriacím (a BASIC header ezt hívja meg a "10 PRINT USR(6659)" utasítással 
+                              
+                              ;{Konstansok
+                              ;{szín és grafikus mód konstansok
+                              ; Palette színkódok Graphics 2 és Graphincs 4 módokban
+     CLR_BLACK                EQU  0                                       
+     CLR_DARKBLUE             EQU  1                                       
+     CLR_DARKRED              EQU  4                                       
+     CLR_DARKMAGENTA          EQU  5                                       
+     CLR_DARKGREEN            EQU  16                                      
+     CLR_DARKCYAN             EQU  17                                      
+     CLR_DARKYELLOW           EQU  20                                      
+     CLR_GRAY                 EQU  21                                      
+     CLR_BLACK2               EQU  64                                      
+     CLR_BLUE                 EQU  65                                      
+     CLR_RED                  EQU  68                                      
+     CLR_MAGENTA              EQU  69                                      
+     CLR_GREEN                EQU  80                                      
+     CLR_CYAN                 EQU  81                                      
+     CLR_YELLOW               EQU  84                                      
+     CLR_WHITE                EQU  85                                      
+                              ; Color kódok Graphics 16 módban
+     COLOR_BLACK              EQU  0                                       
+     COLOR_DARKBLUE           EQU  1                                       
+     COLOR_DARKRED            EQU  2                                       
+     COLOR_DARKMAGENTA        EQU  3                                       
+     COLOR_DARKGREEN          EQU  4                                       
+     COLOR_DARKCYAN           EQU  5                                       
+     COLOR_DARKYELLOW         EQU  6                                       
+     COLOR_GRAY               EQU  7                                       
+     COLOR_BLACK2             EQU  8                                       
+     COLOR_BLUE               EQU  9                                       
+     COLOR_RED                EQU  10                                      
+     COLOR_MAGENTA            EQU  11                                      
+     COLOR_GREEN              EQU  12                                      
+     COLOR_CYAN               EQU  13                                      
+     COLOR_YELLOW             EQU  14                                      
+     COLOR_WHITE              EQU  15                                      
+                              ; Border color codes (same in all graphics modes)
+     BORDER_BLACK             EQU  0                                       
+     BORDER_DARKBLUE          EQU  2                                       
+     BORDER_DARKRED           EQU  8                                       
+     BORDER_DARKMAGENTA       EQU  10                                      
+     BORDER_DARKGREEN         EQU  32                                      
+     BORDER_DARKCYAN          EQU  34                                      
+     BORDER_DARKYELLOW        EQU  40                                      
+     BORDER_GRAY              EQU  42                                      
+     BORDER_BLACK2            EQU  128                                     
+     BORDER_BLUE              EQU  130                                     
+     BORDER_RED               EQU  136                                     
+     BORDER_MAGENTA           EQU  138                                     
+     BORDER_GREEN             EQU  160                                     
+     BORDER_CYAN              EQU  162                                     
+     BORDER_YELLOW            EQU  168                                     
+     BORDER_WHITE             EQU  170                                     
+                              ; Graphics modes
+     GRAPHICS2                EQU  0                                       
+     GRAPHICS4                EQU  1                                       
+     GRAPHICS16               EQU  2                                       
+                              ;}
+
+                              ;{Keyboard és joystick konstansok
+     KEYBOARD_ROW_SELECT_PORT EQU  3                                       
+     KEY_READ_PORT            EQU  88                                      
+                              ; billentyűzet mátrix                        ;                   |7.bit|6.bit|5.bit|4.bit|3.bit|2.bit|1.bit|0.bit|
+     KEYBOARD_0               EQU  2897                                    ; bill. mátrix 0.sor: 4 ! | 1 ' |  Í  | 6 / | 0 & | 2 " | 3 + | 5 % |
+     KEYBOARD_1               EQU  2898                                    ; bill. mátrix 1.sor: 7 = |  Ö  |  Ó  | É # |  Ü  | 9 ) | 8 ( | ^ ~ |        
+     KEYBOARD_2               EQU  2899                                    ; bill. mátrix 2.sor:  R  |  Q  | @ ' |  Z  | ; $ |  W  |  E  |  T  |
+     KEYBOARD_3               EQU  2900                                    ; bill. mátrix 3.sor:  U  |  P  |  Ú  | [ { |  Ő  |  O  |  I  | ] } |
+     KEYBOARD_4               EQU  2901                                    ; bill. mátrix 4.sor:  F  |  A  | < > |  H  | \ | |  S  |  D  |  G  |
+     KEYBOARD_5               EQU  2902                                    ; bill. mátrix 5.sor:  J  |  É  |  Ü  | Ret |  Á  |  L  |  K  | Del |
+     KEYBOARD_6               EQU  2903                                    ; bill. mátrix 6.sor:  V  |  Y  |Lock |  N  |Shift|  X  |  C  |  B  |
+     KEYBOARD_7               EQU  2904                                    ; bill. mátrix 7.sor:  M  |  =  |Space|Ctrl | Esc | : . | ? , | Alt |
+     JOY1_STATE               EQU  2905                                    ; bill. mátrix 8.sor:  -  |Left |Right| Acc |Fire |Down | Up  | Ins |
+     JOY2_STATE               EQU  2906                                    ; bill. mátrix 9.sor:  -  |Left |Right| Acc |Fire |Down | Up  |  -  |     
+                              ; Joystick irány értékek a mátrixban
+     JOY_LEFT                 EQU  64                                      
+     JOY_RIGHT                EQU  32                                      
+     JOY_DOWN                 EQU  4                                       
+     JOY_UP                   EQU  2                                       
+     JOY_FIRE                 EQU  8                                       
+                              ; Billentyűzet értékek a mátrixban (néhány példa, de a fenti billentyűzet mátrixból bármelyik gomb meghatározható)
+     KEY_DEL                  EQU  1                                       
+     KEY_ESC                  EQU  8                                       
+     KEY_RETURN               EQU  16                                      
+     KEY_SPACE                EQU  32                                      
+     KEY_S                    EQU  4                                       
+     KEY_F                    EQU  128                                     
+     KEY_Z                    EQU  16                                      
+     KEY_V                    EQU  128                                     
+     KEY_1                    EQU  64                                      
+     KEY_2                    EQU  4                                       
+     KEY_LONG_I               EQU  32                                      
+                              ;}
+
+                              ;{CRTC 6845 konstansok
+     CRTC_REG_PORT            EQU  $70                                     ; CRTC regiszter kiválasztó port                           
+     CRTC_DATA_PORT           EQU  $71                                     ; CRTC regiszter adat port                    
+     CRTC_SCREEN_CHAR_LINES   EQU  6                                       ; CRTC megjelenített karaktersorok száma a képernyőn
+     CRTC_V_SYNC_POS          EQU  7                                       ; CRTC függőleges szinkronpozíció - 1
+     CRTC_CUR_START_CHAR      EQU  10                                      ; CRTC cursor-megszakítás kezdő karaktere a sorban (számolása: a függőleges pozíció (Y) 4-el történő osztásának a maradéka)
+     CRTC_CUR_END_CHAR        EQU  11                                      ; CRTC cursor-megszakítás befejező karaktere a sorban (ugyanazt kell kiküldeni rá, mint a CRTC_CUR_START_CHAR-ra)
+     CRTC_SCREEN_START_HI     EQU  12                                      ; CRTC megjelenítés kezdőcím felső byte (kezdőcím: 0 - 255*64 -> 255 sor, soronként 64 byte; alapértelmezett értéke: 0)
+     CRTC_SCREEN_START_LO     EQU  13                                      ; CRTC megjelenítés kezdőcím alsó byte
+     CRTC_CURSOR_POS_HI       EQU  14                                      ; CRTC cursor-megszakítás pozíció felső byte (High)
+     CRTC_CURSOR_POS_LO       EQU  15                                      ; CRTC cursor-megszakítás pozíció alsó byte (Low)
+                              ;}
+                              
+                         	  ;{System változó és konstansok
+                              ; Screen
+     VRAM_START_ADDR          EQU  $8000                                   ; VIDEORAM kezdőcím - U2: 32768 ($8000)     
+     SCREEN_WIDTH             EQU  64                                      ; képernyő szélessége bájtokban
+     CRTC_CHAR_LINE_LENGTH    EQU  64                                      
+     SCREEN_HEIGHT            EQU  240                                     ; képernyő magassága pixelben
+     P_SAVE                   EQU  3                                       ; memória lapozás memória tükre
+     MEM_PAGES_PORT           EQU  2                                       ; memória lapozás beállítás portja
+     GRAPH_MODE               EQU  $0B13                                   ; GRAPHICS rendszerváltozó - a grafikus mód beállításának memóriacíme (a 6-os port tükre)
+     GRAPHICS_MODE_PORT       EQU  6                                       ; 0-1. bitek: graphics mode - 0: Graphics 2; 1: Graphics 4; 2: Graphics 16
+     BORDER                   EQU  $0B4F                                   ; BORDER rendszerváltozó
+     BORDER_PORT              EQU  $0                                      ; BORDER port
+     SYS_TIME                 EQU  2845                                    ; 16 bites számláló, 20.096 ms-enként növeli a rendszermegszakítás (2845 = $0B1D)
+     PORT_3_MEM_MIRROR        EQU  2833                                    ; a 3-as port tükörképe a memóriában
+     PORT_5_MEM_MIRROR        EQU  2834                                    ; a 5-ös port tükörképe a memóriában
+     PORT_6_MEM_MIRROR        EQU  2835                                    ; a 6-os port tükörképe a memóriában
+                              ; Sound
+     SOUND_PORT_LO            EQU  4                                       ; 0-7. bitek: sound PITCH alsó 8 bit portja                             
+     SOUND_PORT_HI            EQU  5                                       ; 0-3. bitek: sound PITCH felső 4 bit portja        | 4. bit: hang 0-tilt, 1-engedélyez | 5. bit: hang IT 0-tilt, 1-engedélyez | 6-7. bitek: bal-jobb magnó motor vezérlés          
+     SOUND_VOLUME_PORT        EQU  6                                       ; 2-5. bitek: sound VOLUME portja (0-15 értékekkel) | 0-1. bitek: grafikus mód | 6. bit: ??? | 7. bit: nyomtató/STORBE
+     MAX_VOLUME               EQU  15                                      ; maximális hangerő érték
+     SILENT_PITCH             EQU  4095                                    ; a szünet PITCH értéke
+                              ; Text out
+     INK_COLOR                EQU  2893                                    ; tintaszín rendszerváltozó memóriacíme
+     PAPER_COLOR              EQU  2894                                    ; háttérszín rendszerváltozó memóriacíme
+     BORDER_COLOR             EQU  2895                                    ; keretszín rendszerváltozó memóriacíme
+     TEXT_V_FLAG              EQU  2896                                    ; karakter felülírás flag - 0: felülírás; 1: színtelen tinta; 2: átlátszó papír; 3: nincs felülírás
+                              ; TEXT_V_FLAG lehetséges értékei
+     TEXT_OVERWRITE           EQU  0                                       
+     TRANSPARENT_INK          EQU  1                                       
+     TRANSPARENT_PAPER        EQU  2                                       
+     TEXT_NO_OVERWRITE        EQU  3                                       
+                              ; Interrupt
+     SYS_IT_START_ADDR        EQU  56                                      ; System Interrupt Handler kezdőcíme a memóriában (U0 page)
+     SYS_IT_FLAG              EQU  2848                                    ; IT megszakítás futását jelző flag memóriacíme (fut: 255; nem fut: 0)
+     SYS_IT_PORT              EQU  7                                       ; Cursor / Hang interrupt törlés port
+     SYS_IT_REQUEST_PORT      EQU  89                                      ; Függőben levő IT kérések. 4-0 bitek: Cursor/Hang | Csatolo 3 | Csatolo 2 | Csatolo 1 | Csatolo 0
+                         	  ; bool
+     TRUE                     EQU  1                                       
+     FALSE                    EQU  0                                       
+                         	  ;}                                                                                                                       
+
+                              ;{Sprite konstansok
+     SPRITE_HEIGHT            EQU  32                                      ; sprite magassága pixelekben
+     SPRITE_WIDTH             EQU  8                                       ; sprite széálessége bájtokban     
+                              ;}
+                              ;}
+                              
+                         	  ;{Változók
+                              ; hanghoz
+     SOUND_PLAYING            DB   0                                       ; 1 (TRUE): lejátszás folyik; 0 (FALSE): nincs lejátszás     
+     SOUND_PORT_HI_MASK       DB   0                                       ; maszk a Pitch felső 4 bitjének kiküldéshez a SOUND_PORT_HI-ra
+     SOUND_PITCH_1            DW   0                                       ; zene 1. szólam frekvencia érték
+     SOUND_PITCH_2            DW   0                                       ; zene 2. szólam frekvencia érték
+     SOUND_VOLUME             DB   0                                       ; hangerő     
+     SOUND_DURATION           DB   0                                       ; aktuális hang hossza
+     IS_MUSIC_ON              DB   1                                       ; zene lejátszás be van-e kapcsolva - TRUE: igen; FALSE: nem      
+     MUSIC_POS                DW   0                                       ; zene aktuális pozíciójára mutat a zene adatokban
+     MUSIC_VOLUME             DB   10                                      ; a zenelejátszás hangereje (0 a csönd, 15 a max hangerő)
+     MUSIC_DECAY_ON           DB   0                                       ; hang lecsengés - TRUE(1): bekapcsolva; FALSE(0): kikapcsolva          
+     MUSIC_CURR_VOLUME        DB   0                                       ; a zenelejátszás aktuális hangereje visszhanghoz          
+                              ; átmeneti tárolók grafikai rutinokhoz
+     SP_REG                   DW   0                                       ; SP regiszter átmeneti tárolására
+     NEW_LINE_BYTES           DW   0                                       
+                              ; scroll offset
+     CRTC_SCREEN_OFFSET       DW   0                                       ; ez a CRTC hardware scroll és a CURSOR_IT pos számlálója egyben     
+                              ; sprite változók
+     SPRITE_POS               DW   VRAM_START_ADDR+SCREEN_WIDTH*104+28     ; sprite pozíciója a képernyőn: 104. sor. 28 byte     
+     SPRITE_BG_POS            DW   SPRITE_POS                              ; sprite elmentett hátterének VIDEORAM kezdőcíme.
+     SPRITE_X_POS             DB   28                                      ; Sprite vízszintes pozíciója (0-63 közötti értéke lehet)     
+                              ;}
+                              
+                              ;{Init
+                              ; induláskori inicializálások
+     INIT                     LD   C,GRAPHICS16                            ; C = Graphics 16
+                              RST  $30                                     ; $30 system call                              
+                              DB   $4                                      ; set VMODE
+                              ; Border beállítása
+                              LD   A,BORDER_BLACK                          
+                              LD   (BORDER),A                              ; keret színének beállítása
+                              ; Hang és hang IT kikapcsolása
+                              CALL SOUND_OFF                               
+                              ; Saját megszakításkezelő aktiválása
+                              CALL SET_SELF_INTERRUPT                      
+                              ; VIDEORAM belapozása
+                              CALL SET_VID_ON                              
+                              ; kitömörítjük a háttérképet a VIDEORAM-ba, azaz a képernyőre
+                              LD   HL,BG_PIC_ZX7                           
+                              LD   DE,VRAM_START_ADDR                      
+                              CALL ZX7_DECOMPRESS                          
+                              ; sprite képernyő pozíció beállítása
+                              LD   HL,VRAM_START_ADDR+SCREEN_WIDTH*104+28  
+                              LD   (SPRITE_POS),HL                         
+                              LD   (SPRITE_BG_POS),HL                      
+                              ; sprite hátterének elmentése, mivel a kirakó rutinunk olyan, 
+                              ; hogy először visszarakja az elmentett hátteret, utána teszi ki a sprite-ot                                                        
+                              CALL SAVE_SPRITE_BACKGROUND                  
+                              ; sprite első kirakása
+                              CALL DRAW_SPRITE                             
+                              ; zenelejátszás indítása
+                              CALL START_MUSIC                             
+                              ;} // Init
+                              
+                              ;{MAIN_LOOP
+                              ; főciklus, amiben az aktív joystick irányoknak megfelelően csinálunk valamit
+     MAIN_LOOP                LD   A,(JOY1_STATE)                          ; beolvassuk a #1 joystick állapot bájtot
+                              HALT                                         ; várakozás a cursor-megszakításra                              
+                              ; joystick lefelé írány: felfelé scroll                                                                
+                              CP   JOY_UP                                  ; Joy1 fel irány le van nyomva?
+                              CALL Z,SCROLL_UP                             ; Joy1 fel nyomva van, scrollozunk felfelé
+                              ; joystick lefelé írány: lefelé scroll
+                              LD   A,(JOY1_STATE)                          
+                              CP   JOY_DOWN                                ; Joy1 le irány le van nyomva?
+                              CALL Z,SCROLL_DOWN                           ; Joy1 le nyomva van, scrollozunk lefelé
+                              ; joystick bal írány: sprite balra mozgatása
+                              LD   A,(JOY1_STATE)                          
+                              CP   JOY_LEFT                                ; Joy1 balra irány le van nyomva?
+                              CALL Z,SPRITE_MOVE_LEFT                      ; Joy1 balra lenyomva, sprite-ot elmozdítjuk balra
+                              ; joystick jobb írány: sprite jobbra mozgatása
+                              LD   A,(JOY1_STATE)                          
+                              CP   JOY_RIGHT                               ; Joy1 jobbra irány le van nyomva?
+                              CALL Z,SPRITE_MOVE_RIGHT                     ; Joy1 jobbra lenyomva, sprite-ot elmozdítjuk jobbra
+                              ; zene ki-be gomb                              
+                              LD   A,(KEYBOARD_2)                          
+                              CP   KEY_Z                                   ; A Z gomb le van nyomva?
+                              CALL Z,MUSIC_ON_OFF                          ; ha igen, akkor ugrás a zene ki-be kapcsolására                              
+                              ; zene lejátszás
+                              CALL PLAY_MUSIC                              
+                              JP   MAIN_LOOP                               ; ezt csináljuk végtelen ciklusban 
+                              ;} // MAIN_LOOP
+
+                              ;{SCROLL_UP
+     SCROLL_UP                NOP                                          
+                              ; a sprite pozícióját módosítjuk a scroll-nak megfelelően
+                              LD   HL,(SPRITE_POS)                         
+                              INC  H                                       ; H növelése ugyanaz, mintha HL-hez 256-ot adnánk, ami viszont 4*64, azaz 4 sor
+                              RES  6,H                                     ; Ha a 6. bit 1, akkor 48K fölé ért a címzés, ezért azt töröljük, így mindig 32K-48K között lesz HL értéke
+                              LD   (SPRITE_POS),HL                         
+                              ; a CRTC_SCREEN_OFFSET változót növeljük egy sorral
+                              LD   HL,(CRTC_SCREEN_OFFSET)                 ; Scroll előkészítése -> HL = CRTC_SCREEN_OFFSET változó értéke                              
+                              LD   BC,CRTC_CHAR_LINE_LENGTH                
+                              ADD  HL,BC                                   ; CRTC_SCREEN_OFFSET = CRTC_SCREEN_OFFSET - 64                               
+                              RES  4,H                                     ; ha HL a 4096-os érték fölé kerülne (64 logikai sor * 64 oszlop = 4096) értéket, akkor ezzel nullázzuk
+                              LD   (CRTC_SCREEN_OFFSET),HL                 ; az új érték elmentése                                                                                      
+                              ; a új képernyőpozíció beállítása, ami a scrollozást végzi                                                                                                                      
+                              CALL SET_CRTC_SCREEN_START                   ; CRTC képernyő kezdőpozíció beállítása - ez mozdítja el a képernyőt
+                              CALL SET_CURSOR_IT_POS                       ; Cursor-megszakítás elmozdítása a CRTC_SCREEN_OFFSET értékével
+                              ; kiteszük a sprite-ot az eredeti helyére, mivel a scroll elmozdította a képernyőn
+                              CALL DRAW_SPRITE                             
+                              RET                                          
+                              ;}
+
+                              ;{SCROLL_DOWN
+     SCROLL_DOWN              NOP                                          
+                              ; a sprite pozícióját módosítjuk a scroll-nak megfelelően
+                              LD   HL,(SPRITE_POS)                         
+                              DEC  H                                       ; H csökkentése ugyanaz, mintha HL-ből 256-ot kivonnánk, ami viszont 4*64, azaz 4 sor
+                              SET  7,H                                     ; Beállítjuk a 7. bitet, hogy HL értéke ne kerülhessen 32K alá a csökkentés következtében, így nem megy a VIDEORAM alá a címzés
+                              LD   (SPRITE_POS),HL                         
+                              ; a CRTC_SCREEN_OFFSET változót csökkentjük egy sorral
+                              LD   HL,(CRTC_SCREEN_OFFSET)                 ; Scroll előkészítése -> HL = CRTC_SCREEN_OFFSET változó értéke
+                              LD   BC,-CRTC_CHAR_LINE_LENGTH               
+                              ADD  HL,BC                                   ; CRTC_SCREEN_OFFSET = CRTC_SCREEN_OFFSET - 64                               
+                              RES  4,H                                     ; ha HL a 4096-os érték fölé kerülne (64 logikai sor * 64 oszlop = 4096) értéket, akkor ezzel nullázzuk
+                              LD   (CRTC_SCREEN_OFFSET),HL                 ; az új érték elmentése
+                              ; a új képernyőpozíció beállítása, ami a scrollozást végzi                                                            
+                              CALL SET_CRTC_SCREEN_START                   ; CRTC képernyő kezdőpozíció beállítása - ez mozdítja el a képernyőt
+                              CALL SET_CURSOR_IT_POS                       ; Cursor-megszakítás elmozdítása a CRTC_SCREEN_OFFSET értékével
+                              ; kiteszük a sprite-ot az eredeti helyére, mivel a scroll elmozdította a képernyőn
+                              CALL DRAW_SPRITE                             
+                              RET                                          
+                              ;}
+
+                              ;{SPRITE_MOVE_LEFT
+                              ; sprite mozgatása balra
+     SPRITE_MOVE_LEFT         LD   A,(SPRITE_X_POS)                        
+                              OR   A                                       ; A == 0? ->  SPRITE_X_POS == 0?                              
+                              RET  Z                                       ; ha igen, akkor nem mozgathatjuk tovább balra, így visszatértünk a hívóhoz
+                              DEC  A                                       
+                              LD   (SPRITE_X_POS),A                        ; SPRITE_X_POS = SPRITE_X_POS - 1
+                              ; a sprite VIDEORAM pozícióját is csökkentjük egyel, hogy a épernyőn balra lépjen 1 bájnyit
+                              LD   HL,(SPRITE_POS)                         
+                              DEC  HL                                      ; SPRITE_POS = SPRITE_POS - 1
+                              LD   (SPRITE_POS),HL                         
+                              ; kirakjuk a sprite-ot az új pozícióba                                                           
+                              CALL DRAW_SPRITE                             
+                              RET                                          
+                              ;}
+
+                              ;{SPRITE_MOVE_RIGHT
+                              ; sprite mozgatása jobbra
+     SPRITE_MOVE_RIGHT        LD   A,(SPRITE_X_POS)                        
+                              CP   SCREEN_WIDTH-SPRITE_WIDTH               ; SPRITE_X_POS >= a képernyő szélesség mínusz a sprite szélessége                              
+                              RET  NC                                      ; ha igen, akkor a képrnyő jobb széllén van, így visszatértünk a hívóhoz
+                              INC  A                                       
+                              LD   (SPRITE_X_POS),A                        ; SPRITE_X_POS = SPRITE_X_POS + 1
+                              ; a sprite VIDEORAM pozícióját is növeljük egyel, hogy a épernyőn jobbra lépjen 1 bájnyit
+                              LD   HL,(SPRITE_POS)                         
+                              INC  HL                                      ; SPRITE_POS = SPRITE_POS + 1                              
+                              LD   (SPRITE_POS),HL                         
+                              ; kirakjuk a sprite-ot az új pozícióba                                                            
+                              CALL DRAW_SPRITE                             
+                              RET                                          
+                              ;}
+                              
+                              ;{Segédrutinok
+
+                              ;{SET_VID_ON
+                              ; VIDEORAM belapozása az U2 helyére, azaz $8000-ra, VRAM_START_ADDR konstans értékére
+     SET_VID_ON               LD   A,$90                                   ; $90: U0,U1,VID,U3
+                              LD   (P_SAVE),A                              ; put to P_SAVE system variable
+                              OUT  (MEM_PAGES_PORT),A                      ; send to port
+                              RET                                          ; back to caller
+                              ;}                                                            					          
+
+                              ;{SET_64K_RAM
+                              ; a teljes 64K, azaz U0,U1,U2,U3 memóriakiosztás belapozása - ilyenkor a VIDEORAM nem érhető el!
+     SET_64K_RAM              LD   A,$B0                                   ; $B0: U0,U1,U2,U3     
+                              LD   (P_SAVE),A                              ; put to P_SAVE system variable
+                              OUT  (MEM_PAGES_PORT),A                      ; send to port
+                              RET                                          ; back to caller
+                              ;}                              
+
+                              ;{NUM_TO_STR
+                              ; szám (word) átkonvertálása string-gé
+                              ; Paraméterek: HL: a konvertálandó szám, DE: 5 bájtnyi character tömbre mutat, amibe a konvertált szám kerül
+     NUM_TO_STR               LD   BC,-10000*1                             
+                              CALL NUM_CONVERT_ONE                         
+                              LD   BC,-1000*1                              
+                              CALL NUM_CONVERT_ONE                         
+                              LD   BC,-100*1                               
+                              CALL NUM_CONVERT_ONE                         
+                              LD   BC,-10*1                                
+                              CALL NUM_CONVERT_ONE                         
+                              XOR  A                                       ; A = 0                              
+                              DEC  A                                       ; A = -1
+                              LD   C,A                                     ; C = -1                              
+     NUM_CONVERT_ONE          LD   A,48-1                                  ; A = "0"-1
+     NUM_CONVERT_TWO          INC  A                                       
+                              ADD  HL,BC                                   
+                              JR   C,NUM_CONVERT_TWO                       
+                              PUSH BC                                      
+                              PUSH AF                                      
+                              LD   A,B                                     
+                              CPL                                          
+                              LD   B,A                                     
+                              LD   A,C                                     
+                              CPL                                          
+                              LD   C,A                                     
+                              INC  BC                                      
+                              CALL C,NUM_CONVERT_CARRY                     
+                              POP  AF                                      
+                              ADD  HL,BC                                   
+                              POP  BC                                      
+                              LD   (DE),A                                  
+                              INC  DE                                      
+                              RET                                          
+     NUM_CONVERT_CARRY        DEC  BC                                      
+                              RET                                          
+                              ;} // NUM_TO_STR                                                                                                 
+
+                              ;{ZX7_DECOMPRESS
+                              ; ZX7 tömörítés kitömörítő rutinja
+                              ; paraméter: HL -> ZX7 tömörített adat; DE -> kitömörített adat címe
+     ZX7_DECOMPRESS           NOP                                          
+     DZX7STANDARD             LD   A,$80                                   
+     COPYBYTELOOPEV           LDI                                          ; copy literal byte
+     MAINLOOPEV               ADD  A,A                                     ; check next bit
+                              JR   Z,LOADBITS1                             ; no more bits left?
+                              JR   C,LENSIZESTARTOD                        ; next bit indicates either literal or sequence
+                              
+     COPYBYTELOOPOD           LDI                                          ; copy literal byte
+     MAINLOOPOD               ADD  A,A                                     ; check next bit
+                              JR   NC,COPYBYTELOOPEV                       ; next bit indicates either literal or sequence
+                              ; determine number of bits used for length (Elias gamma coding)
+     LENSIZESTARTEV           PUSH DE                                      
+                              LD   BC,1                                    
+                              LD   D,B                                     
+     LENSIZELOOPEV            INC  D                                       
+                              ADD  A,A                                     ; check next bit
+                              JR   Z,LOADBITS2EV                           ; no more bits left?
+                              JR   NC,LENSIZELOOPEV                        
+                              JP   LENVALUESTARTEV                         
+                              ; determine number of bits used for length (Elias gamma coding)
+     LENSIZESTARTOD           PUSH DE                                      
+                              LD   BC,1                                    
+                              LD   D,B                                     
+     LENSIZELOOPOD            INC  D                                       
+                              ADD  A,A                                     ; check next bit
+                              JR   Z,LOADBITS2OD                           ; no more bits left?
+                              JR   NC,LENSIZELOOPOD                        
+                              JP   LENVALUESTARTOD                         
+                              ; determine length
+     LENVALUELOOPEV           ADD  A,A                                     ; check next bit
+                              JR   Z,LOADBITS3EV                           ; no more bits left?
+                              RL   C                                       
+                              RL   B                                       
+                              JR   C,EXITEV                                ; check end marker
+     LENVALUESTARTEV          DEC  D                                       
+                              JR   NZ,LENVALUELOOPEV                       
+                              INC  BC                                      ; adjust length
+                              ; determine offset
+     OFFSETSTARTOD            LD   E,(HL)                                  ; load offset flag (1 bit) + offset value (7 bits)
+                              INC  HL                                      
+                              SLL  E                                       ; opcode for undocumented instruction "SLL E" aka "SLS E"
+                              JR   NC,OFFSETENDOD                          ; if offset flag is set,load 4 extra bits
+                              ADD  A,A                                     ; check next bit
+                              RL   D                                       ; insert first bit into D
+                              ADD  A,A                                     ; check next bit
+                              JR   Z,LOADBITS4                             ; no more bits left?
+                              RL   D                                       ; insert second bit into D
+                              ADD  A,A                                     ; check next bit
+                              RL   D                                       ; insert third bit into D
+                              ADD  A,A                                     ; check next bit
+                              JR   Z,LOADBITS5                             ; no more bits left?
+                              CCF                                          
+                              JR   C,OFFSETENDOD                           
+     OFFSETINCOD              INC  D                                       ; equivalent to adding 128 to DE
+     OFFSETENDOD              RR   E                                       ; insert inverted fourth bit into E
+                              ; copy previous sequence
+                              EX   (SP),HL                                 ; store source,restore destination
+                              PUSH HL                                      ; store destination
+                              SBC  HL,DE                                   ; HL = destination - offset - 1
+                              POP  DE                                      ; DE = destination
+                              LDIR                                         
+                              POP  HL                                      ; restore source address (compressed data)
+                              JP   MAINLOOPOD                              
+                              
+     LOADBITS1                LD   A,(HL)                                  ; load another group of 8 bits
+                              INC  HL                                      
+                              RLA                                          
+                              JR   C,LENSIZESTARTOD                        ; next bit indicates either literal or sequence
+                              JP   COPYBYTELOOPOD                          
+                              
+     LOADBITS2EV              LD   A,(HL)                                  ; load another group of 8 bits
+                              INC  HL                                      
+                              RLA                                          
+                              JR   NC,LENSIZELOOPEV                        
+                              JP   LENVALUESTARTEV                         
+                              
+     LOADBITS2OD              LD   A,(HL)                                  ; load another group of 8 bits
+                              INC  HL                                      
+                              RLA                                          
+                              JR   NC,LENSIZELOOPOD                        
+                              JP   LENVALUESTARTOD                         
+                              
+     LOADBITS3EV              LD   A,(HL)                                  ; load another group of 8 bits
+                              INC  HL                                      
+                              RLA                                          
+                              RL   C                                       
+                              RL   B                                       
+                              JP   NC,LENVALUESTARTEV                      ; check end marker
+     EXITEV                   POP  DE                                      
+                              RET                                          
+                              
+     LOADBITS4                LD   A,(HL)                                  ; load another group of 8 bits
+                              INC  HL                                      
+                              RLA                                          
+                              RL   D                                       ; insert second bit into D
+                              ADD  A,A                                     ; check next bit
+                              RL   D                                       ; insert third bit into D
+                              ADD  A,A                                     ; check next bit
+                              CCF                                          
+                              JR   C,OFFSETENDOD                           
+                              JP   OFFSETINCOD                             
+                              
+     LOADBITS5                LD   A,(HL)                                  ; load another group of 8 bits
+                              INC  HL                                      
+                              RLA                                          
+                              CCF                                          
+                              JR   C,OFFSETENDOD                           
+                              JP   OFFSETINCOD                             
+                              ; determine length
+     LENVALUELOOPOD           ADD  A,A                                     ; check next bit
+                              JR   Z,LOADBITS3OD                           ; no more bits left?
+                              RL   C                                       
+                              RL   B                                       
+                              JR   C,EXITOD                                ; check end marker
+     LENVALUESTARTOD          DEC  D                                       
+                              JR   NZ,LENVALUELOOPOD                       
+                              INC  BC                                      ; adjust length                              
+                              ; determine offset
+     OFFSETSTARTEV            LD   E,(HL)                                  ; load offset flag (1 bit) + offset value (7 bits)
+                              INC  HL                                      
+                              SLL  E                                       ; opcode for undocumented instruction "SLL E" aka "SLS E"
+                              JR   NC,OFFSETENDEV                          ; if offset flag is set,load 4 extra bits
+                              ADD  A,A                                     ; check next bit
+                              JR   Z,LOADBITS6                             ; no more bits left?
+                              RL   D                                       ; insert first bit into D
+                              ADD  A,A                                     ; check next bit
+                              RL   D                                       ; insert second bit into D
+                              ADD  A,A                                     ; check next bit
+                              JR   Z,LOADBITS7                             ; no more bits left?
+                              RL   D                                       ; insert third bit into D
+                              ADD  A,A                                     ; check next bit
+                              CCF                                          
+                              JR   C,OFFSETENDEV                           
+     OFFSETINCEV              INC  D                                       ; equivalent to adding 128 to DE
+     OFFSETENDEV              RR   E                                       ; insert inverted fourth bit into E
+                              ; copy previous sequence
+                              EX   (SP),HL                                 ; store source,restore destination
+                              PUSH HL                                      ; store destination
+                              SBC  HL,DE                                   ; HL = destination - offset - 1
+                              POP  DE                                      ; DE = destination
+                              LDIR                                         
+                              POP  HL                                      ; restore source address (compressed data)
+                              JP   MAINLOOPEV                              
+                              
+     LOADBITS3OD              LD   A,(HL)                                  ; load another group of 8 bits
+                              INC  HL                                      
+                              RLA                                          
+                              RL   C                                       
+                              RL   B                                       
+                              JP   NC,LENVALUESTARTOD                      ; check end marker
+     EXITOD                   POP  DE                                      
+                              RET                                          
+                              
+     LOADBITS6                LD   A,(HL)                                  ; load another group of 8 bits
+                              INC  HL                                      
+                              RLA                                          
+                              RL   D                                       ; insert first bit into D
+                              ADD  A,A                                     ; check next bit
+                              RL   D                                       ; insert second bit into D
+                              ADD  A,A                                     ; check next bit
+                              RL   D                                       ; insert third bit into D
+                              ADD  A,A                                     ; check next bit
+                              CCF                                          
+                              JR   C,OFFSETENDEV                           
+                              JP   OFFSETINCEV                             
+                              
+     LOADBITS7                LD   A,(HL)                                  ; load another group of 8 bits
+                              INC  HL                                      
+                              RLA                                          
+                              RL   D                                       ; insert third bit into D
+                              ADD  A,A                                     ; check next bit
+                              CCF                                          
+                              JR   C,OFFSETENDEV                           
+                              JP   OFFSETINCEV                             
+                              RET                                          
+                              ;} //                                                                                       
+
+                              ;{WaitForAnyKey
+                              ; várakozás egy tetszőleges billentyű lenyomására rendszerhívással
+     WAITFORANYKEY            RST  $30                                     ; $30-as rendszer rutin hívás
+                              DB   $91                                     ; Várakozás billentyű lenyomásra paraméterrel
+                              RET                                          ; vissza a hívóhoz
+                              ;}
+
+                              ;}                         
+
+                              ;{Grafikai segédrutinok
+                              ; képernyő grafikával kapcsolatos általános hívások                                                                           
+                                                            
+					          ;{CLEAR_SCREEN
+                              ; képernyő törlése rendszerhívással
+     CLEAR_SCREEN             RST  $30                                     ; $30-as rendszer rutin hívás                              
+                              DB   $5                                      ; Képernyő törlése paraméterrel 
+                              RET                                          ; vissza a hívóhoz
+                              ;}
+                              
+                              ;{FILL_RECT
+                              ; kitöltött négyzet rajzolása Graphics 4 módban
+                              ; params: HL: VRAM pos; D: szélesség byte-okban, E: magasság pixelben, BC: 64 mínusz szélessség; A: kitöltő minta byte
+     FILL_RECT                LD   IXH,D                                   
+     FILL_RECT_LOOP           LD   D,IXH                                   
+     FILL_RECT_LINE           LD   (HL),A                                  
+                              INC  HL                                      
+                              DEC  D                                       
+                              JP   NZ,FILL_RECT_LINE                       
+                              ADD  HL,BC                                   
+                              DEC  E                                       
+                              JP   NZ,FILL_RECT_LOOP                       
+                              RET                                          
+                              ;}     
+
+                              ;{DRAW_H_LINE
+                              ; paraméterek: HL: VRAM kezdőcím, A: vonal minta, B: vonal hossz bájtokban (1 byte = 2 pixel) 
+     DRAW_H_LINE              LD   (HL),A                                  ; put 2 pixels            
+                              INC  HL                                      ; HL -> next byte
+                              DJNZ DRAW_H_LINE                             ; dec B and jump if not zero 
+                              RET                                          ; return to caller 
+                              ;}
+                              
+                              ;{DRAW_V_LINE
+                              ; paraméterek - HL: VRAM kezdőcím; A: vonal minta; B: vonal hossz pixelekben
+     DRAW_V_LINE              PUSH DE                                      ; save DE to stack
+                              PUSH BC                                      ; save BC to stack                                                  
+                              LD   DE,SCREEN_WIDTH                         ; DE = SCREEN_WIDTH
+                              LD   C,A                                     ; store pattern to C register
+     DRAW_V_LINE_ITER         LD   A,C                                     ; load the pattern to A from C                              
+                              LD   (HL),A                                  ; put byte to screen                              
+                              ADD  HL,DE                                   ; HL -> next line
+                              DJNZ DRAW_V_LINE_ITER                        ; dec B and jump if not zero 
+                              LD   A,C                                     ; load the pattern to A from C
+                              POP  BC                                      ; restore BC from stack                              
+                              POP  DE                                      ; restore DE from stack
+                              RET                                          ; return to caller
+                              ;}   
+
+                              ;{PUT_IMAGE
+                              ; képdarab kirakása. Rövid, de nem a legoptimálisabb kód. Menü, kezdőkép kirajzolására, de nem ciklusban történő hívásra.
+                              ; params: HL -> kép adatok kezdőcíme; DE -> VIDEORAM cím; BC: kép szélessége bájtokban; A: kép magassága pixelekben 
+     PUT_IMAGE                PUSH BC                                      
+                              LDIR                                         ; egy sor kirakása                              
+                              EX   DE,HL                                   
+                              LD   BC,SCREEN_WIDTH                         
+                              ADD  HL,BC                                   
+                              POP  BC                                      
+                              OR   A                                       ; Carrey flag törlése
+                              SBC  HL,BC                                   
+                              EX   DE,HL                                   ; DE -> következő sor címe
+                              DEC  A                                       
+                              JP   NZ,PUT_IMAGE                            
+                              RET                                          
+                              ;}
+
+                              ;{PUT_SPRITE - szimpla felülírós sprite kirakás
+                              ; Paraméterek:
+                              ; HL: sprite kezdőcíme a memóriában
+                              ; DE: VRAM cím, ahová ki szeretnánk tenni a sprite-ot
+                              ; BC: a sprite szélessége bájtokban
+                              ; A : a sprite magassága pixelsorokban                                                                 
+     PUT_SPRITE               PUSH BC                                      ; elrakjuk BC regisztert a verembe
+                              PUSH AF                                      ; elrakjuk AF regisztert a verembe, amiből nekünk A a fontos, hiszen abba van a sprite magassága                                  
+                              LD   A,64                                    ; A = 64
+                              SUB  C                                       ; A = 64 - sprite szélessége byte-okban
+                              LD   C,A                                     ; C = A -> BC = 64 - sprite szélessége byte-okban (mivel B regiszter végig nulla)
+                              LD   (NEW_LINE_BYTES),BC                     ; elmentjük BC-t a NEW_LINE_BYTES változóba. BC: mennyi byte-ot kell majd DE-hez hozzáadni, hogy a következő sorra mutasson egy sornyi sprite kirakása után
+                              POP  AF                                      ; AF-et visszavesszük a veremről, így A regiszer ismét a sprite magasságát tartalmazza pixelsorokban
+                              POP  BC                                      ; BC-t visszavesszük a veremről, BC regiszter ismét a sprite szélességét tartalmazza byte-okban                            
+     PUT_SPRITE_ITER          PUSH BC                                      ; elrakjuk BC-t a veremre, mivel LDIR le fogja csökkenteni nullára, de nekünk kell az értéke a következő ciklusban is (BC = sprite szélessége byte-okban)          
+                              LDIR                                         ; egy sor kirakása a sprite-ból - BC-szer ismétli ezt: HL címről egy byte másolsa a DE címre; INC HL; INC DE; DEC BC
+                              LD   BC,(NEW_LINE_BYTES)                     ; BC = az elején kiszámolt új sor megcímzéséhez szükséges érték                                         
+                              EX   DE,HL                                   ; HL <=> DE (csere)
+                              ADD  HL,BC                                   ; HL = HL + (64 - NEW_LINE_BYTES)
+                              EX   DE,HL                                   ; DE <=> HL (csere vissza, azaz DE = DE + (64 - NEW_LINE_BYTES))                                                          
+                              POP  BC                                      ; BC-t visszavesszük a veremről, BC ismét a sprite szélességét tartalmazza byte-okban
+                              DEC  A                                       ; csökkentjük a kiirandó sorok számát                                                
+                              JP   NZ,PUT_SPRITE_ITER                      ; ha A regiszter még nem nulla, akkor nem raktuk még ki az összes sort, vissza az ciklus elejére                                                  
+                              RET                                          ; visszatérünk a hívóhoz
+                              ;}
+
+                              ;{SAVE_SPRITE_BACKGROUND
+                              ; sprite hátterének elmentése
+     SAVE_SPRITE_BACKGROUND   LD   HL,(SPRITE_POS)                         ; HL = a sprite pozíciója a VRAM-ban
+                              LD   DE,SPRITE_BG_BUFFER                     ; DE = sprite háttér bufferének címe
+                              LD   A,SPRITE_HEIGHT                         ; A  = a sprite magassága pixelsorokban 
+     SAVE_SPRITE_BG_LOOP      LD   BC,SCREEN_WIDTH                         ; BC = SCREEN_WIDTH
+                              LDI                                          ; annyi LDI kell, ahány byte széles a sprite                           
+                              LDI                                          
+                              LDI                                          
+                              LDI                                          
+                              LDI                                          
+                              LDI                                          
+                              LDI                                          
+                              LDI                                          
+                              ADD  HL,BC                                   ; HL = HL + (SCREEN_WIDTH - kirakott byte-ok) -> következő sor a képernyőn
+                              ; RES 6,H csak akkor kell, ha scrollozódik a képernyő
+                              RES  6,H                                     ; Ha a 6. bit 1, akkor 48K fölé ért a címzés, ezért azt töröljük, így mindig 32K-48K között lesz HL értéke                              
+                              DEC  A                                       ; csökkentjük a kiirandó sorok számát (ciklusszámláló)                                                
+                              JP   NZ,SAVE_SPRITE_BG_LOOP                  ; ha nem mentettük el még az összes sort, akkor vissza az elejére
+                              RET                                          
+                              ;}
+                              
+                              ;{DRAW_SPRITE
+                              ; sprite maszkolt kirakása háttér visszarakással, új pozícióból elmentéssel és sprite maszkolt kirakással                              
+     DRAW_SPRITE              LD   HL,SPRITE_BG_BUFFER                     ; sprite háttér-buffer címe                                                            
+                              ;{korábban elmentett háttér visszarakása
+                              LD   DE,(SPRITE_BG_POS)                      ; sprite elmentett hátterének kezdőcíme a VIDEORAM-ban
+                              LD   A,SPRITE_HEIGHT                         
+     DS_RESTORE_BG_LOOP       LD   BC,SCREEN_WIDTH                         ; C  = SCREEN_WIDTH -> BC = SCREEN_WIDTH
+                              LDI                                          ; annyi LDI kell, ahány byte széles a sprite                              
+                              LDI                                          
+                              LDI                                          
+                              LDI                                          
+                              LDI                                          
+                              LDI                                          
+                              LDI                                          
+                              LDI                                          
+                              EX   DE,HL                                   ; HL <=> DE (csere)
+                              ADD  HL,BC                                   ; HL = HL + (SCREEN_WIDTH - kirakott byte-ok) -> következő sor a képernyőn
+                              ; RES 6,H csak akkor kell, ha scroll-ra rakjuk ki a sprite-ot
+                              RES  6,H                                     ; Ha a 6. bit 1, akkor 48K fölé ért a címzés, ezért azt töröljük, így mindig 32K-48K között lesz HL értéke - csak függőleges scrollozás esetén szükséges 
+                              EX   DE,HL                                   ; DE <=> HL (csere vissza) -> DE = következő sor a képernyőn
+                              DEC  A                                       ; csökkentjük a kiirandó sorok számát (ciklusszámláló)                                                
+                              JP   NZ,DS_RESTORE_BG_LOOP                   ; ha nem raktuk még ki az összes sort, akkor kirakás folytatása
+                              ;}
+                              ; sprite hátterének elmentése és maszkolt kirakása egy ciklusban
+                              LD   IX,SPRITE                               ; IX = a sprite címe a memóriában     
+                              LD   DE,SPRITE_MASK                          ; HL = a sprite maszk címe a memóriában                              
+                              LD   HL,(SPRITE_POS)                         ; DE = a sprite aktuális pozíciójának VRAM címe                              
+                              LD   (SPRITE_BG_POS),HL                      ; SPRITE_BG_POS = SPRITE_POS -> a mostani sprite VRAM címre kell majd a hátteret visszarakni
+                              EX   DE,HL                                   ; DE - HL csere -> HL: SPRITE_NASK; DE: SPRITE_POS                              
+                              LD   BC,SPRITE_BG_BUFFER                     ; BC = a hátterét tartalmazó buffer címe                              
+                              LD   IYH,SPRITE_HEIGHT                       ; IYH = sprite magassága pixelben - ennyi sort kell kirakni, ez lesz a sprite kirakó külső ciklusának számlálója                                                                                          
+     SPRITE_DRAW_LOOP         LD   IYL,SPRITE_WIDTH                        ; IYL = ennyi byte-ot kell kirakni a sprite-ból egy sorba, ez a belső ciklus számlálója                              
+     SPRITE_DRAW_LINE_LOOP    LD   A,(DE)                                  ; A = a képernyő aktuális bájtja
+                              LD   (BC),A                                  ; képernyő bájt elmentése a háttér bufferbe                                                                                              
+                              AND  (HL)                                    ; A  = "képernyő bájt" AND "maszk bájt" - kitöröljük a sprite helyét a képernyő bájtban a maszk segítéségével
+                              OR   (IX+0)                                  ; A  OR "sprite bájt" - a sprite bájtot OR művelettel "rákeverjük" az előtörölt képernyő bájtra
+                              LD   (DE),A                                  ; visszatesszük a képernyőpozícióra a "képernyő bájtra rákevert sprite bájtot"
+                              INC  DE                                      ; DE regisztert a következő képernyő bájtra léptetjük                              
+                              INC  HL                                      ; HL regisztert következő sprite mask bájtra léptetjük
+                              INC  BC                                      ; BC növelése, hogy a következő bájtra mutasson a háttér bufferben
+                              INC  IX                                      ; IX regisztert a következő sprite bájtra léptetjük
+                              DEC  IYL                                     ; sprite szélesség ciklusszámláló csökkentése
+                              JP   NZ,SPRITE_DRAW_LINE_LOOP                ; ha még nem raktuk ki az egész sort, akkor folytassuk a sort a következő bájttal
+                              PUSH BC                                      ; BC regiszter értékének lementése a Stack-re
+                              EX   DE,HL                                   ; DE - HL csere                              
+                              LD   BC,SCREEN_WIDTH-SPRITE_WIDTH            ; BC = képernyő szélesség - sprite szélessége
+                              ADD  HL,BC                                   ; HL = HL + (SCREEN_WIDTH - sprite szélessége bájtokban) - a következő sor címe a képernyőn
+                              ; RES 6,H csak akkor kell, ha scroll-ra rakjuk ki a sprite-ot
+                              RES  6,H                                     ; Ha a 6. bit 1, akkor 48K fölé ért a címzés, ezért azt töröljük, így mindig 32K-48K között lesz HL értéke                                                            
+                              EX   DE,HL                                   ; DE - HL csere vissza -> DE-ben van a következő sor címe
+                              POP  BC                                      ; BC regiszter értékének visszaállítása a Stack-ről
+                              DEC  IYH                                     ; sprite magasság ciklusszámláló csökkentése
+                              JP   NZ,SPRITE_DRAW_LOOP                     ; ha még nem raktuk ki a sprite összes sorát, azaz IYH még nem nulla, akkor ugrás a kirakó ciklus elejére                              
+                              RET                                          
+                              ;}
+                            
+                              ;{SET_CRTC_SCREEN_START
+                              ; CRTC képernyő megjelenítés kezdőcímének beállítása. 
+                              ; Paraméter: HL = screen_offset. 0-4095 közötti értéke lehet, mert a CRTC képernyő 64 logikai karaktersorból áll, a sorok pedig 64 karakterből, így 64*64 = 4096
+     SET_CRTC_SCREEN_START    LD   A,CRTC_SCREEN_START_HI                  
+                              OUT  (CRTC_REG_PORT),A                       ; CRTC 12. regiszter (képernyő kezdőcím felső byte) kiválasztása
+                              LD   A,H                                     
+                              OUT  (CRTC_DATA_PORT),A                      ; VRAM megjelenítés kezdőcím felső byte kiküldése a portra
+                              LD   A,CRTC_SCREEN_START_LO                  
+                              OUT  (CRTC_REG_PORT),A                       ; CRTC 13. regiszter (képernyő kezdőcím alsó byte) kiválasztása
+                              LD   A,L                                     
+                              OUT  (CRTC_DATA_PORT),A                      ; VRAM megjelenítés kezdőcím alsó byte kiküldése a portra
+                              RET                                          
+                              ;}
+
+                              ;{SET_CURSOR_IT_POS
+                              ; cursor-megszakítás címének beállítása
+     SET_CURSOR_IT_POS        LD   DE,3839                                 ; a cursor-interrupt pozíció eredeti értéke. Számolása: (Sor DIV 4) * 64 + 63 (original: 3839 -> 239. sor vége)
+                              ADD  HL,DE                                   ; a képernyő eltolással megnövelt érték, amit beállítunk az új cursor-interrupt pozícionak                             
+                              LD   A,CRTC_CURSOR_POS_HI                    
+                              OUT  (CRTC_REG_PORT),A                       ; cursor pos felső byte regiszter kiválasztása 
+                              LD   A,H                                     
+                              OUT  (CRTC_DATA_PORT),A                      ; H-ban levő cursor pos felső byte kiírása
+                              LD   A,CRTC_CURSOR_POS_LO                    
+                              OUT  (CRTC_REG_PORT),A                       ; cursor pos alsó byte regiszter kiválasztása
+                              LD   A,L                                     
+                              OUT  (CRTC_DATA_PORT),A                      ; az L-ben levő cursor pos alsó byte kiírása
+                              RET                                          
+                              ;}                                                            
+
+                              ;{SET_CRTC_256_LINES
+                              ; 256 soros képernyőmód beállítása az eredeti 240 sor helyett
+                              ; Paraméter: HL = screen pos
+     SET_CRTC_256_LINES       LD   A,CRTC_SCREEN_CHAR_LINES                
+                              OUT  (CRTC_REG_PORT),A                       ; CRTC #6 regiszter (karaktersor / kép) kiválasztása
+                              LD   A,64                                    ; 64 * 4 = 256 pixelsor, mivel egy karaktersor 4 pixelsor méretű                                    
+                              OUT  (CRTC_DATA_PORT),A                      ; érték kiküldése az adat portra
+                              LD   A,CRTC_V_SYNC_POS                       
+                              OUT  (CRTC_REG_PORT),A                       ; CRTC #7 regiszter (vízszintes szinkron) kiválasztása
+                              LD   A,69                                    ; a megnövelt képméretnek megfelelő vsync érték (240 sorhoz: 66)
+                              OUT  (CRTC_DATA_PORT),A                      ; érték kiküldése az adat portra
+                              RET                                          
+                              ;}
+
+                              ;} // Grafikai segédrutinok
+
+                              ;{Zene és hang rutinok
+
+                              ;{START_MUSIC
+                              ; zenelejátszás elindítása
+     START_MUSIC              LD   A,(IS_MUSIC_ON)                         
+                              CP   FALSE                                   ; IS_MUSIC_ON == FALSE? (a zene ki van kapcsolva?)
+                              RET  Z                                       
+                              LD   A,TRUE                                  
+                              LD   (MUSIC_DECAY_ON),A                      ; MUSIC_DECAY_ON = TRUE
+                              LD   HL,MUSIC_DATA                           
+                              LD   (MUSIC_POS),HL                          ; MUSIC_POS = MUSIC_DATA -> a zene elejére állás
+     START_MUSIC_INIT         XOR  A                                       
+                              LD   (SOUND_DURATION),A                      ; SOUND_DURATION = 0 -> hanghossz = 0, ennek hatására fogja az első hangot egyből beolvasni a PLAY_MUSIC                              
+                              CALL SOUND_ON                                ; TVC hang bekapcsolása                              
+                              RET                                          ; vissza a hívóhoz
+                              ;}
+
+                              ;{PLAY_MUSIC
+                              ; zene lejátszása (ez másodpercenként 50-szer hívódik meg a főciklusból)
+     PLAY_MUSIC               LD   A,(SOUND_PLAYING)                       
+                              OR   A                                       ; Nincs hanglejátszás? (SOUND_PLAYING == FALSE?)
+                              RET  Z                                       ; ha nincs, akkor visszatérünk
+                              LD   A,(IS_MUSIC_ON)                         
+                              OR   A                                       ; A zene ki van kapcsolva? (IS_MUSIC_ON == FALSE?)
+                              RET  Z                                       ; ha igen, akkor visszatérünk                              
+                              ; hangzás hossz kezelése                              
+                              LD   A,(SOUND_DURATION)                      
+                              OR   A                                       ; SOUND_DURATION == 0?
+                              JP   Z,PLAY_MUSIC_NEXT_NOTE                  ; ha igen, akkor következő hang lejátszása következik
+                              DEC  A                                       ; SOUND_DURATION == SOUND_DURATION - 1
+                              LD   (SOUND_DURATION),A                      
+                              BIT  0,A                                     ; SOUND_DURATION értéke páros szám?
+                              JP   Z,PLAY_MUSIC_2_CHANNEL                  ; ha páros, akkor a 2. csatorna hangját játszuk le
+                              ; 1. csatorna hangjának lejátszása
+                              LD   HL,(SOUND_PITCH_1)                      ; ha páratlan, akkor a 1. csatorna hangját játszuk le
+                              CALL SET_SOUND_PITCH                         ; hang kiadása
+                              RET                                          
+                              ; 2. csatorna hangjának lejátszása
+     PLAY_MUSIC_2_CHANNEL     LD   HL,(SOUND_PITCH_2)                      
+                              CALL SET_SOUND_PITCH                         ; hang kiadása
+                              ; hang lecsengetése
+                              LD   A,(MUSIC_DECAY_ON)                      
+                              CP   TRUE                                    ; hang lecsengés be van kapcsolva?
+                              RET  NZ                                      ; ha nem, akkor készen vagyunk, vissza a hívóhoz                              
+                              LD   A,(MUSIC_CURR_VOLUME)                   
+                              DEC  A                                       ; hangerő csökkentése
+                              RET  Z                                       ; ha nulla, akkor nem lép életbe 
+                              DEC  A                                       ; hangerő csökkentése
+                              RET  Z                                       ; ha nulla, akkor nem lép életbe                              
+                              ; hangerő csökkentése lecsengetéshez
+                              LD   (MUSIC_CURR_VOLUME),A                   ; csökkentett hangerő elmentése         
+                              CALL SET_VOLUME                              ; új hangerő beállítása
+                              RET                                          ; visszatérés                              
+                              ; hang utáni szünet
+     PLAY_MUSIC_NEXT_NOTE     LD   BC,(MUSIC_POS)                          ; BC = MUSIC_POS    
+                              ; 1. csatorna
+                              LD   A,(BC)                                  ; A = 1. csatorna PICTH alsó byte
+                              LD   L,A                                     
+                              INC  BC                                      
+                              LD   A,(BC)                                  ; A = 1. csatorna PITCH felső byte
+                              LD   H,A                                     ; HL = 1. csatorna PITCH értéke
+                              INC  BC                                      
+                              LD   (SOUND_PITCH_1),HL                      
+                              CALL SET_SOUND_PITCH                         ; hang kiadása
+                              LD   A,(MUSIC_VOLUME)                        
+                              LD   (MUSIC_CURR_VOLUME),A                   ; alaphangerő beállítása
+                              CALL SET_VOLUME                              ; új hangerő beállítása                              
+                              ; 2. csatorna hangjának kiolvasása                              
+                              LD   A,(BC)                                  ; A = 2. csatorna PICTH alsó byte
+                              LD   L,A                                     
+                              INC  BC                                      
+                              LD   A,(BC)                                  ; A = 2. csatorna PITCH felső byte
+                              LD   H,A                                     ; HL = 2. csatorna PITCH értéke
+                              INC  BC                                      
+                              ; Szünet hang van a 2. csatornán?
+                              CP   15                                      
+                              JP   NZ,PLAY_MUSIC_SET_PITCH2                
+                              LD   A,L                                     
+                              CP   255                                     ; HL = 4095? (szünet hang?)
+                              JP   NZ,PLAY_MUSIC_SET_PITCH2                ; ha nem, akkor letároljuk
+                              LD   HL,(SOUND_PITCH_1)                      ; ha igen, akkor SOUND_PITCH_2 = SOUND_PITCH_1, hogy ugyanaz szóljon mindkét csatornán, így nem lesz arpeggio-s, tisztán szól majd
+                              JP   PLAY_MUSIC_SET_PITCH2                   
+                              ; 2. csatorna hangját átlépjük, mert ki van kapcsolva
+                              INC  BC                                      
+                              INC  BC                                      
+     PLAY_MUSIC_SET_PITCH2    LD   (SOUND_PITCH_2),HL                      
+                              ; duration                              
+                              LD   A,(BC)                                  ; A = hanghossz értéke (DURATION)  
+                              INC  BC                                      ; kiolvasott hanghossz adat átlépése
+                              OR   A                                       ; DURATION == 0?
+                              JP   Z,RESTART_MUSIC                         ; ha igen, akkor ez a zene vége, ugrunk az újraindításra                                                            
+                              LD   (SOUND_DURATION),A                      ; SOUND_DURATION = A     
+                              LD   (MUSIC_POS),BC                          ; új MUSIC_POS letárolása                                                            
+                              RET                                          ; visszatérés
+                              ; zene újraindítása
+     RESTART_MUSIC            LD   HL,MUSIC_DATA                           ; a játék alatti zenét indítjuk újra
+                              LD   (MUSIC_POS),HL                          ; MUSIC_POS = MUSIC_DATA - a zene eleje                           
+                              LD   A,16                                    ; újrakezdés előtti szünet hossza                            
+                              LD   (SOUND_DURATION),A                      ; SOUND_DURATION = A                                                             
+                              RET                                          
+                              ;} // MUSIC_PLAY
+  
+                              ;{MUSIC_ON_OFF
+                              ; zene ki-bekapcsolása
+     MUSIC_ON_OFF             LD   A,(KEYBOARD_2)                          
+                              AND  KEY_Z                                   
+                              CP   KEY_Z                                   ; a Z gomb le van nyomva?                          
+                              JP   Z,MUSIC_ON_OFF                          ; ha igen, akkor várunk, amíg elengedik
+                              ; Zene ki-be kapcsolása
+                              LD   A,(IS_MUSIC_ON)                         
+                              CP   TRUE                                    ; IS_MUSIC_ON == TRUE? (A zene be van kapcsolva?)                                                             
+                              JP   Z,SET_MUSIC_OFF                         ; ha igen, akkor kikapcsoljuk
+                              ; zene bekapcsolása  
+     SET_MUSIC_ON             XOR  A                                       
+                              LD   (SOUND_DURATION),A                      ; SOUND_DURATION = 0                           
+                              LD   A,TRUE                                  
+                              LD   (IS_MUSIC_ON),A                         ; IS_MUSIC_ON = TRUE                                                                                          
+                              CALL SOUND_ON                                
+                              LD   A,(MUSIC_VOLUME)                        ; hangerő értéke
+                              CALL SET_VOLUME                              ; zene hangerő beállítása
+                              RET                                          
+                              ; zene kikapcsolása
+     SET_MUSIC_OFF            LD   A,FALSE                                 
+                              LD   (IS_MUSIC_ON),A                         ; IS_MUSIC_ON = FALSE
+                              CALL SOUND_OFF                               
+                              RET                                          
+                              ;} // MUSIC_ON_OFF
+
+                              ;{MUSIC_VOLUME_UP
+                              ; zene hangerejének növelése
+     MUSIC_VOLUME_UP          LD   A,(MUSIC_VOLUME)                        
+                              CP   MAX_VOLUME                              
+                              RET  Z                                       
+                              INC  A                                       
+                              LD   (MUSIC_VOLUME),A                        
+                              CALL SET_VOLUME                              
+                              RET                                          
+                              ;}
+
+                              ;{MUSIC_VOLUME_DOWN
+                              ; zene hangerejének csökkentése
+     MUSIC_VOLUME_DOWN        LD   A,(MUSIC_VOLUME)                        
+                              CP   1                                       
+                              RET  Z                                       
+                              DEC  A                                       
+                              LD   (MUSIC_VOLUME),A                        
+                              CALL SET_VOLUME                              
+                              RET                                          
+                              ;}                                                         
+
+                              ;{SOUND_ON
+                              ; TVC hang bekapcsolása 
+     SOUND_ON                 PUSH AF                                      
+                              LD   A,(PORT_5_MEM_MIRROR)                   ; A = port #5 mirror
+                              AND  128+64                                  ; clear lower 6 bits
+                              OR   16                                      ; enable sound sign (#4 bit)
+                              LD   (PORT_5_MEM_MIRROR),A                   ; set new value to system variable
+                              OUT  (SOUND_PORT_HI),A                       ; send new value to port #5
+                              LD   (SOUND_PORT_HI_MASK),A                  ; init SOUND_PORT_HI_MASK
+                              LD   A,TRUE                                  
+                              LD   (SOUND_PLAYING),A                       ; SOUND_PLAYING = True
+                              LD   A,(MUSIC_VOLUME)                        ; hangerő értéke
+                              LD   HL,SILENT_PITCH                         
+                              CALL SET_SOUND_PITCH                         ; "néma" hang kiadása                              
+                              CALL SET_VOLUME                              ; hangerő beállítása
+                              POP  AF                                      
+                              RET                                          ; return to caller
+                              ;}
+
+                              ;{SOUND_OFF
+                              ; TVC hang kikapcsolása
+     SOUND_OFF                PUSH AF                                      
+                              LD   A,(PORT_5_MEM_MIRROR)                   ; A = port #5 mirror
+                              AND  128+64                                  ; clear lower 6 bits (0-3: PITCH; 4:SOUND IT, 5:SOUND SIGN)
+                              LD   (PORT_5_MEM_MIRROR),A                   ; set new value to system variable
+                              OUT  (SOUND_PORT_HI),A                       ; send new value to port #5
+                              XOR  A                                       ; A = 0 (FALSE)
+                              LD   (SOUND_PLAYING),A                       ; SOUND_PLAYING = FALSE                              
+                              POP  AF                                      
+                              RET                                          ; return to caller
+                              ;}
+
+                              ;{SET_VOLUME
+                              ; paraméter: A = VOLUME (0 - 15)
+                              ; TVC hangerő beállítása
+     SET_VOLUME               SLA  A                                       ; rotate left volume bits
+                              SLA  A                                       ; rotate left again
+                              LD   E,A                                     ; L = 2 bits rotated volume
+                              LD   A,(PORT_6_MEM_MIRROR)                   ; A = port #6 mirror
+                              AND  128+64+2+1                              ; clear 2-5. bits in A register
+                              OR   E                                       ; add volume to A register 
+                              LD   (PORT_6_MEM_MIRROR),A                   ; set value to port #6 mirror
+                              OUT  (SOUND_VOLUME_PORT),A                   ; send value to port #6
+                              RET                                          ; return to caller                        
+                              ;}
+
+                              ;{SET_SOUND_PITCH
+                              ; params: HL = sound PITCH
+                              ; hanglejátszás PITCH értékének beállítása
+     SET_SOUND_PITCH          LD   A,L                                     ; A = SOUND_PITCH lower 8 bits
+                              OUT  (SOUND_PORT_LO),A                       ; send to port #4
+                              LD   A,(PORT_5_MEM_MIRROR)                   ; A = port #5 mirror
+                              AND  128+64+32+16                            ; clear lower 4 bits                         
+                              OR   H                                       ; add PITCH hi 4 bits to A register                                                                                                                     
+                              OUT  (SOUND_PORT_HI),A                       ; send value to port #5
+                              RET                                          ; return to caller                         
+                              ;}
+
+                              ;} // Zene és hang rutiok
+
+                              ;{Megszakítás kezelő (INTERRUPT HANDLER)
+                              ; saját megszakításkezelő és a beállítása
+     JUMP_TO_SELF_ITERRUPT    JP   SELF_INTERRUPT                          ; Ezt az utasítást másolva a rendszer megszakítás elejére átirányítódik át a megszakításra a saját rutinra.
+     
+                              ;{SELF_INTERRUPT
+                              ; saját megszakításkezelő
+     SELF_INTERRUPT           DI                                           
+                              ;{ Interrupt init
+                              PUSH AF                                      ; save registers 
+                              PUSH BC                                      
+                              PUSH DE                                      
+                              PUSH HL                                      
+                              LD   A,255                                   
+                              LD   (SYS_IT_FLAG),A                         ; set IT_FLAG (IT is running)
+                              ;}
+                              ;{ Reset cursor/sound IT
+                              IN   A,(SYS_IT_REQUEST_PORT)                 ; get IT source                              
+                              OUT  (SYS_IT_PORT),A                         
+                              ;}
+                              ;{ fill keyboard matrix
+                              LD   A,(PORT_3_MEM_MIRROR)                   ; 0-3 bits: keyboard row select
+                              AND  128+64+32+16                            ; clear 0-3 bits
+                              LD   C,A                                     
+                              LD   HL,KEYBOARD_0                           ; Keyboard matrix start address
+                              LD   B,10                                    ; Keyboard matrix length in bytes                              
+     SET_KEYBOARD_MATRIX_LOOP LD   A,C                                     
+                              OUT  (KEYBOARD_ROW_SELECT_PORT),A            ; select keyboard matrix row
+                              IN   A,(KEY_READ_PORT)                       ; read keyboard matrix row data          
+                              CPL                                          
+                              LD   (HL),A                                  ; copy keyboard matrix row data
+                              INC  HL                                      
+                              INC  C                                       
+                              DJNZ SET_KEYBOARD_MATRIX_LOOP                
+                              ;}
+                              ;{saját kód a megszakításban
+                              ; itt lehetne bármi, amit megszakításból szeretnénk csinálni                              
+                              ;}                                         
+                              ;{ Interrupt finalizing
+                              XOR  A                                       ; A = 0                              
+                              LD   (SYS_IT_FLAG),A                         ; clear IT_FLAG (IT is not running)
+     IT_END                   POP  HL                                      ; restore registers
+                              POP  DE                                      
+                              POP  BC                                      
+                              POP  AF                                      
+                              EI                                           ; enable interrupts
+                              ;}
+                              RET                                          ; return                              
+                              ;} // GAME_INTERRUPT
+
+                              ;{SET_SELF_INTERRUPT
+                              ; megszakításkezelő átállítása a sajátra
+     SET_SELF_INTERRUPT       DI                                           ; disable interrupts
+                              LD   HL,JUMP_TO_SELF_ITERRUPT                ; HL -> JUMP_TO_SELF_ITERRUPT 
+                              LD   DE,SYS_IT_START_ADDR                    ; DE -> System Interrupt Handler starting address
+                              LDI                                          ; copy  
+                              LDI                                          ; 3
+                              LDI                                          ; bytes (what is the "JP SOUND_INTERRUPT" instruction) 
+                              EI                                           ; enable interrupts    
+                              RET                                          
+                              ;} // SET_GAME_INTERRUPT
+
+                              ;} // INTERRUPT HANDLER                                                                         
+
+                              ;{MUSIC_DATA
+                              ; a zene
+                              ; Adatok egymás után: 1. szólam PITCH (2 byte); 2. szólam PITCH (2 byte), DURATION (1 byte) - és ez ismétlődik a záró 4095,4095,0 -ig. A 0 Duration jelzi a zene végét.
+                              ; Clubbed to death (Matrix sound track)                                                           
+     MUSIC_DATA               DB   55,8,255,15,10,206,10,255,15,10,27,12,255,15,10,206,10,255,15,10 
+                              DB   186,12,255,15,10,206,10,255,15,10,27,12,255,15,10,206,10,255,15,10 
+                              DB   21,13,16,9,10,206,10,255,15,10,224,11,255,15,10,206,10,255,15,10 
+                              DB   136,12,255,15,10,206,10,255,15,10,224,11,255,15,10,206,10,255,15,10 
+                              DB   116,9,255,15,10,206,10,255,15,10,27,12,255,15,10,206,10,255,15,10 
+                              DB   103,13,255,15,10,206,10,255,15,10,186,12,255,15,10,206,10,255,15,10 
+                              DB   186,12,86,4,10,43,10,255,15,10,24,11,255,15,10,43,10,255,15,10 
+                              DB   136,12,255,15,10,24,11,255,15,10,21,13,255,15,10,24,11,255,15,10 
+                              DB   156,5,255,15,10,206,10,255,15,10,27,12,255,15,10,206,10,255,15,10 
+                              DB   186,12,255,15,10,27,12,255,15,10,103,13,255,15,10,186,12,255,15,10 
+                              DB   14,14,49,6,10,27,12,255,15,10,186,12,255,15,10,27,12,255,15,10 
+                              DB   140,13,255,15,10,186,12,255,15,10,14,14,255,15,10,186,12,255,15,10 
+                              DB   14,14,210,9,10,27,12,255,15,10,233,12,255,15,10,27,12,255,15,10 
+                              DB   103,13,255,15,10,233,12,255,15,10,209,13,255,15,10,233,12,255,15,10 
+                              DB   209,13,86,4,10,27,12,255,15,10,21,13,255,15,10,209,13,255,15,10 
+                              DB   140,13,255,15,10,27,12,255,15,10,21,13,255,15,10,140,13,255,15,10 
+                              DB   103,13,55,8,10,206,10,255,15,10,27,12,255,15,10,206,10,255,15,10 
+                              DB   186,12,255,15,10,206,10,255,15,10,27,12,255,15,10,206,10,255,15,10 
+                              DB   186,12,86,4,10,43,10,255,15,10,24,11,255,15,10,186,12,255,15,10 
+                              DB   136,12,156,5,10,43,10,255,15,10,206,10,255,15,10,224,11,255,15,10 
+                              DB   27,12,55,8,10,55,8,255,15,10,116,9,255,15,10,206,10,255,15,10 
+                              DB   27,12,255,15,10,206,10,255,15,10,116,9,255,15,10,27,12,255,15,10 
+                              DB   103,13,255,15,10,186,12,255,15,10,14,14,255,15,10,103,13,255,15,10 
+                              DB   93,14,255,15,10,14,14,255,15,10,179,14,255,15,10,93,14,255,15,10 
+                              DB   7,15,55,8,10,206,10,255,15,10,27,12,255,15,10,206,10,255,15,10 
+                              DB   186,12,255,15,10,206,10,255,15,10,27,12,255,15,10,206,10,255,15,10 
+                              DB   21,13,16,9,10,206,10,255,15,10,224,11,255,15,10,206,10,255,15,10 
+                              DB   136,12,232,14,10,206,10,255,15,10,224,11,255,15,10,206,10,255,15,10 
+                              DB   116,9,179,14,10,206,10,139,14,10,27,12,179,14,10,206,10,255,15,10 
+                              DB   103,13,255,15,10,206,10,255,15,10,186,12,255,15,10,206,10,255,15,10 
+                              DB   186,12,86,4,10,43,10,255,15,10,24,11,255,15,10,43,10,255,15,10 
+                              DB   136,12,139,14,10,24,11,255,15,10,21,13,255,15,10,24,11,255,15,10 
+                              DB   93,14,156,5,10,206,10,14,14,10,27,12,255,15,10,206,10,255,15,10 
+                              DB   186,12,255,15,10,27,12,255,15,10,103,13,255,15,10,186,12,255,15,10 
+                              DB   14,14,49,6,10,27,12,255,15,10,186,12,255,15,10,27,12,255,15,10 
+                              DB   140,13,255,15,10,186,12,255,15,10,14,14,255,15,10,186,12,14,14,6 
+                              DB   209,13,140,13,5,14,14,210,9,10,27,12,255,15,10,233,12,255,15,10 
+                              DB   27,12,255,15,10,103,13,255,15,10,233,12,255,15,10,209,13,255,15,10 
+                              DB   233,12,255,15,10,209,13,255,15,10,27,12,255,15,10,21,13,255,15,10 
+                              DB   209,13,255,15,10,140,13,255,15,10,27,12,255,15,10,21,13,255,15,10 
+                              DB   14,14,140,13,6,209,13,140,13,5,103,13,136,12,10,206,10,255,15,10 
+                              DB   27,12,255,15,10,206,10,255,15,10,186,12,255,15,10,206,10,255,15,10 
+                              DB   27,12,255,15,10,206,10,255,15,10,186,12,86,4,10,43,10,255,15,10 
+                              DB   24,11,255,15,10,186,12,255,15,10,136,12,156,5,10,43,10,255,15,10 
+                              DB   206,10,255,15,10,224,11,255,15,10,27,12,55,8,10,55,8,255,15,10 
+                              DB   116,9,255,15,10,206,10,255,15,10,27,12,255,15,10,206,10,255,15,10 
+                              DB   186,12,255,15,10,27,12,255,15,10,103,13,255,15,10,186,12,255,15,10 
+                              DB   14,14,255,15,10,103,13,255,15,10,93,14,255,15,10,14,14,255,15,10 
+                              DB   179,14,255,15,10,93,14,255,15,10,7,15,27,12,18,255,15,255,15,0 
+                              
+                              ;} // MUSIC_DATA     
+                              
+                              ;{Sprite 16x32 pixel (8x32 byte)
+     SPRITE                   DB   0,0,0,0,0,0,0,0                         
+                              DB   0,0,0,0,0,0,0,0                         
+                              DB   0,0,0,0,0,0,0,0                         
+                              DB   0,0,0,0,0,0,0,0                         
+                              DB   0,0,0,0,0,0,0,0                         
+                              DB   0,0,0,0,0,0,0,0                         
+                              DB   0,0,0,0,0,0,0,0                         
+                              DB   0,0,0,0,0,0,0,0                         
+                              DB   0,0,0,0,0,0,0,0                         
+                              DB   0,0,0,0,0,0,0,0                         
+                              DB   0,0,0,0,0,0,0,0                         
+                              DB   0,20,40,0,60,0,0,0                      
+                              DB   0,20,60,20,60,0,0,0                     
+                              DB   0,20,60,60,60,40,0,0                    
+                              DB   0,60,190,125,60,40,0,0                  
+                              DB   0,60,255,125,190,40,0,0                 
+                              DB   0,60,255,125,190,40,0,0                 
+                              DB   0,60,85,40,190,40,0,0                   
+                              DB   0,60,85,40,190,60,0,0                   
+                              DB   0,60,60,60,60,60,40,0                   
+                              DB   20,60,0,20,60,60,40,0                   
+                              DB   20,60,85,0,60,60,40,0                   
+                              DB   20,60,0,0,60,20,40,0                    
+                              DB   20,60,40,0,60,28,40,0                   
+                              DB   20,20,60,60,40,28,40,0                  
+                              DB   20,8,60,60,4,60,0,0                     
+                              DB   20,44,0,0,12,60,0,0                     
+                              DB   0,60,12,12,28,60,0,0                    
+                              DB   0,60,44,12,28,40,0,0                    
+                              DB   0,20,60,12,60,40,0,0                    
+                              DB   0,0,60,60,60,0,0,0                      
+                              DB   0,0,20,60,40,0,0,0                      
+                              
+     SPRITE_MASK              DB   255,170,0,255,255,255,255,255           
+                              DB   255,0,0,85,255,255,255,255              
+                              DB   170,0,0,85,255,170,0,255                
+                              DB   170,0,0,85,255,170,0,85                 
+                              DB   170,0,0,85,255,0,0,85                   
+                              DB   0,0,0,85,255,0,0,0                      
+                              DB   0,0,0,85,255,0,0,0                      
+                              DB   0,0,0,85,255,0,0,0                      
+                              DB   0,0,0,85,255,0,0,0                      
+                              DB   0,0,0,0,0,0,0,0                         
+                              DB   170,0,0,0,0,0,0,0                       
+                              DB   170,0,0,0,0,0,0,0                       
+                              DB   255,0,0,0,0,0,0,0                       
+                              DB   255,0,0,0,0,0,0,85                      
+                              DB   170,0,0,0,0,0,0,85                      
+                              DB   170,0,0,0,0,0,255,255                   
+                              DB   170,0,0,0,0,0,85,255                    
+                              DB   170,0,0,0,0,0,85,255                    
+                              DB   170,0,0,0,0,0,85,255                    
+                              DB   170,0,0,0,0,0,85,255                    
+                              DB   170,0,0,0,0,0,85,255                    
+                              DB   170,0,0,0,0,0,85,255                    
+                              DB   170,0,0,0,0,0,85,255                    
+                              DB   170,0,0,0,0,0,85,255                    
+                              DB   170,0,0,0,0,0,85,255                    
+                              DB   170,0,0,0,0,0,255,255                   
+                              DB   170,0,0,0,0,0,255,255                   
+                              DB   255,0,0,0,0,0,255,255                   
+                              DB   255,0,0,0,0,85,255,255                  
+                              DB   255,170,0,0,0,85,255,255                
+                              DB   255,255,0,0,0,255,255,255               
+                              DB   255,255,170,0,85,255,255,255            
+                              
+     SPRITE_BG_BUFFER         DS   8*32,0                                  ; buffer a sprite háttérének elmentésére     
+                              ;}
+
+                              ;{Tömörített háttérkép
+     BG_PIC_ZX7               INCBIN "BG_PIC.ZX7"                            ; fájlból linkeljük be a tömörített háttérképet     
+                              ;}
+
+                              END
