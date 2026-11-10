@@ -1,0 +1,898 @@
+﻿                                   ORG                 6639                          ; A program kezdőcíme
+;{BASIC Header
+                                   DB                  $0F,$0A,$0,$DD                ; "10 PRINT" - basic token
+                                   DB                  ' USR'                        ; " USR"
+                                   DB                  $96                           ; "("
+                                   DB                  '6659'                        ; "6659"
+                                   DB                  $95,$FF                       ; ")"
+                                   DB                  0,0,0,0,0                     ; 5 db 0, hogy 6659-nél kezdődjön a kód
+                                   
+;******************************************************************
+;Tritone FX
+;port from ZX spectrum to TVC by Béla Szalontai 04'2020
+;3ch beeper engine by utz 09'2015
+;original Tritone code by Shiru 03'2011
+;******************************************************************
+
+                                   DI                                                
+                                   PUSH                IX                            ;preserve IX for return to BASIC
+                                   LD                  (OLDSP),SP                    
+                                   XOR                 A                             ; a = 0
+                                   OUT                 (5),A                         ; Sound IT disabled, sound is OFF
+                                   LD                  HL,MUSICDATA                  
+                                   LD                  (SEQPNTR),HL                  
+                                   
+;******************************************************************
+               RDSEQ               DB                  49                            ; ld sp,xxxx
+               SEQPNTR             DB                  0,0                           
+                                   XOR                 A                             
+                                   POP                 DE                            ;pattern pointer to DE
+                                   OR                  D                             
+                                   LD                  (SEQPNTR),SP                  
+                                   JR                  NZ,RDPTN0                     
+                                   
+                                   JP                  EXIT                          ;uncomment to disable looping
+                                   
+                                   LD                  SP,LOOP                       
+                                   JR                  RDSEQ+3                       
+               EXIT                DB                  49                            ; ld sp,xxxx
+               OLDSP               DB                  0,0                           
+                                   POP                 IX                            
+                                   EI                                                
+                                   RET                                               
+                                   
+                                   
+;******************************************************************
+               RDPTN0              LD                  (PATPNTR),DE                  
+               RDPTN               XOR                 A                             
+	;TODO get keyboard and exit on keypress on TVC
+	;jr nz,exit
+                                   DB                  49                            ; ld sp,xxxx
+               PATPNTR             DB                  0,0                           ;fetch pointer to pattern data                        
+                                   POP                 HL                            ;speed+noise+duty1
+                                   OR                  L                             ;A is already 0 from before	
+                                   JP                  Z,RDSEQ                       
+                                   XOR                 A                             
+                                   BIT                 7,H                           
+                                   JR                  Z,NONOISE                     
+                                   LD                  A,7                           ;rlca
+                                   
+               NONOISE             LD                  (NOISE),A                     
+                                   LD                  A,H                           
+                                   AND                 127                           
+                                   LD                  C,A                           ;timer	
+                                   LD                  B,0                           
+                                   LD                  A,L                           
+                                   LD                  (DUTY1),A                     
+                                   POP                 HL                            ;duties
+                                   LD                  A,H                           
+                                   LD                  (DUTY2),A                     
+                                   LD                  A,L                           
+                                   LD                  (DUTY3),A                     
+                                   POP                 DE                            ;freq3
+                                   EXX                                               
+                                   POP                 BC                            ;freq2	
+                                   POP                 DE                            ;freq1
+                                   POP                 HL                            ;fx table pointer
+                                   LD                  (PATPNTR),SP                  ;preserve data pointer
+                                   LD                  SP,HL                         ;fx table pointer to sp
+                                   LD                  HL,0                          ;reset add counters
+                                   LD                  IX,0                          
+                                   LD                  IY,0                          
+                                   EXX                                               
+                                   LD                  A,60                          
+                                   
+																					;HL - add counter ch1
+																					;DE - base val ch1
+																					;IX - add counter ch2
+																					;BC - base val ch2
+																					;IY - add counter ch2
+																					;DE' - base val ch2
+																					;CB' - timer
+																					;HL' - method jump pointer
+																					;SP - method table pointer
+
+;******************************************************************
+               PLAY                EXX                                               ;4
+                                   OUT                 (6),A                         ;11---ch2: 73t
+                                   LD                  A,0                           ;7	;waste time	
+                                   ADD                 HL,DE                         ;11	;update counter ch1
+                                   LD                  A,H                           ;4
+               NOISE               NOP                                               ;4	;rlca = #07
+                                   LD                  H,A                           ;4
+                                   DB                  254                           ; cp x
+               DUTY1               DB                  128                           ;7
+                                   SBC                 A,A                           ;4
+                                   AND                 60                            ;7
+                                   OUT                 (6),A                         ;11---ch3: 59t
+                                   ADD                 IX,BC                         ;15	;update counter ch2
+                                   LD                  A,IXH                         ;8
+                                   DB                  254                           ;cp x
+               DUTY2               DB                  128                           ;7
+                                   SBC                 A,A                           ;4
+                                   AND                 60                            ;7
+                                   OUT                 (6),A                         ;11---ch1: 52t
+                                   EXX                                               ;4
+                                   ADD                 IY,DE                         ;11	;update counter ch3
+                                   LD                  A,IYH                         ;8
+                                   DB                  254                           ; cp x
+               DUTY3               DB                  128                           ;7
+                                   SBC                 A,A                           ;4
+                                   AND                 60                            ;7
+                                   DJNZ                PLAY                          ;13
+                                   
+																					;184
+
+;******************************************************************
+                                   POP                 HL                            ;get fx jump pointer
+                                   JP                  (HL)                          
+                                   
+               FXNONE              DEC                 SP                            ;no effect
+						;waste some time to prevent slowdowns when actual fx are triggered
+                                   INC                 SP                            
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   
+                                   JP                  RDPTN                         
+                                   
+                                   
+               FXSTOP              DEC                 SP                            ;stop fx table execution
+                                   DEC                 SP                            
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXJUMP              POP                 HL                            ;jump to another fx table position (e.g. loop or jump to another fx table)
+                                   LD                  SP,HL                         
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSETFCH1           DEC                 C                             
+                                   EXX                                               
+                                   POP                 DE                            
+                                   JP                  NZ,PLAY+1                     
+                                   JP                  RDPTN                         
+                                   
+               FXSETFCH1CONT       EXX                                               
+                                   POP                 DE                            
+                                   EXX                                               
+                                   POP                 HL                            
+                                   JP                  (HL)                          
+                                   
+               FXSETFCH2           DEC                 C                             
+                                   EXX                                               
+                                   POP                 BC                            
+                                   JP                  NZ,PLAY+1                     
+                                   JP                  RDPTN                         
+                                   
+               FXSETFCH2CONT       EXX                                               
+                                   POP                 BC                            
+                                   EXX                                               
+                                   POP                 HL                            
+                                   JP                  (HL)                          
+                                   
+               FXSETFCH3           POP                 DE                            
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSETFCH3CONT       POP                 DE                            
+                                   POP                 HL                            
+                                   JP                  (HL)                          
+                                   
+               FXSETFCH12          DEC                 C                             
+                                   EXX                                               
+                                   POP                 DE                            
+                                   POP                 BC                            
+                                   JP                  NZ,PLAY+1                     
+                                   JP                  RDPTN                         
+                                   
+               FXSETFCH12CONT      EXX                                               
+                                   POP                 DE                            
+                                   POP                 BC                            
+                                   EXX                                               
+                                   POP                 HL                            
+                                   JP                  (HL)                          
+                                   
+               FXSETFCH13          EXX                                               
+                                   POP                 DE                            
+                                   EXX                                               
+                                   POP                 DE                            
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSETFCH13CONT      EXX                                               
+                                   POP                 DE                            
+                                   EXX                                               
+                                   POP                 DE                            
+                                   POP                 HL                            
+                                   JP                  (HL)                          
+                                   
+               FXSETFCH123         EXX                                               
+                                   POP                 DE                            
+                                   POP                 BC                            
+                                   EXX                                               
+                                   POP                 DE                            
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSETFCH123CONT     EXX                                               
+                                   POP                 DE                            
+                                   POP                 BC                            
+                                   EXX                                               
+                                   POP                 DE                            
+                                   POP                 HL                            
+                                   JP                  (HL)                          
+                                   
+               FXSETFCH23          EXX                                               
+                                   POP                 BC                            
+                                   EXX                                               
+                                   POP                 DE                            
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSETFCH23CONT      EXX                                               
+                                   POP                 BC                            
+                                   EXX                                               
+                                   POP                 DE                            
+                                   POP                 HL                            
+                                   JP                  (HL)                          
+                                   
+               FXSETDCH1           EX                  AF,AF'
+               
+               
+               
+               
+                                   POP                 AF                            
+                                   LD                  (DUTY1),A                     
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSETDCH2           EX                  AF,AF'
+               
+               
+               
+               
+                                   POP                 AF                            
+                                   LD                  (DUTY2),A                     
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSETDCH3           EX                  AF,AF'
+               
+               
+               
+               
+                                   POP                 AF                            
+                                   LD                  (DUTY3),A                     
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSETDCH12          EX                  AF,AF'
+               
+               
+               
+               
+                                   POP                 HL                            
+                                   LD                  A,H                           
+                                   LD                  (DUTY1),A                     
+                                   LD                  A,L                           
+                                   LD                  (DUTY2),A                     
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSETDCH13          EX                  AF,AF'
+               
+               
+               
+               
+                                   POP                 HL                            
+                                   LD                  A,H                           
+                                   LD                  (DUTY1),A                     
+                                   LD                  A,L                           
+                                   LD                  (DUTY3),A                     
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSETDCH123         EX                  AF,AF'
+               
+               
+               
+               
+                                   POP                 HL                            
+                                   LD                  A,H                           
+                                   LD                  (DUTY1),A                     
+                                   LD                  A,L                           
+                                   LD                  (DUTY2),A                     
+                                   POP                 AF                            
+                                   LD                  (DUTY3),A                     
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSETDCH23          EX                  AF,AF'
+               
+               
+               
+               
+                                   POP                 HL                            
+                                   LD                  A,H                           
+                                   LD                  (DUTY2),A                     
+                                   LD                  A,L                           
+                                   LD                  (DUTY3),A                     
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   DEC                 C                             
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+               FXSTOPNOISE         DEC                 C                             
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   XOR                 A                             
+                                   LD                  (NOISE),A                     
+                                   EXX                                               
+                                   LD                  D,A                           
+                                   LD                  E,A                           
+                                   LD                  H,A                           
+                                   LD                  L,A                           
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   JP                  NZ,PLAY+1                     
+                                   JP                  RDPTN                         
+                                   
+               FXSTOPNOISESETFCH1  EX                  AF,AF'
+               
+               
+               
+               
+                                   XOR                 A                             
+                                   LD                  (NOISE),A                     
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   DEC                 C                             
+                                   EXX                                               
+                                   POP                 DE                            
+                                   JP                  NZ,PLAY+1                     
+                                   JP                  RDPTN                         
+                                   
+               FXSTARTNOISESETFCH1 EX                  AF,AF'
+               
+               
+               
+               
+                                   LD                  A,7                           
+                                   LD                  (NOISE),A                     
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   DEC                 C                             
+                                   EXX                                               
+                                   POP                 DE                            
+                                   JP                  NZ,PLAY+1                     
+                                   JP                  RDPTN                         
+                                   
+               FXSTOPNOISECONT     EX                  AF,AF'
+               
+               
+               
+               
+                                   XOR                 A                             
+                                   LD                  (NOISE),A                     
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   EXX                                               
+                                   LD                  D,A                           
+                                   LD                  E,A                           
+                                   LD                  H,A                           
+                                   LD                  L,A                           
+                                   EXX                                               
+                                   POP                 HL                            
+                                   JP                  (HL)                          
+                                   
+               FXSTARTNOISESETFCH1CONT EX                  AF,AF'
+               
+               
+               
+               
+                                   LD                  A,7                           
+                                   LD                  (NOISE),A                     
+                                   EX                  AF,AF'
+                                   
+                                   
+                                   
+                                   
+                                   EXX                                               
+                                   POP                 DE                            
+                                   EXX                                               
+                                   POP                 HL                            
+                                   JP                  (HL)                          
+                                   
+                                   
+;fxStartNoiseCont
+
+               FXCUTCH1            DEC                 C                             
+                                   EXX                                               
+                                   LD                  DE,0                          
+                                   LD                  H,D                           
+                                   LD                  L,D                           
+                                   JP                  NZ,PLAY+1                     
+                                   JP                  RDPTN                         
+                                   
+               FXCUTCH2            DEC                 C                             
+                                   EXX                                               
+                                   LD                  BC,0                          
+                                   LD                  IX,0                          
+                                   JP                  NZ,PLAY+1                     
+                                   JP                  RDPTN                         
+                                   
+               FXCUTCH3            DEC                 C                             
+                                   LD                  DE,0                          
+                                   LD                  IY,0                          
+                                   JP                  NZ,PLAY                       
+                                   JP                  RDPTN                         
+                                   
+                                   
+               MUSICDATA           DW                  INTRO                         
+                                   DW                  INTROB                        
+                                   DW                  PTN00                         
+                                   DW                  PTN01                         
+                                   
+                                   DW                  PTN02                         
+                                   DW                  PTN02                         
+                                   DW                  PTN03                         
+                                   DW                  PTN02                         
+               LOOP                DW                  PTN04                         
+                                   DW                  PTN04                         
+                                   DW                  PTN05                         
+                                   DW                  PTN06                         
+                                   DW                  0                             
+                                   
+;example note/modulator frequencies
+
+; 	dw #80, #88, #90, #98, #A1, #AB, #B5, #C0, #CB, #D7, #E4, #F2
+; 	dw #100, #10F, #11F, #130, #143, #156, #16A, #180, #196, #1AF, #1C8, #1E3
+; 	dw #200, #21E, #23F, #261, #285, #2AB, #2D4, #2FF, #32D, #35D, #390, #3C7
+; 	dw #400, #43D, #47D, #4C2, #50A, #557, #5A8, #5FE, #65A, #6BA, #721, #78D
+; 	dw #800, #87A, #8FB, #984, #A14, #AAE, #B50, #BFD, #CB3, #D74, #E41, #F1A
+; 	dw #1000, #10F4, #11F6, #1307, #1429, #155C, #16A1, #17F9, #1966, #1AE9, #1C82, #1E34
+; 	dw #2000, #21E7, #23EB, #260E, #2851, #2AB7, #2D41, #2FF2, #32CC, #35D1, #3905, #3C68
+; 	dw #4000, #43CE, #47D6, #4C1C, #50A3, #556E, #5A83, #5FE4, #6598, #6BA3, #7209, #78D1
+; 	dw #8000, #879D, #8FAD, #9838, #A145, #AADC, #B505, #BFC9, #CB30, #D745, #E412, #F1A2
+
+;some noise frequency values:
+;	dw #cd44, #0cba, #0744, #099a, #188b, #18bb, #dd55, #ed66, #c400, #b400, #0143, #c111	
+	
+	
+	;speed+noiseflag/duty1,duty2/3,freq3,freq2,freq1,fx
+	
+	
+               INTRO               DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   
+                                   DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   
+                                   DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   
+                                   DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  38944,32896,0,0,6283,FXTAB3   
+                                   DB                  0                             
+                                   
+               INTROB              DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   
+                                   DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   
+                                   DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   
+                                   DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,0,0,FXTAB1       
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  38944,32896,0,128,6283,FXTAB3 
+                                   DB                  0                             
+                                   
+               PTN00               DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,128,512,FXTAB1   
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  6272,32896,0,128,512,FXTAB1   
+                                   
+                                   DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,128,512,FXTAB1   
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  6272,32896,0,128,512,FXTAB1   
+                                   
+                                   DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,128,512,FXTAB1   
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  6272,32896,0,128,512,FXTAB1   
+                                   
+                                   DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,128,512,FXTAB1   
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  38944,32896,0,128,6283,FXTAB3 
+                                   DB                  0                             
+                                   
+               PTN01               DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,128,512,FXTAB1   
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  6272,32896,0,128,512,FXTAB1   
+                                   
+                                   DW                  6272,32896,2048,0,0,FXTAB2    
+                                   DW                  6272,32896,0,128,512,FXTAB1   
+                                   DW                  39040,32896,2048,0,52548,FXTAB4 
+                                   DW                  6272,32896,0,128,512,FXTAB1   
+                                   
+                                   DW                  6272,32896,0,1024,0,FXTAB5    
+                                   DW                  6272,16512,0,1024,0,FXTAB5    
+                                   DW                  6272,8320,0,1024,0,FXTAB5     
+                                   DW                  6272,4224,0,1024,0,FXTAB5     
+                                   
+                                   DW                  6272,2176,0,1024,0,FXTAB5     
+                                   DW                  6272,4224,0,1024,0,FXTAB5     
+                                   DW                  6272,8320,0,1024,0,FXTAB5     
+                                   DW                  6272,16512,0,1024,0,FXTAB5    
+                                   DB                  0                             
+                                   
+               PTN02               DW                  6272,32896,2048,1024,0,FXTAB6 
+                                   DW                  6272,16512,128,1024,0,FXTAB5  
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  6272,4224,128,1024,0,FXTAB5   
+                                   
+                                   DW                  6272,2176,2048,1024,0,FXTAB6  
+                                   DW                  6272,4224,128,1024,0,FXTAB5   
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  6272,16512,128,1024,0,FXTAB5  
+                                   
+                                   DW                  6272,32896,2048,1024,0,FXTAB6 
+                                   DW                  6272,16512,128,1024,0,FXTAB5  
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  6272,4224,128,1024,0,FXTAB5   
+                                   
+                                   DW                  6272,2176,2048,1024,0,FXTAB6  
+                                   DW                  6272,4224,128,1024,0,FXTAB5   
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  38944,16512,128,1024,6283,FXTAB8 
+                                   DB                  0                             
+                                   
+                                   
+               PTN03               DW                  6272,32896,2048,1367,0,FXTAB6 
+                                   DW                  6272,16512,171,1367,0,FXTAB5  
+                                   DW                  39040,8320,2048,1367,52548,FXTAB7 
+                                   DW                  6272,4224,171,1367,0,FXTAB15  
+                                   
+                                   DW                  6272,2176,2048,1367,0,FXTAB16 
+                                   DW                  6272,4224,171,1367,0,FXTAB15  
+                                   DW                  39040,8320,2048,1367,52548,FXTAB17 
+                                   DW                  6272,16512,171,1367,0,FXTAB15 
+                                   
+                                   DW                  6272,32896,2048,1367,0,FXTAB16
+                                   DW                  6272,16512,171,1367,0,FXTAB15 
+                                   DW                  39040,8320,2048,1367,52548,FXTAB17 
+                                   DW                  6272,4224,171,1367,0,FXTAB15  
+                                   
+                                   DW                  6272,2176,2048,1367,0,FXTAB16 
+                                   DW                  6272,4224,171,1367,0,FXTAB15  
+                                   DW                  39040,8320,2048,1367,52548,FXTAB17 
+                                   DW                  38944,16512,171,1367,6283,FXTAB18 
+                                   DB                  0                             
+                                   
+                                   
+               PTN04               DW                  6272,32896,2048,1024,2048,FXTAB6 
+                                   DW                  6272,16512,128,1024,2048,FXTAB5 
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  6272,4224,128,1024,2048,FXTAB5
+                                   
+                                   DW                  6272,2176,2048,1024,0,FXTAB6  
+                                   DW                  6272,4224,128,1024,0,FXTAB5   
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  6272,16512,128,1024,2048,FXTAB5 
+                                   
+                                   DW                  6272,32896,2048,1024,2734,FXTAB6 
+                                   DW                  6272,16512,128,1024,0,FXTAB5  
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  6272,4224,128,1024,2436,FXTAB5
+                                   
+                                   DW                  6272,2176,2048,1024,2299,FXTAB6 
+                                   DW                  6272,4224,128,1024,2436,FXTAB5
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  38944,16512,128,1024,6283,FXTAB8 
+                                   DB                  0                             
+                                   
+                                   
+               PTN05               DW                  6272,32896,2048,1367,2734,FXTAB6 
+                                   DW                  6272,16512,171,1367,2734,FXTAB5 
+                                   DW                  39040,8320,2048,2734,52548,FXTAB7 
+                                   DW                  6272,4224,171,1367,0,FXTAB15  
+                                   
+                                   DW                  6272,2176,2048,1367,0,FXTAB16 
+                                   DW                  6272,4224,171,1367,0,FXTAB15  
+                                   DW                  39040,8320,2048,1367,52548,FXTAB17 
+                                   DW                  6272,16512,171,1367,2436,FXTAB15 
+                                   
+                                   DW                  6272,32896,2048,1367,2896,FXTAB16 
+                                   DW                  6272,16512,171,1367,0,FXTAB15 
+                                   DW                  39040,8320,2048,1367,52548,FXTAB17 
+                                   DW                  6272,4224,171,1367,2896,FXTAB15 
+                                   
+                                   DW                  6272,2176,2048,1367,2734,FXTAB16 
+                                   DW                  6272,4224,171,1367,2436,FXTAB15 
+                                   DW                  39040,8320,2048,1367,52548,FXTAB17 
+                                   DW                  38944,16512,171,1367,6283,FXTAB18 
+                                   DB                  0                             
+                                   
+               PTN06               DW                  6272,32896,2048,1024,2048,FXTAB6 
+                                   DW                  6272,16512,128,1024,2048,FXTAB5 
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  6272,4224,128,1024,0,FXTAB5   
+                                   
+                                   DW                  6272,2176,2048,1024,0,FXTAB6  
+                                   DW                  6272,4224,128,1024,0,FXTAB5   
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  6272,16512,128,1024,0,FXTAB5  
+                                   
+                                   DW                  6272,32896,2048,1024,0,FXTAB6 
+                                   DW                  6272,16512,128,1024,0,FXTAB5  
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  6272,4224,128,1024,0,FXTAB5   
+                                   
+                                   DW                  6272,2176,2048,1024,0,FXTAB6  
+                                   DW                  6272,4224,128,1024,0,FXTAB5   
+                                   DW                  39040,8320,2048,0,52548,FXTAB7
+                                   DW                  38944,16512,128,1024,6283,FXTAB8 
+                                   DB                  0                             
+                                   
+                                   
+               FXTAB15             DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXSETFCH2,1626                
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXSETFCH2,2048                
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+               FX15LP              DW                  FXSETFCH2,2436                
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+               FX15LP2             DW                  FXSETFCH2,1367                
+                                   DW                  FXJUMP,FXTAB15+2              
+                                   
+                                   
+                                   
+               FXTAB5              DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXSETFCH2,1218                
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXSETFCH2,1534                
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+               FX5LP               DW                  FXSETFCH2,1825                
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+               FX5LP2              DW                  FXSETFCH2,1024                
+                                   DW                  FXJUMP,FXTAB5+2               
+                                   
+               FXTAB16             DW                  FXSETFCH3,1024                
+                                   DW                  FXSETFCH3,512                 
+                                   DW                  FXSETFCH3,256                 
+                                   DW                  FXSETFCH23,1626,192           
+                                   DW                  FXSETFCH3,128                 
+                                   DW                  FXNONE                        
+                                   DW                  FXSETFCH3,64                  
+                                   DW                  FXSETFCH2,2048                
+                                   DW                  FXNONE                        
+                                   DW                  FXCUTCH3                      
+                                   DW                  FXJUMP,FX15LP                 
+                                   
+                                   
+                                   
+               FXTAB6              DW                  FXSETFCH3,1024                
+                                   DW                  FXSETFCH3,512                 
+                                   DW                  FXSETFCH3,256                 
+                                   DW                  FXSETFCH23,1218,192           
+                                   DW                  FXSETFCH3,128                 
+                                   DW                  FXNONE                        
+                                   DW                  FXSETFCH3,64                  
+                                   DW                  FXSETFCH2,1534                
+                                   DW                  FXNONE                        
+                                   DW                  FXCUTCH3                      
+                                   DW                  FXJUMP,FX5LP                  
+                                   
+               FXTAB17             DW                  FXSETFCH3,1024                
+                                   DW                  FXSETFCH3,512                 
+                                   DW                  FXSETFCH3,256                 
+                                   DW                  FXSETFCH23,1626,192           
+                                   DW                  FXSETFCH3,128                 
+                                   DW                  FXSETDCH1,16384               
+                                   DW                  FXSETFCH3,64                  
+                                   DW                  FXSETFCH2,2048                
+                                   DW                  FXSETDCH1,8192                
+                                   DW                  FXCUTCH3                      
+                                   DW                  FXSETDCH1,4096                
+                                   DW                  FXSETFCH2,2436                
+                                   DW                  FXSETDCH1,2048                
+                                   DW                  FXSTOPNOISE                   
+                                   DW                  FXJUMP,FX15LP2                
+                                   
+                                   
+               FXTAB7              DW                  FXSETFCH3,1024                
+                                   DW                  FXSETFCH3,512                 
+                                   DW                  FXSETFCH3,256                 
+                                   DW                  FXSETFCH23,1218,192           
+                                   DW                  FXSETFCH3,128                 
+                                   DW                  FXSETDCH1,16384               
+                                   DW                  FXSETFCH3,64                  
+                                   DW                  FXSETFCH2,1534                
+                                   DW                  FXSETDCH1,8192                
+                                   DW                  FXCUTCH3                      
+                                   DW                  FXSETDCH1,4096                
+                                   DW                  FXSETFCH2,1825                
+                                   DW                  FXSETDCH1,2048                
+                                   DW                  FXSTOPNOISE                   
+                                   DW                  FXJUMP,FX5LP2                 
+                                   
+               FXTAB18             DW                  FXSETFCH3,1024                
+                                   DW                  FXSETFCH3,512                 
+                                   DW                  FXSETFCH3,256                 
+                                   DW                  FXSETFCH23,1626,192           
+                                   DW                  FXSETFCH3,128                 
+                                   DW                  FXSTOPNOISE                   
+                                   DW                  FXSETFCH3,64                  
+                                   DW                  FXSETFCH2,2048                
+                                   DW                  FXNONE                        
+                                   DW                  FXCUTCH3                      
+                                   DW                  FXSTARTNOISESETFCH1,6283      
+                                   DW                  FXSETFCH2,2436                
+                                   DW                  FXNONE                        
+                                   DW                  FXSTOPNOISE                   
+                                   DW                  FXJUMP,FX15LP2                
+                                   
+               FXTAB8              DW                  FXSETFCH3,1024                
+                                   DW                  FXSETFCH3,512                 
+                                   DW                  FXSETFCH3,256                 
+                                   DW                  FXSETFCH23,1218,192           
+                                   DW                  FXSETFCH3,128                 
+                                   DW                  FXSTOPNOISE                   
+                                   DW                  FXSETFCH3,64                  
+                                   DW                  FXSETFCH2,1534                
+                                   DW                  FXNONE                        
+                                   DW                  FXCUTCH3                      
+                                   DW                  FXSTARTNOISESETFCH1,6283      
+                                   DW                  FXSETFCH2,1825                
+                                   DW                  FXNONE                        
+                                   DW                  FXSTOPNOISE                   
+                                   DW                  FXJUMP,FX5LP2                 
+                                   
+                                   
+               FXTAB4              DW                  FXSETFCH3,1024                
+                                   DW                  FXSETFCH3,512                 
+                                   DW                  FXSETFCH3,256                 
+                                   DW                  FXSETFCH3,192                 
+                                   DW                  FXSETFCH3,128                 
+                                   DW                  FXSETDCH1,16384               
+                                   DW                  FXSETFCH3,64                  
+                                   DW                  FXNONE                        
+                                   DW                  FXSETDCH1,8192                
+                                   DW                  FXCUTCH3                      
+                                   DW                  FXSETDCH1,4096                
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXSETDCH1,2048                
+                                   DW                  FXSTOPNOISE                   
+                                   DW                  FXSTOP                        
+                                   
+                                   
+               FXTAB3              DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXSTOPNOISE                   
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXSTARTNOISESETFCH1,6283      
+                                   DW                  FXJUMP,FXTAB3+2               
+                                   
+                                   
+               FXTAB1              DW                  FXSTOP                        
+               
+               FXTAB2              DW                  FXSETFCH3,1024                ;drum
+	;dw fxSetFCh2,2048
+	
+                                   DW                  FXSETFCH3,512                 
+                                   DW                  FXSETFCH3,256                 
+                                   DW                  FXSETFCH3,192                 
+                                   DW                  FXSETFCH3,128                 
+                                   DW                  FXNONE                        
+                                   DW                  FXSETFCH3,64                  
+                                   DW                  FXNONE                        
+                                   DW                  FXNONE                        
+                                   DW                  FXCUTCH3                      
+                                   DW                  FXSTOP                        
+                                   
+                                   END  

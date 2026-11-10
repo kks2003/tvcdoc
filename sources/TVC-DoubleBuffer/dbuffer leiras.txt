@@ -1,0 +1,40 @@
+dbuffer
+BerySoft (Bertók Zsolt), 2020
+
+Ez a kis tesztprogram a dupla bufferes képernyőkezelést valósítja meg 16k VIDEORAM-mal rendelkező gépeken (TVC 32k és TVC 64k).
+
+
+Működése
+--------
+
+A 256 sort is megjeleníteni képes VIDEORAM-ot két, egyenként 128 soros virtuális képernyőként kezeli a program, olyan módon, hogy az 1. képernyő a VIDEORAM első 128 sora, a 2. pedig a második 128 sora.
+
+A CRTC 6845 képernyővezérlő segítségével beállítja a megjelenített képernyő magasságát 128 sorra, valamnint ezt vertikálisan a képernyő közepére is igazítja. Így egyszerre mindig csak az egyik képernyőfél, azaz az egyik 128 soros virtuális képernyő látszik. Eközben a másik képernyő frissíthető, újrarajzolható annélkül, hogy az látszana, villogást okozna a látható képernyőn. A két virtulális képernyő felcserélhető a képernyő kezdőcímének átállításával.
+
+
+Szubrutinok
+-----------
+
+INIT
+
+ez a szubrutin beállítja a grafikus módot (bármelyik grafikus móddal működik), majd megrajzolja a két tesztképernyőt a VIDEORAM alsó és felső 128 sorába. Majd beállítja a 1. virtuális képernyőt aktívnak, végül beállítja 128 sorosra a látható képernyőt.
+
+
+EFFECT_LOOP
+
+ez a tesztprogram főciklusa, amiben egy gombnyomásra váltható a két virtuális képernyő.
+
+
+SET_SCREEN_1
+
+ez a szubrutin állítja be a képernyő kezdőcímét a VIDEORAM elejére, azaz a felső 128 sorra. Ekkor a 1. virtuális képernyő látszik a képernyőn. Ezen kívül a cursor-megszakítás (raster-megszakítás) pozícióját is átállítja a 127. sor végére, hogy az ne legyen a megjelenített képernyőn kívül, mert akkor a megszakítás sosem következne be, így egy HALT utasítás végtelen ciklust eredményezne.
+
+
+SET_SCREEN_2
+
+ez a szubrutin állítja be a képernyő kezdőcímét a VIDEORAM második felére, azaz az alsó 128 sorra. Ekkor a 2. virtuális képernyő látszik a képernyőn. Ezen kívül a cursor-megszakítás (raster-megszakítás) pozícióját is átállítja a 255. sor végére, hogy az ne legyen a megjelenített képernyőn kívül, mert akkor a megszakítás sosem következne be, így egy HALT utasítás végtelen ciklust eredményezne.
+
+
+SET_128_LINES 
+
+ez szubrutin végzi a kezdőbeállításnak azt a részét, amivel a látható képernyőt 128 sorosra állítja, és függőlegesen középre pozícinonálja.

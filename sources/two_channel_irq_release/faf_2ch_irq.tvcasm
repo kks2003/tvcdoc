@@ -1,0 +1,657 @@
+﻿                                        ORG                 6639                          ; A program kezdőcíme
+; BASIC Header
+                                        DB                  $0F,$0A,$0,$DD                ; "10 PRINT" - basic token
+                                        DB                  ' USR'                        ; " USR"
+                                        DB                  $96                           ; "("
+                                        DB                  '6659'                        ; "6659"
+                                        DB                  $95,$FF                       ; ")"
+                                        DB                  0,0,0,0,0                     ; 5 db 0, hogy 6659-nél kezdődjön a kód
+                                        
+;******************************************************************
+; 2 channel MUSIC player for VIDEOTON TVC
+; (c) 2021 by Szalontai Béla (Fast and Force)
+; v1.0 (2021.01.10)
+;******************************************************************
+                                        JP                  MAIN                          
+                                        
+;******************************************************************
+; INTERRUPT HANDLER 
+; Worst Case Execution time: 334 cycle
+; Interrupt Frequency: 4882 Hz
+;******************************************************************
+          #DEFINE SYNC_COUNTER 97
+               CRTC_SYNC_CNT            DB                  SYNC_COUNTER                  
+               CRTC_SYNC_SIG            DB                  255                           ; on CRTC sync reset to 0                      
+               CH1_ACT_DIV              DB                  11                            
+               CH2_ACT_DIV              DB                  18                            
+               
+               IT_HANDLER               PUSH                AF                            ; 11
+                                        PUSH                HL                            ; 11
+                                        
+                                        LD                  HL,CRTC_SYNC_CNT              ; 10       handle CRTC sync signal
+                                        DEC                 (HL)                          ; 11
+                                        JR                  NZ,MIH0                       ; 12
+                                        LD                  A,SYNC_COUNTER                ; 7
+                                        LD                  (HL),A                        ; 7
+                                        XOR                 A                             ; 4
+                                        LD                  (CRTC_SYNC_SIG),A             ; 13		SIGNAL is 0
+                                        
+               MIH0                     LD                  HL,CH1_ACT_DIV                ; 10		Handle Channel 1
+                                        DEC                 (HL)                          ; 11
+                                        JR                  NZ,MIH1                       ; 12
+                                        DB                  62                            ; 7		; LD A,n
+               CH1_DIVIDER              DB                  0                             
+                                        LD                  (HL),A                        ; 7
+                                        LD                  HL,CH1_ACT_VAL                ; 10
+                                        DB                  $3E                           ; 7		; LD A,n
+               CH1_VOLUME               DB                  00                            
+                                        XOR                 (HL)                          ; 7
+                                        LD                  (HL),A                        ; 7		
+                                        
+               MIH1                     LD                  HL,CH2_ACT_DIV                ; 10		Handle Channel 2
+                                        DEC                 (HL)                          ; 11
+                                        JR                  NZ,MIXER                      ; 12
+                                        DB                  $3E                           ; 7		; LD A,n
+               CH2_DIVIDER              DB                  0                             
+                                        LD                  (HL),A                        ; 7
+                                        LD                  HL,CH2_ACT_VAL                ; 10
+                                        DB                  $3E                           ; 7		; LD A,n
+               CH2_VOLUME               DB                  00                            
+                                        XOR                 (HL)                          ; 7
+                                        LD                  (HL),A                        ; 7		
+                                        
+               MIXER                    DB                  $3E                           ; 7		LD A,n (load Channel 1 )
+               CH1_ACT_VAL              DB                  0                             
+                                        DB                  $C6                           ; 7		ADD A,n (add Channel 2)
+               CH2_ACT_VAL              DB                  0                             
+                                        RR                  A                             ; 8		divide by 2
+                                        AND                 60                            ; 7		mask
+                                        OR                  1                             ; 7		must have in 4 color graphics mode
+                                        OUT                 (6),A                         ; 11		write to sound port
+                                        
+                                        POP                 HL                            ; 10
+                                        POP                 AF                            ; 10
+                                        OUT                 (7),A                         ; 11  	ack interrupt
+                                        EI                                                ; 4
+                                        RET                                               ; 10
+                                        
+;******************************************************************
+; INIT MUSIC MIXER INTERRUPT HANDLER
+;******************************************************************
+									
+               START_MUSIC_MIXER        HALT                                              ; wait for a CURSOR IT to be synchronized
+                                        DI                                                ; IT disabled
+                                        LD                  A,10                          ; disable CRTC CURSOR IT
+                                        OUT                 (112),A                       
+                                        LD                  A,35                          
+                                        OUT                 (113),A                       
+                                        LD                  A,$D8                         ; Sound IT counter divider LO
+                                        OUT                 (4),A                         ; (4096 - 40 = 4056 = $0FD8)
+                                        LD                  A,32+15                       ; Sound IT enabled, sound is OFF + divider HI
+                                        OUT                 (5),A                         ; IT frequency = Fsys / 16 / 40 = 4882 Hz
+                                        LD                  A,195                         ; @038h -> JP 1A0A -> Address of IT_HANDLER
+                                        LD                  (56),A                        
+                                        LD                  A,$0A                         ; can be relocated!
+                                        LD                  (57),A                        
+                                        LD                  A,$1A                         
+                                        LD                  (58),A                        ; set the new IT handler
+                                        IN                  A,(91)                        ; reset counter divider
+                                        EI                                                ; enable interrupt
+                                        RET                                               
+                                        
+;******************************************************************
+; RESTORE INTERRUPT HANDLER
+;******************************************************************
+               STOP_MUSIC_MIXER         DI                                                
+                                        LD                  A,10                          ; restore the original interrupt
+                                        OUT                 (112),A                       
+                                        LD                  A,3                           
+                                        OUT                 (113),A                       ; CURSOR IT enabled
+                                        LD                  A,0                           
+                                        OUT                 (4),A                         
+                                        LD                  A,0                           
+                                        OUT                 (5),A                         ; Sound IT disabled, Sound is OFF
+                                        LD                  A,245                         
+                                        LD                  (56),A                        
+                                        LD                  A,62                          
+                                        LD                  (57),A                        
+                                        LD                  A,112                         
+                                        LD                  (58),A                        ; restore old it handler
+                                        EI                                                
+                                        RET                                               
+                                        
+;******************************************************************
+; CUSTOM HALT for CRTC interrupt sync
+;******************************************************************                                   
+               CUSTOM_HALT              LD                  A,(CRTC_SYNC_SIG)             ; MUST BE CALLED
+                                        OR                  A                             ; INSTEAD OF Z80's HALT
+                                        JR                  NZ,CUSTOM_HALT                ; wait for proper numer of cycle
+                                        DEC                 A                             
+                                        LD                  (CRTC_SYNC_SIG),A             ; ack the SIGNAL
+                                        LD                  A,10                          ; restore the original interrupt
+                                        OUT                 (112),A                       
+                                        LD                  A,3                           
+                                        OUT                 (113),A                       ; CURSOR IT enabled                   
+                                        XOR                 A                             
+                                        OUT                 (5),A                         
+                                        HALT                                              ; WAIT for a real CRTC sync
+                                        LD                  A,10                          
+                                        OUT                 (112),A                       
+                                        LD                  A,35                          
+                                        OUT                 (113),A                       ; CURSOR IT disabled
+                                        LD                  A,32+15                       ; Sound IT enabled, sound is OFF
+                                        OUT                 (5),A                         
+                                        RET                                               
+                                        
+;******************************************************************
+; MUSIC PLAYER (MIXER FEEDER) PROGRAM
+; max total cycle: 359
+;******************************************************************   
+               MUSIC_POINTER            DW                  MUSIC                         
+               DURATION                 DB                  1                             
+               
+               MUSIC_PLAYER             LD                  HL,(MUSIC_POINTER)            ; check if the music is finished        
+                                        LD                  A,(HL)                        
+                                        INC                 A                             
+                                        JR                  Z,MUSIC_PLAYER_END            
+                                        LD                  A,(DURATION)                  ; check if the record is finished 
+                                        DEC                 A                             
+                                        LD                  (DURATION),A                  
+                                        JR                  NZ,MUSIC_PLAYER_END           
+                                        INC                 HL                            ; go to next record (5 byte) 
+                                        INC                 HL                            
+                                        INC                 HL                            
+                                        INC                 HL                            
+                                        INC                 HL                            
+                                        LD                  (MUSIC_POINTER),HL            
+                                        LD                  A,(HL)                        ; load music record 
+                                        LD                  (CH1_DIVIDER),A               ; channel 1 freq divider
+                                        INC                 HL                            
+                                        LD                  A,(HL)                        
+                                        LD                  (CH2_DIVIDER),A               ; channel 2 freq divider
+                                        INC                 HL                            
+                                        LD                  A,(HL)                        
+                                        LD                  (DURATION),A                  ; duration
+                                        INC                 HL                            
+                                        LD                  A,(HL)                        
+                                        LD                  (CH1_VOLUME),A                ; channel 1 volume
+                                        LD                  A,(CH1_ACT_VAL)               ; proper reset mixer channel1
+                                        OR                  A                             
+                                        JR                  Z,MPL_NEXT                    
+                                        LD                  A,(HL)                        
+                                        LD                  (CH1_ACT_VAL),A               
+               MPL_NEXT                 INC                 HL                            
+                                        LD                  A,(HL)                        
+                                        LD                  (CH2_VOLUME),A                ; channel 2 volume
+                                        LD                  A,(CH2_ACT_VAL)               ; proper reset mixer channel2
+                                        OR                  A                             
+                                        JR                  Z,MUSIC_PLAYER_END            
+                                        LD                  A,(HL)                        
+                                        LD                  (CH2_ACT_VAL),A               
+               MUSIC_PLAYER_END         RET                                               ; end of music player process
+               
+               
+;******************************************************************
+; MAIN PROGRAM
+;******************************************************************
+               MAIN                     LD                  A,14                          ; SET CRTC cursor position to 0
+                                        OUT                 (112),A                       ; Just for demonstration purpose
+                                        LD                  A,0                           
+                                        OUT                 (113),A                       
+                                        LD                  A,15                          
+                                        OUT                 (112),A                       
+                                        LD                  A,0                           
+                                        OUT                 (113),A                       
+                                        
+                                        LD                  HL,MUSIC                      ; set the pointer to the music records
+                                        LD                  (MUSIC_POINTER),HL            
+                                        LD                  A,1                           
+                                        LD                  (DURATION),A                  
+                                        
+                                        CALL                START_MUSIC_MIXER             ; starts SOUND GENERATOR INTERRUPT
+                                        
+               RUNLOOP                  CALL                CUSTOM_HALT                   ; must be used instead of HALT instruction
+               
+                                        CALL                MUSIC_PLAYER                  ; feeds the sound generator interrupt
+                                        
+                                        LD                  B,255                         ; COLORIZED BORDER
+               SHORTLOOP                LD                  A,B                           ; just for demonstartion purpose
+                                        OUT                 (0),A                         ; instead of processing a game                                           
+                                        DJNZ                SHORTLOOP                     
+                                        LD                  A,0                           
+                                        OUT                 (0),A                         
+                                        LD                  A,7                           ; check the SPACE button
+                                        OUT                 (3),A                         ; select 7th row of keyboard matrix
+                                        IN                  A,(88)                        ; read keyboard matrix row
+                                        BIT                 5,A                           ; check SPACE key is pressed                           
+                                        JR                  Z,VEGE                        
+                                        JP                  RUNLOOP                       
+                                        
+               VEGE                     CALL                STOP_MUSIC_MIXER              ; stops SOUND GENERATOR INTERRUPT
+                                        RET                                               
+                                        
+;******************************************************************
+; MUSIC RECORDS
+;
+; 1. byte: channel 1 frequency divider
+; 2. byte: channel 2 frequency divider
+; 3. byte: duration in 20ms steps (if the MUSIC_PLAYER is called on every 20 msec)
+; 4. byte: volume of channel 1 in 16 steps ($3C,$38,$34,$30,$2C,$28,$24,$20,$1C,$18,$14,$10,$0C,$08,$04,$00)
+; 5. byte: volume of channel 2 in 16 steps ($3C,$38,$34,$30,$2C,$28,$24,$20,$1C,$18,$14,$10,$0C,$08,$04,$00) 
+; 
+; 	Tone	Divider
+; 	---------------
+;	C1		75	$48
+;	C#1		70	$46
+;	D1		67	$43
+;	D#1		63	$3F
+;	E1		59	$3B
+;	F1		56	$38
+;	F#1		53	$35
+;	G1		50	$32
+;	G#1 	47	$2F
+;	A1		44	$2C
+;	A#1 	42	$2A
+;	B1		40	$28
+;	C2		37	$25
+;	C#2 	35	$23
+;	D2		33	$21
+;	D#2 	31	$1F
+;	E2		30	$1E
+;	F2		28	$1C
+;	F#2 	26	$1A
+;	G2		25	$19
+;	G#2 	24	$18
+;	A2		22	$16
+;	A#2 	21	$15
+;	B2		20	$14
+;	C3		19	$13
+;	C#3		18	$12
+;	D3		17	$11
+;	D#3		16	$10
+;	E3		15	$0F
+;	F3		14	$0E
+;	F#3		13	$0D
+;	G#3 	12	$0C
+;	A3		11	$0B
+;	B3		10	$0A
+;	C#4		9	$09
+;	D#4		8	$08
+;	F4		7	$07
+;	G#4 	6	$06
+;	H4		5	$05
+;	D#5		4	$04
+;	G#5		3	$03
+;	D#6		2	$02
+;	D7		1	$01
+;
+; If a tone is not applicable, use its lower octave pair!
+;******************************************************************                                  
+               MUSIC                    DB                  $00,$00,$01,$00,$00           ; first record is ignored (must be placed) 
+               
+                                        DB                  $46,$47,$FF,$3C,$3C           ; Sound Effect 1
+                                        DB                  $46,$47,$08,$38,$38           ; Interference
+                                        DB                  $46,$47,$08,$34,$34           ; then slow fading out
+                                        DB                  $46,$47,$08,$30,$30           
+                                        DB                  $46,$47,$08,$2C,$2C           
+                                        DB                  $46,$47,$08,$28,$28           
+                                        DB                  $46,$47,$08,$24,$24           
+                                        DB                  $46,$47,$08,$20,$20           
+                                        DB                  $46,$47,$08,$1C,$1C           
+                                        DB                  $46,$47,$08,$18,$18           
+                                        DB                  $46,$47,$08,$14,$14           
+                                        DB                  $46,$47,$08,$10,$10           
+                                        DB                  $46,$47,$08,$0C,$0C           
+                                        DB                  $46,$47,$08,$08,$08           
+                                        DB                  $46,$47,$08,$04,$04           
+                                        DB                  $00,$00,$20,$00,$00           ; no sound for 1,5 sec
+                                        
+                                        DB                  $01,$02,$01,$3C,$3C           ; Sound Effect 2
+                                        DB                  $03,$04,$01,$3C,$3C           ; Laser sound
+                                        DB                  $05,$06,$01,$3C,$3C           
+                                        DB                  $07,$08,$01,$3C,$3C           
+                                        DB                  $09,$0A,$01,$3C,$3C           
+                                        DB                  $0B,$0C,$01,$3C,$3C           
+                                        DB                  $0D,$0E,$01,$3C,$3C           
+                                        DB                  $0F,$10,$01,$3C,$3C           
+                                        DB                  $11,$12,$01,$3C,$3C           
+                                        DB                  $13,$14,$01,$3C,$3C           
+                                        DB                  $15,$16,$01,$3C,$3C           
+                                        DB                  $17,$18,$01,$3C,$3C           
+                                        DB                  $19,$1A,$01,$3C,$3C           
+                                        DB                  $1B,$1C,$01,$3C,$3C           
+                                        DB                  $1D,$1E,$01,$3C,$3C           
+                                        DB                  $1F,$20,$01,$3C,$3C           
+                                        DB                  $21,$22,$01,$3C,$3C           
+                                        DB                  $23,$24,$01,$3C,$3C           
+                                        DB                  $25,$26,$01,$3C,$3C           
+                                        DB                  $27,$28,$01,$3C,$3C           
+                                        DB                  $29,$2A,$01,$3C,$3C           
+                                        DB                  $2B,$2C,$01,$3C,$3C           
+                                        DB                  $2D,$2E,$01,$3C,$2C           
+                                        DB                  $2F,$30,$01,$3C,$1C           
+                                        DB                  $01,$02,$01,$3C,$3C           
+                                        DB                  $03,$04,$01,$3C,$3C           
+                                        DB                  $05,$06,$01,$3C,$3C           
+                                        DB                  $07,$08,$01,$3C,$3C           
+                                        DB                  $09,$0A,$01,$3C,$3C           
+                                        DB                  $01,$02,$01,$3C,$3C           
+                                        DB                  $03,$04,$01,$3C,$3C           
+                                        DB                  $05,$06,$01,$3C,$3C           
+                                        DB                  $07,$08,$01,$3C,$3C           
+                                        DB                  $09,$0A,$01,$3C,$3C           
+                                        DB                  $01,$02,$01,$3C,$3C           
+                                        DB                  $03,$04,$01,$3C,$3C           
+                                        DB                  $05,$06,$01,$3C,$3C           
+                                        DB                  $07,$08,$01,$3C,$3C           
+                                        DB                  $09,$0A,$01,$3C,$3C           
+                                        DB                  $0B,$0C,$01,$3C,$3C           
+                                        DB                  $0D,$0E,$01,$3C,$3C           
+                                        DB                  $0F,$10,$01,$3C,$3C           
+                                        DB                  $11,$12,$01,$3C,$3C           
+                                        DB                  $13,$14,$01,$3C,$3C           
+                                        DB                  $15,$16,$01,$3C,$3C           
+                                        DB                  $17,$18,$01,$3C,$3C           
+                                        DB                  $19,$1A,$01,$3C,$3C           
+                                        DB                  $1B,$1C,$01,$3C,$3C           
+                                        DB                  $1D,$1E,$01,$3C,$3C           
+                                        DB                  $1F,$20,$01,$3C,$3C           
+                                        DB                  $21,$22,$01,$3C,$3C           
+                                        DB                  $23,$24,$01,$3C,$3C           
+                                        DB                  $25,$26,$01,$3C,$3C           
+                                        DB                  $27,$28,$01,$3C,$3C           
+                                        DB                  $29,$2A,$01,$3C,$3C           
+                                        DB                  $2B,$2C,$01,$3C,$3C           
+                                        DB                  $2D,$2E,$01,$3C,$2C           
+                                        DB                  $2F,$30,$01,$3C,$1C           
+                                        
+                                        DB                  $00,$00,$20,$00,$00           ; no sound for 1,5 sec
+                                        
+                                        DB                  $2F,$30,$01,$3C,$3C           ; Effect 3
+                                        DB                  $1F,$31,$01,$3C,$3C           ; Explosion
+                                        DB                  $40,$3A,$01,$3C,$3C           
+                                        DB                  $35,$4D,$01,$3C,$3C           
+                                        DB                  $4F,$39,$01,$3C,$3C           
+                                        DB                  $17,$3D,$01,$3C,$3C           
+                                        DB                  $25,$26,$01,$3C,$3C           
+                                        DB                  $3F,$47,$01,$3C,$3C           
+                                        DB                  $2B,$25,$01,$3C,$3C           
+                                        DB                  $17,$2B,$01,$3C,$3C           
+                                        DB                  $41,$48,$01,$3C,$3C           
+                                        DB                  $33,$10,$01,$3C,$3C           
+                                        DB                  $D9,$3B,$01,$3C,$3C           
+                                        DB                  $34,$2C,$01,$3C,$3C           
+                                        DB                  $32,$19,$01,$3C,$3C           
+                                        DB                  $43,$3C,$01,$3C,$3C           
+                                        DB                  $1E,$12,$01,$3C,$3C           
+                                        DB                  $13,$41,$01,$3C,$3C           
+                                        DB                  $21,$2A,$01,$3C,$3C           
+                                        DB                  $43,$16,$01,$3C,$3C           
+                                        DB                  $1E,$12,$01,$3C,$3C           
+                                        DB                  $10,$21,$01,$3C,$3C           
+                                        DB                  $17,$3C,$01,$3C,$3C           
+                                        DB                  $30,$48,$01,$3C,$3C           
+                                        DB                  $49,$3C,$01,$3C,$3C           
+                                        DB                  $1B,$4F,$01,$3C,$3C           
+                                        DB                  $35,$4D,$01,$3C,$3C           
+                                        DB                  $33,$10,$01,$3C,$3C           
+                                        DB                  $17,$3D,$01,$3C,$3C           
+                                        DB                  $1E,$12,$01,$3C,$3C           
+                                        DB                  $13,$41,$01,$38,$38           
+                                        DB                  $21,$2A,$01,$38,$38           
+                                        DB                  $34,$2C,$01,$38,$38           
+                                        DB                  $32,$19,$01,$34,$34           
+                                        DB                  $3B,$32,$01,$34,$34           
+                                        DB                  $43,$3C,$01,$34,$34           
+                                        DB                  $1E,$12,$01,$30,$30           
+                                        DB                  $13,$41,$01,$30,$30           
+                                        DB                  $25,$26,$01,$30,$30           
+                                        DB                  $3F,$47,$01,$2C,$2C           
+                                        DB                  $44,$18,$01,$2C,$2C           
+                                        DB                  $2B,$25,$01,$2C,$2C           
+                                        DB                  $17,$2B,$01,$28,$28           
+                                        DB                  $41,$48,$01,$28,$28           
+                                        DB                  $D9,$3B,$01,$24,$24           
+                                        DB                  $34,$2C,$01,$24,$24           
+                                        DB                  $32,$19,$01,$20,$20           
+                                        DB                  $3B,$32,$01,$20,$20           
+                                        DB                  $10,$21,$01,$20,$20           
+                                        DB                  $17,$3C,$01,$20,$20           
+                                        DB                  $43,$3C,$01,$1C,$1C           
+                                        DB                  $1E,$12,$01,$1C,$1C           
+                                        DB                  $13,$41,$01,$1C,$1C           
+                                        DB                  $21,$2A,$01,$1C,$1C           
+                                        DB                  $43,$16,$01,$18,$18           
+                                        DB                  $10,$21,$01,$14,$14           
+                                        DB                  $17,$3C,$01,$10,$10           
+                                        DB                  $30,$48,$01,$0C,$0C           
+                                        DB                  $49,$3C,$01,$08,$08           
+                                        DB                  $1B,$4F,$01,$04,$04           
+                                        
+                                        DB                  $00,$00,$20,$00,$00           ; no sound for 1,5 sec
+                                        
+                                        DB                  $18,$00,$22,$3C,$00           ; Music demo 1
+                                        DB                  $18,$06,$12,$3C,$3C           ; channel 1 no ADSR
+                                        DB                  $18,$05,$12,$3C,$3C           ; channem 2 no ADSR
+                                        DB                  $25,$00,$22,$3C,$00           
+                                        DB                  $25,$07,$12,$3C,$3C           
+                                        DB                  $25,$08,$12,$3C,$3C           
+                                        DB                  $18,$00,$22,$3C,$00           
+                                        DB                  $18,$06,$12,$3C,$3C           
+                                        DB                  $18,$05,$12,$3C,$3C           
+                                        DB                  $25,$00,$22,$3C,$00           
+                                        DB                  $25,$07,$12,$3C,$3C           
+                                        DB                  $25,$08,$12,$3C,$3C           
+                                        DB                  $25,$00,$22,$3C,$00           
+                                        
+                                        DB                  $00,$00,$20,$00,$00           ; no sound for 1,5 sec
+                                        
+                                        DB                  $18,$00,$02,$3C,$00           ; Music demo 2
+                                        DB                  $17,$00,$02,$30,$00           ; channel 1 pulsates instrument
+                                        DB                  $18,$00,$02,$3C,$00           ; channel 2 volume release instrument
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        
+                                        DB                  $18,$06,$02,$3C,$3C           
+                                        DB                  $17,$06,$02,$30,$38           
+                                        DB                  $18,$06,$02,$3C,$34           
+                                        DB                  $17,$06,$02,$30,$30           
+                                        DB                  $18,$06,$02,$3C,$2C           
+                                        DB                  $17,$06,$02,$30,$28           
+                                        DB                  $18,$06,$02,$3C,$24           
+                                        DB                  $17,$06,$02,$30,$20           
+                                        DB                  $18,$06,$02,$3C,$1C           
+                                        DB                  $17,$06,$02,$30,$18           
+                                        DB                  $18,$06,$02,$3C,$14           
+                                        DB                  $17,$06,$02,$30,$10           
+                                        DB                  $18,$06,$02,$3C,$0C           
+                                        DB                  $17,$06,$02,$30,$08           
+                                        DB                  $18,$06,$02,$3C,$04           
+                                        DB                  $17,$06,$02,$30,$00           
+                                        
+                                        DB                  $18,$05,$02,$3C,$3C           
+                                        DB                  $17,$05,$02,$30,$38           
+                                        DB                  $18,$05,$02,$3C,$34           
+                                        DB                  $17,$05,$02,$30,$30           
+                                        DB                  $18,$05,$02,$3C,$2C           
+                                        DB                  $17,$05,$02,$30,$28           
+                                        DB                  $18,$05,$02,$3C,$24           
+                                        DB                  $17,$05,$02,$30,$20           
+                                        DB                  $18,$05,$02,$3C,$1C           
+                                        DB                  $17,$05,$02,$30,$18           
+                                        DB                  $18,$05,$02,$3C,$14           
+                                        DB                  $17,$05,$02,$30,$10           
+                                        DB                  $18,$05,$02,$3C,$0C           
+                                        DB                  $17,$05,$02,$30,$08           
+                                        DB                  $18,$05,$02,$3C,$04           
+                                        DB                  $17,$05,$02,$30,$00           
+                                        
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        
+                                        DB                  $25,$07,$02,$3C,$3C           
+                                        DB                  $24,$07,$02,$30,$38           
+                                        DB                  $25,$07,$02,$3C,$34           
+                                        DB                  $24,$07,$02,$30,$30           
+                                        DB                  $25,$07,$02,$3C,$2C           
+                                        DB                  $24,$07,$02,$30,$28           
+                                        DB                  $25,$07,$02,$3C,$24           
+                                        DB                  $24,$07,$02,$30,$20           
+                                        DB                  $25,$07,$02,$3C,$1C           
+                                        DB                  $24,$07,$02,$30,$18           
+                                        DB                  $25,$07,$02,$3C,$14           
+                                        DB                  $24,$07,$02,$30,$10           
+                                        DB                  $25,$07,$02,$3C,$0C           
+                                        DB                  $24,$07,$02,$30,$08           
+                                        DB                  $25,$07,$02,$3C,$04           
+                                        DB                  $24,$07,$02,$30,$00           
+                                        
+                                        DB                  $25,$08,$02,$3C,$3C           
+                                        DB                  $24,$08,$02,$30,$38           
+                                        DB                  $25,$08,$02,$3C,$34           
+                                        DB                  $24,$08,$02,$30,$30           
+                                        DB                  $25,$08,$02,$3C,$2C           
+                                        DB                  $24,$08,$02,$30,$28           
+                                        DB                  $25,$08,$02,$3C,$24           
+                                        DB                  $24,$08,$02,$30,$20           
+                                        DB                  $25,$08,$02,$3C,$1C           
+                                        DB                  $24,$08,$02,$30,$18           
+                                        DB                  $25,$08,$02,$3C,$14           
+                                        DB                  $24,$08,$02,$30,$10           
+                                        DB                  $25,$08,$02,$3C,$0C           
+                                        DB                  $24,$08,$02,$30,$08           
+                                        DB                  $25,$08,$02,$3C,$04           
+                                        DB                  $24,$08,$02,$30,$00           
+                                        
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        DB                  $18,$00,$02,$3C,$00           
+                                        DB                  $17,$00,$02,$30,$00           
+                                        
+                                        DB                  $18,$06,$02,$3C,$3C           
+                                        DB                  $17,$06,$02,$30,$38           
+                                        DB                  $18,$06,$02,$3C,$34           
+                                        DB                  $17,$06,$02,$30,$30           
+                                        DB                  $18,$06,$02,$3C,$2C           
+                                        DB                  $17,$06,$02,$30,$28           
+                                        DB                  $18,$06,$02,$3C,$24           
+                                        DB                  $17,$06,$02,$30,$20           
+                                        DB                  $18,$06,$02,$3C,$1C           
+                                        DB                  $17,$06,$02,$30,$18           
+                                        DB                  $18,$06,$02,$3C,$14           
+                                        DB                  $17,$06,$02,$30,$10           
+                                        DB                  $18,$06,$02,$3C,$0C           
+                                        DB                  $17,$06,$02,$30,$08           
+                                        DB                  $18,$06,$02,$3C,$04           
+                                        DB                  $17,$06,$02,$30,$00           
+                                        
+                                        DB                  $18,$05,$02,$3C,$3C           
+                                        DB                  $17,$05,$02,$30,$38           
+                                        DB                  $18,$05,$02,$3C,$34           
+                                        DB                  $17,$05,$02,$30,$30           
+                                        DB                  $18,$05,$02,$3C,$2C           
+                                        DB                  $17,$05,$02,$30,$28           
+                                        DB                  $18,$05,$02,$3C,$24           
+                                        DB                  $17,$05,$02,$30,$20           
+                                        DB                  $18,$05,$02,$3C,$1C           
+                                        DB                  $17,$05,$02,$30,$18           
+                                        DB                  $18,$05,$02,$3C,$14           
+                                        DB                  $17,$05,$02,$30,$10           
+                                        DB                  $18,$05,$02,$3C,$0C           
+                                        DB                  $17,$05,$02,$30,$08           
+                                        DB                  $18,$05,$02,$3C,$04           
+                                        DB                  $17,$05,$02,$30,$00           
+                                        
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        DB                  $25,$00,$02,$3C,$00           
+                                        DB                  $24,$00,$02,$30,$00           
+                                        
+                                        DB                  $25,$07,$02,$3C,$3C           
+                                        DB                  $24,$07,$02,$30,$38           
+                                        DB                  $25,$07,$02,$3C,$34           
+                                        DB                  $24,$07,$02,$30,$30           
+                                        DB                  $25,$07,$02,$3C,$2C           
+                                        DB                  $24,$07,$02,$30,$28           
+                                        DB                  $25,$07,$02,$3C,$24           
+                                        DB                  $24,$07,$02,$30,$20           
+                                        DB                  $25,$07,$02,$3C,$1C           
+                                        DB                  $24,$07,$02,$30,$18           
+                                        DB                  $25,$07,$02,$3C,$14           
+                                        DB                  $24,$07,$02,$30,$10           
+                                        DB                  $25,$07,$02,$3C,$0C           
+                                        DB                  $24,$07,$02,$30,$08           
+                                        DB                  $25,$07,$02,$3C,$04           
+                                        DB                  $24,$07,$02,$30,$00           
+                                        
+                                        DB                  $25,$08,$02,$3C,$3C           
+                                        DB                  $24,$08,$02,$30,$38           
+                                        DB                  $25,$08,$02,$3C,$34           
+                                        DB                  $24,$08,$02,$30,$30           
+                                        DB                  $25,$08,$02,$3C,$2C           
+                                        DB                  $24,$08,$02,$30,$28           
+                                        DB                  $25,$08,$02,$3C,$24           
+                                        DB                  $24,$08,$02,$30,$20           
+                                        DB                  $25,$08,$02,$3C,$1C           
+                                        DB                  $24,$08,$02,$30,$18           
+                                        DB                  $25,$08,$02,$3C,$14           
+                                        DB                  $24,$08,$02,$30,$10           
+                                        DB                  $25,$08,$02,$3C,$0C           
+                                        DB                  $24,$08,$02,$30,$08           
+                                        DB                  $25,$08,$02,$3C,$04           
+                                        DB                  $24,$08,$02,$30,$00           
+                                        
+                                        DB                  $00,$00,$01,$00,$00           ; sound off for all channel at the end of msuci sequence
+                                        DB                  $FF                           ; end of music records (must be placed)
+                                        
+                                        END                                               
+                                        
