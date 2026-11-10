@@ -1,0 +1,2892 @@
+				org	6639			;A program kezdőcíme
+				
+				db	$0F,$0A,0,$DD
+				db	' USR'
+				db	$96,'6659'
+				db	$95,$FF,0,0,0,0,0	; 20 byte-os fej
+				
+				jp	KEZD			; Start     
+				
+;=========================================================================================
+;	Ez a 'játék specifikus" rész
+;	
+;	A 'játék' inicializálása ill. a 'játék' főciklusa
+;=========================================================================================
+					
+				
+	RobotBackground		ds	4*24			; Ide kerül az első robot alatti terület mentése
+	Robot2Background	ds	4*24			; Ide kerül a második robot alatti terület mentése
+	PlayerBackground	ds	4*32			; Ide kerül a manus alatti terület mentése
+				
+	MoveX_1			equ	-1
+	MoveX_2			equ	1
+	MoveY_1			equ	2
+				
+	Title			db	'DOBERDO BROTHERS',13,13,' GAME ALAP DEMO ',0
+
+	KEZD			
+				push	iy			; A regiszterek mentése. Alapos mentés, így ki lehet lépni a demóból az '1'-es gombbal
+				push	ix
+				exx
+				push	bc
+				push	de
+				push	hl
+				exx
+				
+				
+				call	InitRender		; Render alap állapotba hozása
+				ld	c,2			; 16 színű mód
+				call	InitVideo		; beállítása
+				call	CLS			; képernyő törlés
+				
+				call	PageFullRam		; Minden RAM a programunké!
+				
+				call	AssignRenderToBuffer	; A Render-t a háttér bufferre állítjuk. Így a 3. lap $c000-tól teljes egészében a háttérbuffer
+				
+				; Kirakunk egy a ViewPort változóban definiált méretű téglalapot a háttérbufferbe				
+				ld	hl,ViewPort
+				ld	b,(hl)			; 'B' = bal felső X
+				inc	hl
+				ld	c,(hl)			; 'C' = bal felső Y
+				inc	hl
+				ld	d,(hl)			; 'D' = jobb alsó X
+				inc	hl
+				ld	e,(hl)			; 'E' = jobb alsó Y
+				
+				ld	a,d			; 'A' = jobb alsó X
+				sub	b			; 'A' = jobb alsó X - bal felső X
+				ld	d,a			; 'D' = jobb alsó X - bal felső X
+				inc	d			; 'D' = jobb alsó X - bal felső X + 1 -> Azaz 'D' lesz a szélesség
+				
+				ld	a,e			; 'A' = jobb alsó Y
+				sub	c			; 'A' = jobb alsó Y - bal felső Y
+				ld	e,a			; 'E' = jobb alsó Y - bal felső Y
+				inc	e			; 'E' = jobb alsó Y - bal felső Y + 1 -> Azaz 'E' lesz a magasság
+
+				ld	a,COLOR_DARKGREEN	; A téglalapunk színe
+				ld	(ViewPortColor),a	; És ezt a kódot letároljuk egy munkaváltozóba is, hátha fog még kelleni
+				call	EraseBox
+				
+				;  Kirakunk 2 db széket..				
+				ld	a,0			; Sprite index
+				ld	b,3			; Flag (0.bit = 1 -> engedélyezve; 1. bit = 1 -> szín adatok a sprite-ban tárolva)
+				ld	c,30			; X
+				ld	de,80			; Y
+				call	DrawSimpleSprite
+				
+				ld	a,0+128			; Sprite index + 128. (A 0-ás sprite tükrözve)
+				ld	b,3			; Flag (0.bit = 1 -> engedélyezve; 1. bit = 1 -> szín adatok a sprite-ban tárolva)
+				ld	c,10			; X
+				ld	de,130			; Y
+				call	DrawSimpleSprite
+				
+				ld	a,14+16			; Beálljtjuk a kiírás színét. 14-es szín, azaz sárga + 16 jelzi, hogy maszkolt kiírás kell
+				call	SetCharColor
+				
+				ld	hl,Title		; 'HL' a kiírandó szövegre mutat
+				ld	b,15			; X
+				ld	c,10			; Y
+				ld	d,100			; 'D' = a kiírandó hossz. Most ezt magasra állítjuk, így a szöveg végén található 0 jelzi majd, hogy odáig tart a szöveg
+				call	DrawStr			; Szöveg kirakás
+				
+				; Kész a háttér..
+				; Eddig minden a háttér bufferbe lett rajzolva				
+				; Az indulás előtt kiszerkesztett háttérbuffert a képernyőre másoljuk
+				ld	bc,0			; X = Y = 0
+				ld	d,64			; képernyő szélesség
+				ld	e,239			; képernyő magasság
+				call	PageFullRamVid		; Video mem. belapozása
+				call	CopyScreenRect		; Háttérbuffer a video RAM-ba
+				call	PageFullRam		; Vissza állítjuk a teljes RAM-ot
+				
+				; Inicializáljuk szépen a GameObject-eket
+				ld	ix,GameObjects
+				
+				; Első sprite
+				ld	a,1			; Flag
+				ld	b,2+128			; Sprite index + 128 -> Robot tükrözve
+				ld	c,12			; X
+				ld	de,50			; Y
+				ld	hl,RobotBackground	; Háttér mentés buffer címe
+				ld	iy,robot_colors		; Paletta címe
+				call	InitGameObject
+				
+				ld	bc,sizeof(GOBJ)
+				add	ix,bc
+
+				; Második sprite		
+				ld	a,1			; Flag
+				ld	b,2			; Sprite index
+				ld	c,8			; X
+				ld	de,80			; Y
+				ld	hl,Robot2Background	; Háttér mentés buffer címe
+				ld	iy,robot_colors		; Paletta címe
+				call	InitGameObject
+				
+				ld	bc,sizeof(GOBJ)
+				add	ix,bc
+				
+				; Harmadik sprite
+				ld	a,1			; Flag
+				ld	b,1			; Sprite index
+				ld	c,8			; X
+				ld	de,80			; Y
+				ld	hl,PlayerBackground	; Háttér mentés buffer címe
+				ld	iy,player_colors	; Paletta címe
+				call	InitGameObject
+				
+				; És jön a főciklus				
+	@MainLoop		
+
+				call	Render			; Kirajzolás
+				
+				; Első robot mozgatása
+				ld	ix,GameObjects		; Az első GameObject elem címe
+				
+				bit	7,(ix+GOBJ.X)		; Az X negatív
+				jr	z,@MoveRobot1		; Nem -> mozgatjuk balra a robotot
+				
+				ld	(ix+GOBJ.X),63		; Ha robotunk X koordinátája negatív lesz, akkor az X-et újra a képernyő jobb oldalára állítjuk
+				
+	@MoveRobot1
+				ld	a,MoveX_1		; Az X koordináta változtatása, és vissza írása a GameObject-be
+				add	a,(ix+GOBJ.X)
+				ld	(ix+GOBJ.X),a
+				
+				; Második robot mozgatása				
+				ld	bc,sizeof(GOBJ)		; 'IX' a következő GameObject-re áll
+				add	ix,bc
+				
+				ld	h,(ix+GOBJ.Y.h)		; 'HL' = Y
+				ld	l,(ix+GOBJ.Y.l)
+				
+				ld	de,MoveY_1		; 'DE' fogja tárolni az elmozdulás értékét
+				
+				bit	7,h			; Megvizsgáljuk, hogy Y negatív-e?
+				jr	nz,@MoveRobot2		; Ha  negatív, akkor robotunk a képernyő felett tartózkodik. Rá kell mozgatnunk a képernyőre, tehát ugrás a mozgatásra!
+				
+				push	hl			; Y elmentése
+				
+				or	a			; Megnézzük, hogy 'HL' nagyobb egyenlő-e mint a képernyő utolsó sora + 1
+				ld	bc,240
+				sbc	hl,bc
+				
+				pop	hl			; 'HL' újra az Y!
+				jr	c,@MoveRobot2		; Nem nagyobb! Mivel robotunk még nem hagyta el a képernyőt, ezért mozgatás
+				
+				ld	hl,-20			; Robotunk kiment a képernyő alján! Állítsuk vissza a képernyő fölé!
+				jr	@StoreY2
+	@MoveRobot2		
+				add	hl,de			; Az Y koordináta módosítása
+	@StoreY2				
+				ld	(ix+GOBJ.Y.h),h		; Majd le is tároljuk a GameObject-be
+				ld	(ix+GOBJ.Y.l),l
+				
+				; A manus mozgatása				
+				ld	bc,sizeof(GOBJ)		; 'IX' a következő GameObject-re áll
+				add	ix,bc
+				
+				ld	a,($b59)		; A Joy billentyű mátrix címe
+				
+				bit	6,a			; Balra kell menni?
+				ld	c,-1			; 'C' a mozgás növekménye
+				call	nz,@PlayerMoveX
+
+				bit	5,a			; Jobbra kell menni?
+				ld	c,1			; 'C' a mozgás növekménye
+				call	nz,@PlayerMoveX
+				
+				bit	2,a			; Lefelé kell menni?
+				ld	bc,3			; 'BC' a mozgés növekménye
+				call	nz,@PlayerMoveY
+
+				bit	1,a			; Felfelé kell menni?
+				ld	bc,-3			; 'BC' a mozgés növekménye
+				call	nz,@PlayerMoveY
+
+				; Az '1'-es gomb figyelése a kilépéshez
+				ld	hl,$b51
+				bit	6,(hl)
+				jr	z,@MainLoop
+				
+				; Megvárjuk, míg fel lesz engedve az '1'-es gomb
+	@Wait			
+				bit	6,(hl)
+				jr	nz,@Wait
+				
+				; Visssza tesszük a program elején lementett regiszter tartalmakat
+				exx
+				pop	hl
+				pop	de
+				pop	bc
+				exx
+				
+				pop	ix
+				pop	iy
+				
+				call	VidOff			; végül alap állapotba hozzuk a gépet és kilépünk
+				ret
+				
+				; Vízszintes mozgatás
+	@PlayerMoveX		
+				push	af
+				
+				ld	a,(ix+GOBJ.X)		; 'A' = X
+				add	a,c
+				bit	7,a			; Ha az új X negatív..
+				jr	nz,@ExitX
+				cp	64			; Vagy ha az új  X >= 64, akkor nem írjuk vissza a GameObject-be (azaz nem fog a manusunk mozogni)
+				jr	nc,@ExitX
+				
+				ld	(ix+GOBJ.X),a		; Az új X koordináta letárova a GameObject-be
+				
+				bit	7,c			; 'C' a mozgás iránya. Ennek függvényében..
+				jr	z,@RightDir
+				set	7,(ix+GOBJ.SprInd)	; ..vagy beálljtjuk a sprite tükrözését, ..
+				jr	@ExitX
+	@RightDir		
+				res	7,(ix+GOBJ.SprInd)	; .. vagy kikapcsoljuk azt és újra az alap állapotba állítjuk az emberkét
+	@ExitX			
+				pop	af
+				ret
+				
+	@PlayerMoveY		
+				push	af
+				
+				ld	l,(ix+GOBJ.Y.l)		; 'HL' = Y
+				ld	h,(ix+GOBJ.Y.h)
+				add	hl,bc			; 'HL' = 'HL' + delta Y
+				ld	a,h			; 'A' legyen az Y felső byte-ja
+				cp	255			; ha a felső byte = 255 ez azt jelenti, hogy az Y okordináta negatív
+				jr	z,@ExitY		; Tehát, ha az új koordináta negatív, akkor nem tároljuk le az új Y-t a GameObject-be
+				ld	a,l			; 'A' = Y alsó byte-ja
+				cp	240-35			; Az új Y eserén az emberkénk kilógna a képről?
+				jr	nc,@ExitY		; Igen! nem engedjük, nem tároljuk le az új Y koordinátát
+				
+				ld	(ix+GOBJ.Y.l),l		; Az új Y koordináta vissza írása a GameObject-be
+				ld	(ix+GOBJ.Y.h),h
+	@ExitY			
+				pop	af
+				ret
+				endp
+				
+;---------------------- Ez a 'játék specifikus rész' vége --------------------------------
+ 				
+				
+				
+;=========================================================================================
+; 	 Az  interface réteg a 'játék specifikus rész' és az alap engine között
+;=========================================================================================
+				
+				; A következő DEFINE engedélyezésével be lehet állítani a Rendert, hogy a képre rakásnál rendelje össze a képre másolandó téglalapokat				
+				; Figyelem! Ha nem túl angyok a sprite-ok, akkor ezen összevonások engedélyezése inkább lassítja a program kódot
+
+				;#define	MERGE_SPRITE_RECTS
+				
+;	A játékunk kódja és a játék motor között a GameObject-eken keresztül valósul meg a kapcsolat
+;	A GameObject-ek lényegében a játékunk mozgó elemei. Ez egy megadott struktúrával - ám azon felül tetszőleges elemekkel bővíthető - truktúra tömb
+;	Általában 1-1 sprite van egy GameObject-hez rendelve
+; 	Ezen elemek mindegyike később módosítható, ki- és bekapcsolható a Flag 0. bitjének megfelelően
+;	Célszerű a GameObjects tömböt úgy lefoglalni, hogy a játék során maximálisan a kepernyőn levő mozgó elemek számáva egyezzen ezen tömb elemeinek száma				
+				
+
+				; A 'SprClipFlag' egyes bitjei a vágás irányát mutatják: 
+				; 0. bit: felsó vágás
+				; 1. bit: alsó vágás
+				; 2. bit: bal vágás
+				; 3. bit: jobb vágás
+	CLIP_NONE		equ	0
+	CLIP_INVISIBLE		equ	$10
+				
+				struct	GOBJ,
+					X,				; A Sprite X koordinátája
+					Y.w,				; A Sprite Y koordinátája. 16 biten, előjelesen, hogy a függőleges vágást is végre lehessen hajtani, hisz így ki tud menni Y negatív irányba is (felfelé)
+					SprWidth,			; A Sprite szélessége
+					SprHeight,			; A Sprite magassága
+					Flag,				; 0. bit: jelzi, hogy a sprite be van-e kapcsolva. 1. bit: jelzi, hogy a sprite saját palettát használ
+					SprInd,				; A sprite indexe az atlaszban. Legfelső bit jelzi, ha tükrözve kell kirakni
+					SprIndRef,			; Sprite index referencia. Azért kell, hogy el tudjuk dönteni kell-e újra inicializálni a sprite alap adatait (pl. RawAddr)
+					SprRawAddr.w,			; Az adott sprite forrás adatai
+					SprClipX,			; A sprite vágás utáni X koordinátája a képernyőn	(FIGYELEM! A KÖVETKEZŐ 8 ELEMNEK KÖTELEZŐ EBBEN A SORRENDBEN EGYMÁS UTÁN LENNIE!)
+					SprClipY,			; A sprite vágás utáni Y koordinátája a képernyőn
+					SprClipW,			; A sprite vágás utáni szélessége
+					SprClipH,			; A sprite vágás utáni magassága
+					SprPrevClipX,			; A sprite előző vágás utáni X koordinátája a képernyőn	(FIGYELEM! A KÖVETKEZŐ 4 ELEMNEK KÖTELEZŐ EBBEN A SORRENDBEN EGYMÁS UTÁN LENNIE!)
+					SprPrevClipY,			; A sprite előző vágás utáni Y koordinátája a képernyőn
+					SprPrevClipW,			; A sprite előző vágás utáni szélessége
+					SprPrevClipH,			; A sprite előző vágás utáni magassága
+					SprClipFlag,			; A sprite vágási állapotát tárolja le a sprite kirakónak
+					SprScrAddr,			; A sprite vágás utáni kezdőcíme a képernyőn v. háttér bufferben
+					SprClipSkipRow,			; A sprite felső vágásánál ezen a változón tárolódik, hogy hány sort kell felül kihagynia a sprite kirajzolónak
+					SprBackAddr.w,			; A sprite háttér mentésére használt mem. buffer. Ha  SprBackddr = 0, akkor nincs háttér mentés!
+					SprPalAddr.w			; A sprite palettájának a címe. Akkor kell beállítani, ha a Flag 1. bitje 0, azaz nem a sprite adatokba mentett palettát használjuk
+					; -------------  Idáig tart a GameObject struktúra kötelező szerkezete. Ez játéktól függően tovább bővíthető  -------------------------------------
+					; ---------      Ide lehet tenni a további struktúra elemeket (természetesen akkor az előző elem végére egy ',' karaktert kell írni!)	-----------				
+
+	GameObjCnt		equ	3			; A GameObjects tömb elemeinek száma. Ennyi mozgó játék elemet kezelünk maximálisan
+	GameObjects		ds	sizeof(GOBJ)*GameObjCnt	; majd le is foglaljuk ezeknek a helyet
+				
+				
+				
+;-----------------------------------------------------------------------------------------
+;=========================================================================================
+; 	A tényleges Game alap				
+;=========================================================================================
+;-----------------------------------------------------------------------------------------
+				
+				
+				; A Render részére definiálnunk kell SpriteArrayCnt + 4 db téglalapot ( +4 azért kell, mert a játék elemekhez tartozik méga 4db power up is)
+				; Egy Rect elem 4 byte-ból áll jelentése: X,Y,szélesség,magasság
+				struct	RECT,
+					X,
+					Y,
+					Width,
+					Height
+				
+	RenderRectsLength	equ	(GameObjCnt+4)*2
+				
+				; Ez egy munka buffer. Ebbe kerülnek a képernyőre másolandó téglalapok.
+	RenderProcRects		ds	RenderRectsLength*4,128
+				
+	ActiveRenderProcCount	db	0
+				
+				
+	GRAPH_MODE		equ	$0B13			; GRAPHICS rendszerváltozó - a grafikus mód beállításának memóriacíme (a 6-os port tükre)          
+	GRAPHICS_MODE_PORT	equ	6
+				
+	SAVED_MEM_PAGES		db	0
+	SAVED_GRAPH_MODE	db	0
+				
+	BACK_BFR_ADDR		equ	$c000
+	RenderBfrAddr		dw	$8000
+				
+				
+		;{  	InitVideo		
+		; Input: 'C' tartalmazza a kívánt video módot
+		; Eltárolja a kezdeti memória lapozást és video módot
+	InitVideo		
+				ld	a,(3)
+				ld	(SAVED_MEM_PAGES),a	; Aktuális memórialap eltárolása
+				ld	a,(GRAPH_MODE)
+				ld	(SAVED_GRAPH_MODE),a	;Aktuális videomód eltárolása
+				and	$fc
+				or	c
+				out	(GRAPHICS_MODE_PORT),a
+		;}
+				
+		;{	PageFullRamVid
+	PageFullRamVid		
+				ld	a,$90
+				ld	(3),a
+				out	(2),a
+				ret
+		;}
+				
+		;{	PageFullRam
+	PageFullRam		
+				ld	a,$b0
+				ld	(3),a
+				out	(2),a
+				ret
+		;}		
+				
+		;{	VidOff
+	VidOff			ld	A,(SAVED_MEM_PAGES)	; Bekapcsoláskori memória konfigurációt kiolvassuk a változónkból, ahová elmentettük
+				ld	(3),A			; majd beírjuk a P_SAVE rendszerváltozóba
+				out	(2),A			; és kiküldjük a portra is, hogy azonnal végrehajtódjon
+				ret
+		;}
+				
+;-----------------------------------------------------------------------------------------
+;	A megszakítás kezelés
+;-----------------------------------------------------------------------------------------
+				
+		;{ 	InitInterrupt - DeinitInterrupt
+				
+	@ItVectorSave		ds	3,0
+				
+	InitInterrupt		
+				di
+				
+				ld	hl,$38			; Elmentjük az eredeti interrupt vektort
+				ld	de,@ItVectorSave	; Ehhez eltároljuk a $38-tól kezdodo 3 byte-ot, mert oda majd egy ugró utasítás kerül, amivel a saját
+				ldi				; megszakítási rutinunkra irányítjuk a gép megszakítását (és ugye a 'JP MyInterrupt' utasítás 3 byte..)
+				ldi
+				ldi
+				
+				; Beállítjuk,hogy az új interrupt vektorra egy "JP MyInterrupt" utasítás kerüljön
+				ld	hl,$38
+				ld	(hl),$c3		; JP kódja
+				inc	hl
+				ld	de,MyInterruptEntry
+				ld	(hl),e
+				inc	hl
+				ld	(hl),d
+				
+				ld	a,($b12)		; Hang megszakítás letiltása
+				res	5,a
+				out	(5),a
+				
+				ei
+				ret
+				
+	DeinitInterrupt		
+				di
+				
+				ld	hl,@ItVectorSave	; Az eredeti interrupt vektor visszaállítjuk. Vissza másoljuk az Initben elmentett 3 byte-ot a $38 címre
+				ld	de,$38
+				ldi
+				ldi
+				ldi
+				
+				ld	a,($b12)		; Az eredeti megszakítási rendszer engedélyezése
+				out	(5),a
+				
+				ld	hl,$0b51		; végezetül töröljük a billentyuzet bitmátrix-át, amit ugye alapból saját IT rutinunk állít
+				ld	b,10
+				xor	a
+	@DeinitInner		
+				ld	(hl),a
+				inc	hl
+				djnz	@DeinitInner
+				
+				ei
+				ret
+				
+	enp			
+		;}				
+				
+		;{	MyInterrupt	
+				
+				
+	MyInterruptEntry	
+				push	af
+				
+				;ld	a,$70
+				ld	a,$b0
+				out	(2),a
+				
+				push	bc
+				push	de
+				push	hl
+				push	ix
+				push	iy
+				ex	af,af'
+				push	af
+				exx
+				push	bc
+				push	de
+				push	hl
+				
+				call	MyInterrupt
+				
+				pop	hl
+				pop	de
+				pop	bc
+				exx
+				pop	af
+				ex	af,af'
+				pop	iy
+				pop	ix
+				pop	hl
+				pop	de
+				pop	bc
+				
+				ld	a,(3)
+				out	(2),a
+				
+				pop	af
+				ei
+				ret
+				
+	KeyDownFlag		db	0			; Jelzi, ha bármely billentyű le van nyomva
+				
+	MyInterrupt		
+				ld	a,$ff
+				ld	($0b20),a		; Megszakítás futásának jelzése
+				
+				ld	hl,($0b1d)		; Timer léptetése
+				inc	hl
+				ld	($0b1d),hl
+				
+				in	a,($59)			; Az IT forrás lekérdezése (alsó 5 bit 0 értékkel jelzi a forrást)
+				out	(7),a
+				
+				xor	a
+				ld	(KeyDownFlag),a
+				
+				; A billentyumátrix beolvasása. Ez a rész egy-az egyben megegyezik a TVC eredeti megszakítás rutinjának a billentyu mátrixot leolvasó részével
+				; LÁSD: TVC ROM
+				ld	a,($0b11)		; A 3-as port kópiája
+				and	$f0
+				ld	c,a
+				
+				ld	hl,$0b51		; Ez a billenytu PICTURE mátrix kezdocíme
+				ld	b,10
+	@KbdInner		
+				ld	a,c
+				out	(3),a			; Billentyu sor kiválasztása
+				in	a,($58)
+				cpl
+				ld	(hl),a
+				or	a
+				jr	z,@NotKeyDown
+				
+				ld	(KeyDownFlag),a
+	@NotKeyDown		
+				inc	hl
+				inc	c
+				djnz	@KbdInner
+				
+				; Ide lehet beilleszteni a játék specifikus megszakítás kezelő részt
+				
+				;call	SoundEffectIT
+				;call	MusicPlayerIT
+				
+				
+				ld	a,0
+				ld	($b20),a		; Megszakítás futásának jelzésének törlése
+				
+				ret
+				
+				free	labels
+		;}
+				
+				
+;-----------------------------------------------------------------------------------------
+;	A Render
+;-----------------------------------------------------------------------------------------
+				
+		; ---- A ViewPort ----
+				
+		; A Viev port nem más, mint a játéktér azon része, ahol a Sprite-jaink mozoghatnak. 4 byte-ból áll aminek a jelentése:
+		;	Az első 2 byte a képtér bal felső látható pontjának az X,Y koordinátája.
+		;	A következő 2 byte a képtér jobb alsó látható pontjának az X,Y koordinátája.
+		;
+		;	Tehát a ViewPort így néz ki, ha a teljes képernyő látszik:  0,0, 63,239
+				
+				struct	VPORT,
+					LEFT,TOP,RIGHT,BOTTOM
+				
+	ViewPort		db	5,5,63-5,239-5
+	ViewPortColor		db	0			; Ez egy munka változó. Ez az a szín, amire a Render törli a sprite-ot, ha nincs megadva a hozzá tartozó GameObject-ben a háttér mentés címe
+				
+				
+		;{	AssignRenderToBuffer	
+		;	A rendert a háttérbufferre állítja
+	AssignRenderToBuffer	
+				ld	hl,BACK_BFR_ADDR
+				ld	(RenderBfrAddr),hl
+				ret
+		;}
+				
+		;{	AssignRenderToVideo	
+		;	A rendert közvetlen a képernyore (video RAM-ba) állítja
+	AssignRenderToVideo	
+				ld	hl,$8000
+				ld	(RenderBfrAddr),hl
+				ret
+		;}
+				
+				
+		;{	InitRender				
+		; 	Sok magyarázat nem kell ehhez a rutinhoz. A render buffereket nullázza v. alap adatokkal tölti fel
+	InitRender		
+				ld	hl,GameObjects
+				ld	bc,sizeof(GOBJ)*GameObjCnt
+	@Inner			
+				ld	(hl),0
+				dec	bc
+				ld	a,b
+				or	c
+				jr	nz,@Inner
+				
+				ld	ix,GameObjects
+				ld	de,sizeof(GOBJ)
+				ld	b,GameObjCnt
+				ld	a,$80
+	@Inner2			
+				ld	(ix+GOBJ.SprIndRef),a	; Az összes GameObject-ben beállítjuk az SprIndRef legfelső bitjét. Ezzel jelezve a rendernek, hogy a Sprite kezdőcím nem valós
+				ld	(ix+GOBJ.SprClipX),a	; illetve a ClipX és a PrevClipX felső bitjét is 1-be álljtva invalidáljuk a render számára a köré írható téglalapokat is
+				ld	(ix+GOBJ.SprPrevClipX),a
+				ld	(ix+GOBJ.SprBackAddr.l),0
+				ld	(ix+GOBJ.SprBackAddr.h),0
+				add	ix,de
+				djnz	@Inner2
+				
+				ld	hl,RenderProcRects
+				ld	bc,RenderRectsLength*4
+	@Inner4			
+				ld	(hl),128
+				dec	bc
+				ld	a,b
+				or	c
+				jr	nz,@Inner4
+				ret
+				endp
+		;}
+				
+		;{	InitGameObject				
+		;	Input:
+		;		'IX' = az inicializálandó GameObject címe
+		;		'A'  = Flag
+		;		'B'  = Sprite index
+		;		'C'  = X
+		;		'DE' = Y
+		;		'HL' = Sprite háttér mentés bufferének címe. Ha 'HL' = 0, akkor nincs háttér mentés
+		;		'IY' = Sprite palettájának a címe. Csak akkor kell, ha a Flag 1. bitje nincs 1-be álljtva
+	InitGameObject		
+				ld	(ix+GOBJ.SprClipX),$80	; Először is invalidáljuk az aktuális ill. az előző sprite köré írható téglalapokat
+				ld	(ix+GOBJ.SprPrevClipX),$80
+				
+				ld	(ix+GOBJ.Flag),a
+				ld	(ix+GOBJ.SprInd),b
+				ld	(ix+GOBJ.X),c
+				ld	(ix+GOBJ.Y.l),e
+				ld	(ix+GOBJ.Y.h),d
+				ld	(ix+GOBJ.SprBackAddr.l),l
+				ld	(ix+GOBJ.SprBackAddr.h),h
+				bit	1,a
+				ret	nz
+				
+				push	iy
+				pop	hl
+				ld	(ix+GOBJ.SprPalAddr.l),l
+				ld	(ix+GOBJ.SprPalAddr.h),h
+
+				ret
+		;}
+		
+		;{	Render
+		;	Végrehajtja az adott fázis komplett kirajzolását, a háttrébuffert a végén üresre állítja, illetve kis idoeltolódással kétszer futtaja
+		;	a hangok módosítását. Ez logikailag nem ide tartozna ugyan, de így lehet megoldani, hogy egy játékcikluson belül kétszer módosítsuk a hangok
+		; 	kiadását, ha szükséges
+	Render			
+				call	Clip			; A sprite-ok előkészítése a kirajzoláshoz, vágás
+				
+				call	SaveSpriteBackground	; A sprite-ok háttereinek lementése. Erre azért van szükség, hogy mozgás közbe ne firkálja össze a hátteret
+				call	GenerateRenderRects	; Egy táblázatban eloállítja a sprite-ok köré írható téglalapok adatait..
+
+				call	DrawAllSprites		; Az összes sprite kirajzolása. Ehhez a SpriteArray-t használja, ami az adott játékelem tulajdonságait tárolja
+				
+				#ifdef	MERGE_SPRITE_RECTS
+				call	MergeProcBuffer		; A munkabufferben összevonja a képernyore kirajzolandó téglalapokat
+				#endif
+
+				call	CopySpritesToScreen	; A képernyore másolja a háttérbufferbol az adatokat. Csak azokon a részeken, ahol változás történt
+				
+				call	DeleteSprites		; A kirajzolás végeztével törölni kell a sprite-okat a háttérbufferbol. Ehhez visszamásoljuk a letárol háttér adatait.
+				ret
+		;}
+				
+		;{	FastLdir  - 64 db ldi utasítás
+	FastLdir		
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				
+				ret
+		;}
+				
+		;{	Clip
+		;	Végre hajtja minden engedélyezett GameObject-en a vágást legenerálva a vágott sprite köré írható téglalapot ( SprClipX, SprClipY, SprClipW, SprClipH)
+		;	és előkészíti a sprite-ot kirajzoláshoz előkalkulálva a vágási paramétereket
+	Clip			
+				ld	ix,GameObjects
+				ld	b,GameObjCnt
+	@Inner			
+				push	bc
+				ld	(ix+GOBJ.SprClipX),$80
+				
+				bit	0,(ix+GOBJ.Flag)
+				call	nz,ClipSpriteRect
+				
+				ld	de,sizeof(GOBJ)
+				add	ix,de
+				
+				pop	bc
+				djnz	@Inner
+				ret
+				endp
+		;}
+				
+		;{	ClipSpriteRect		
+		;	Input:
+		;		'IX': az aktuális Game Object címe
+		;
+		;	A Render folyamat előkészítése.
+		;	Beállítja a Sprite Raw adatok kezdőcímét
+		;	Elő állítja a Sprite látható része köré írható téglalapot, ezzel egy időben beállítja a sprite kirakó számára a vágási paramétereket, azaz előkészíti a rajzolást
+				
+	@SprW			db	0
+	@SprY			dw	0
+	ClipSpriteRect		
+				; Első körben megnézzük, hogy a Sprite RaeAdd változója valós-e? Akkor valós, ha az 'SprInd' és az 'SprIndRef' egyenlő
+				ld	a,(ix+GOBJ.SprInd)	; 'A'-ba a sprite indexe
+				and	$7f			; A tükrözést jelentő legfelső bit nem kell
+				cp	(ix+GOBJ.SprIndRef)
+				jr	z,@RawAddrOk		; A Sprite kezdőcím helyes
+				
+				ld	(ix+GOBJ.SprIndRef),a	; A referenciába tesszük a sprite indexét, jelezve, hogy a továbbiakban érvényes a RawAddr
+				
+				ld	h,0			; Betöltjük és elmentjük a sprite index alapján a sprite adatok kezdőcímét, ez a 'HL'-be kerül
+				ld	l,a
+				add	hl,hl			; Mivel a sprite 'SpriteIndexArray' tartalmazza a relatív kezdőcímeit a sprite-nak, ezért az indexet - 'HL'-t - szorozni kell kettővel
+				ld	de,SpriteIndexArray
+				add	hl,de			; Hozzá adjuk az index tábla kezdőcímét
+				
+				ld	e,(hl)			; Majd 'DE'-be beolvassuk a táblázat aktuális elemét, ami a megmutatja hol kezdodik a sprite adat a 'SpriteBaseAddr'-hoz képest 
+				inc	hl
+				ld	d,(hl)
+				
+				ld	hl,SpriteBaseAddr	; Még hozzá kell adni a relatív címhez a 'SpriteBaseAddr' értékét, így megkapjuk a sprite adatok tényleges helyét
+				add	hl,de			; 'IX' itt már az adott sprite fejlécére mutat
+				
+				ld	(ix+GOBJ.SprRawAddr.l),l; 'HL'-be kerül a Sprite adatok kezdőcíme
+				ld	(ix+GOBJ.SprRawAddr.h),h
+				jr	@StoreWH
+	@RawAddrOk		
+				ld	l,(ix+GOBJ.SprRawAddr.l); 'HL'-be kerül a Sprite adatok kezdőcíme
+				ld	h,(ix+GOBJ.SprRawAddr.h)
+	@StoreWH		
+				ld	(ix+GOBJ.SprClipFlag),CLIP_NONE
+				
+				ld	a,(hl)			; Az első két byte-on a szélesség és a magasság van. Ezeket most eltároljuk az ideiglenes változókban
+				ld	(@SprW),a
+				inc	hl
+				;--------------------------------------------------------------------------------------
+				; Felső vágás				
+				;--------------------------------------------------------------------------------------
+				ld	c,(hl)			; 'BC' = magasság
+				ld	b,0
+				
+				ld	a,(ViewPort+VPORT.TOP)
+				ld	e,a			; 'DE' = Top
+				ld	d,0
+				
+				ld	l,(ix+GOBJ.Y.l)		; 'HL' = Y
+				ld	h,(ix+GOBJ.Y.h)
+				ld	(@SprY),hl		; Y-t el is mentjük átmenetileg
+				
+				or	a
+				sbc	hl,de			; 'HL' = Y - Top
+				jp	p,@TopVisible		; Ha Y >= Top (Y - Top >= 0) akkor mindig látszik a felső vágás tekintetében
+				
+				add	hl,de			; 'HL' = Y
+				add	hl,bc			; 'HL' = Y + magasság
+				dec	hl			; 'HL' = Y + magasság - 1 = Sprite utolsó látható Y
+				
+				or	a
+				sbc	hl,de			; 'HL' = Sprite utolsó X - Top
+				jp	m,@Invisible
+				
+				inc	hl			; 'L' = kirakandó magasság
+				ld	(ix+GOBJ.SprClipY),e	; clipY = Top
+				ld	(ix+GOBJ.SprClipH),l
+				
+				ld	a,c			; 'A' = magasság
+				sub	l			; 'A' = magasság - kirakandó magasság = átugrandó sorok száma
+				ld	(ix+GOBJ.SprClipSkipRow),a
+				
+				set	0,(ix+GOBJ.SprClipFlag)	; Felső vágás jelzése
+				
+				;jr	@BottomClip
+				jr	@LeftClip
+	@TopVisible		
+				add	hl,de			; 'HL' = Y
+				ld	a,h
+				or	a
+				jr	nz,@Invisible		; Ha 'HL' > 255-nél akkor tutira nem látszik s sprite
+				ld	(ix+GOBJ.SprClipY),l	; clipY = Y
+				ld	(ix+GOBJ.SprClipH),c
+	@BottomClip		
+				;--------------------------------------------------------------------------------------
+				; Alsó vágás				
+				;--------------------------------------------------------------------------------------
+				ld	hl,(@SprY)		; 'HL' = Y
+				
+				ld	a,(ViewPort+VPORT.BOTTOM)
+				inc	a
+				ld	e,a			; 'DE' = Bottom + 1
+				ld	d,0
+				
+				or	a
+				sbc	hl,de			; 'HL' = Y - Bottom
+				jr	nc,@Invisible		; Ha Y >= Bottom; akkor kivül van a sprite
+				
+				add	hl,de			; 'HL' = Y újra
+				add	hl,bc			; 'HL' = Y + Magasság - 1, azaz 'HL' az utolsó kirajzolandó Y
+				dec	hl
+				
+				or	a
+				sbc	hl,de			; 'HL' = utolsó Y - (Bottom + 1)
+				jr	c,@LeftClip
+				
+				add	hl,de			; 'HL' = utolsó látható Y
+				inc	hl			; 'HL' = utolsó Y + 1
+				or	a
+				sbc	hl,bc			; 'HL' = utolsó Y + 1 - magasság = Y
+				
+				ex	de,hl			; 'HL' =  Bottom,  'DE' = Y
+				sbc	hl,de			; 'HL' = Bottom - Y  -> Ennyi lesz az új, vágott magasság
+				ld	(ix+GOBJ.SprClipH),l	; clipH = magasság
+				
+				set	1,(ix+GOBJ.SprClipFlag)	; Alsó vágás jelzése
+				
+	@LeftClip		
+				ld	a,(@SprW)		; 'A' = szélesség
+				ld	c,a			; 'C' = szélesség
+				
+				ld	a,(ViewPort+VPORT.LEFT)	; 'A' = Left
+				ld	e,a			; 'E' = Left
+				
+				ld	a,(ix+GOBJ.X)		; 'A' = X
+				ld	l,a			; 'L' = Y
+				
+				cp	e			; 'A' >= Left 
+				jp	p,@LeftVisible		; Ha igen, akkor nem kell vágás, mert a sprite teljesen látható
+				
+				add	a,c			; 'A' = X + szélesség
+				dec	a			; 'A' = X + szélesség - 1 azaz 'A' a sprite látható utolsó X
+				
+				sub	e			; 'A' = utolsó látható X - Left
+				jp	m,@Invisible
+				
+				inc	a
+				ld	(ix+GOBJ.SprClipX),e	; clipX = Left
+				ld	(ix+GOBJ.SprClipW),a
+				
+				set	2,(ix+GOBJ.SprClipFlag)	; Bal vágás jelzése
+				;jr	@RightClip
+				jr	@EndClip
+	@LeftVisible		
+				ld	(ix+GOBJ.SprClipX),a	; clipX = Left
+				ld	(ix+GOBJ.SprClipW),c
+	@RightClip		
+				ld	a,(ViewPort+VPORT.RIGHT); 'A' = Right
+				ld	e,a			; 'E' = Right
+				
+				ld	a,l			; 'A' = X 
+				inc	e			; 'E' = right + 1
+				cp	e
+				jp	nc,@Invisible		; Ha X >= right + 1, akkor nem látható
+				
+				add	a,c			; 'A' = X + szélesség
+				dec	a			; 'A' = X + szélesség - 1 azaz 'A' a sprite látható utolsó X
+				
+				cp	e
+				jr	c,@EndClip
+				
+				ld	a,e			; 'A' = Right
+				sub	l			; 'A' = Right - X
+				ld	(ix+GOBJ.SprClipW),a	; clipW = szélesség
+				
+				set	3,(ix+GOBJ.SprClipFlag)	; Jobb vágás jelzése
+	@EndClip		
+				ret
+				
+	@Invisible		
+				ld	(ix+GOBJ.SprClipFlag),CLIP_INVISIBLE
+				ld	(ix+GOBJ.SprClipX),$80	; Invalid-ra álljtjuk a vágási téglalapot
+				ret
+				endp
+		;}
+				
+		;{	CopyRect		
+		; (DE) címtol (HL) címre másol 4 byte-ot 
+	CopyRect		
+				push	bc
+				ex	de,hl
+				ldi
+				ldi
+				ldi
+				ldi
+				ex	de,hl
+				pop	bc
+				ret
+		;}
+				
+		;{	SaveSpriteBackground			
+		;	Az összes engedélyezett sprite hátterének lementése
+	SaveSpriteBackground	
+				ld	ix,GameObjects
+				ld	b,GameObjCnt
+	@Inner			
+				push	bc
+				
+				bit	0,(ix+GOBJ.Flag)
+				jr	z,@Skip
+				
+				ld	a,64			; A képernyő sor hossza byte-okban
+				sub	(ix+GOBJ.SprClipW)	; Ebből kivonjuk a sprite mentendő sor szélességét
+				ld	(@Modulo+1),a		; Letároljuk ezt az értéket, mert ennyivel kell megnövelni majd minden sor végén a pointert ('HL'-t), hogy az új sor elejére álljon
+				add	a,a			; ezt szorozzuk 2-vel, mert egy LDI utasítás 2 byte-os
+				
+				ld	b,0
+				ld	c,a			; 'BC' = (64 - sprite szél) * 2
+				ld	hl,FastLdir		; A legelső LDI utasítás címe
+				add	hl,bc			; és ehhez hozzáadjuk, hogy hány utasítást kell átlépni, hogy pont annyi LDI hívodjon amennyi a sprite sorának hossza
+				ld	(@ModLdir+1),hl		; 'HL' a módosított FastLDI rutin címe, ezt beírjuk az alábbi 'call FastLdir' utasításba
+				
+				push	ix
+				pop	hl			; 'HL' az adott GameObject kezdőcíme
+				
+				ld	de,GOBJ.SprBackAddr	; ehhez hozzá adjuk 'DE'-n keresztül a GameObject-en belül található háttérbuffert
+				add	hl,de
+				ld	e,(hl)
+				inc	hl
+				ld	d,(hl)			; 'DE' most már a háttérbuffer kezdőcíme
+				
+				ld	a,d			; Ha 'DE' = 0, akkor nincs háttér mentés az adott sprite alatt
+				or	e
+				jr	z,@Skip
+				
+				ld	b,(ix+GOBJ.SprClipX)	; 'B' = X
+				ld	c,(ix+GOBJ.SprClipY)	; 'C' = Y
+				call	PosToLinearOffsetBC	; 'HL' a lineáris eltolás értéke
+				ld	bc,(RenderBfrAddr)	; ehhez hozzá kell adni a render buffer kezdőcítmét
+				add	hl,bc			; 'HL' most már a sprite bal felső sarkára mutat a háttérbufferben
+				
+				ld	a,(ix+GOBJ.SprClipH)
+	@ModLdir		call	FastLdir
+	@Modulo			ld	bc,64
+				add	hl,bc
+				dec	a
+				jr	nz,@ModLdir
+				
+	@Skip			
+				ld	de,sizeof(GOBJ)
+				add	ix,de
+				
+				pop	bc
+				djnz	@Inner
+				ret
+				endp
+		;}
+				
+		;{	DeleteSprites
+		;	Letörli a sprite-okat. Ha a háttér mentve van, akkor a mentett hátteret másolja oda, különben a 'ViewPortColor'-ban megadott színnel tölti fel a sprite vágott téglalapját
+	DeleteSprites		
+				ld	ix,GameObjects
+				ld	b,GameObjCnt
+	@Inner			
+				push	bc
+				
+				bit	0,(ix+GOBJ.Flag)
+				jr	z,@Skip
+				
+				push	ix
+				pop	hl			; 'HL' az adott GameObject kezdőcíme
+				
+				ld	de,GOBJ.SprBackAddr	; ehhez hozzá adjuk 'DE'-n keresztül a GameObject-en belül található háttérbuffert
+				add	hl,de
+				ld	e,(hl)
+				inc	hl
+				ld	d,(hl)			; 'DE' most már a háttérbuffer kezdőcíme
+				
+				ld	a,d			; Ha 'DE' = 0, akkor nincs háttér mentés az adott sprite alatt
+				or	e
+				jr	nz,@CopyBackgrnd
+				
+				ld	b,(ix+GOBJ.SprClipX)
+				ld	c,(ix+GOBJ.SprClipY)
+				ld	d,(ix+GOBJ.SprClipW)
+				ld	e,(ix+GOBJ.SprClipH)
+				ld	a,(ViewPortColor)
+				call	EraseBox
+
+				jr	@Skip
+	@CopyBackgrnd		
+				ld	a,64			; A képernyő sor hossza byte-okban
+				sub	(ix+GOBJ.SprClipW)	; Ebből kivonjuk a sprite mentendő sor szélességét
+				ld	(@Modulo+1),a		; Letároljuk ezt az értéket, mert ennyivel kell megnövelni majd minden sor végén a pointert ('HL'-t), hogy az új sor elejére álljon
+				add	a,a			; ezt szorozzuk 2-vel, mert egy LDI utasítás 2 byte-os
+				
+				ld	b,0
+				ld	c,a			; 'BC' = (64 - sprite szél) * 2
+				ld	hl,FastLdir		; A legelső LDI utasítás címe
+				add	hl,bc			; és ehhez hozzáadjuk, hogy hány utasítást kell átlépni, hogy pont annyi LDI hívodjon amennyi a sprite sorának hossza
+				ld	(@ModLdir+1),hl		; 'HL' a módosított FastLDI rutin címe, ezt beírjuk az alábbi 'call FastLdir' utasításba
+				
+				ld	b,(ix+GOBJ.SprClipX)	; 'B' = X
+				ld	c,(ix+GOBJ.SprClipY)	; 'C' = Y
+				call	PosToLinearOffsetBC	; 'HL' a lineáris eltolás értéke
+				ld	bc,(RenderBfrAddr)	; ehhez hozzá kell adni a render buffer kezdőcítmét
+				add	hl,bc			; 'HL' most már a sprite bal felső sarkára mutat a háttérbufferben
+				
+				ex	de,hl			; 'DE' mutat a sprite bal felső címére háttér bufferben (képernyőn), 'HL' pedig a háttér mentésére szolgáló buffer
+				
+				ld	a,(ix+GOBJ.SprClipH)
+	@ModLdir		call	FastLdir
+	@Modulo			ld	bc,64
+				
+				ex	de,hl			; 'DE' = 'DE' + Modulo
+				add	hl,bc
+				ex	de,hl
+				
+				dec	a
+				jr	nz,@ModLdir
+				
+	@Skip			
+				ld	de,sizeof(GOBJ)
+				add	ix,de
+				
+				pop	bc
+				djnz	@Inner
+				ret
+				endp
+		;}		
+				
+		;{	GenerateRenderRects
+				
+	@SaveScrY		db	0
+				
+	GenerateRenderRects	
+				ld	hl,RenderProcRects
+				ld	b,RenderRectsLength
+	@InnerClear		
+				ld	(hl),128
+				inc	hl
+				inc	hl
+				inc	hl
+				inc	hl
+				djnz	@InnerClear
+
+				ld	de,RenderProcRects	; 'DE' a RenderRect struktóra kezdocíme. Minden eleme egy Rect. Ebbe a tömbbe lesz legenerálva az eredmény
+				ld	ix,GameObjects		; 'IX' a GameObjects megfelelo elemére fog mutatni
+				ld	b,GameObjCnt		; 'B' a ciklusszámláló. A SpriteArray minden elemén végig fogunk menni a ciklussal
+				
+				xor	a			; Nullázzuk az aktív kirajzolandó téglalapok számát
+				ld	(ActiveRenderProcCount),a
+	@Inner			
+				push	bc
+				
+				xor	a			; 'A' regiszterbe elő állítjuk az összevonási módot értékei a következőket veheti fel:
+								; 'A' = 0 -> Mind az aktuális, mind az előző ClipRect valós. Az eredmény a kettejük köré írható téglalap
+								; 'A' = 1 -> Az aktuális ClipRect a valós, az az eredmény
+								; 'A' = 2 -> Az előző ClipRect a valós, az az eredmény
+								; 'A' = 3 -> Mind az aktuális, mind az előző ClipRect valótlan. Kihagyni a műveletet!
+				
+				ld	c,(ix+GOBJ.SprClipX)	; 'C' legyen az aktuális ClipRect X tagja. A 7. bit ha 1 az jelzi, hogy a ClipRect érvénytelen
+				rl	c			; 'C' regiszter 7-es bitjét áttoljuk a Carry-be
+				rl	a			; Majd a Carry-t betoljuk az 'A' regiszter 0. bitjére
+				ld	c,(ix+GOBJ.SprPrevClipX); 'C' most az előző ClipRect X tagja. A 7. bit ha 1 az jelzi, hogy a ClipRect érvénytelen
+				rl	c			; 'C' regiszter 7-es bitjét áttoljuk a Carry-be
+				rl	a			; Majd a Carry-t betoljuk az 'A' regiszter 0. bitjére
+
+				cp	3
+				jr	z,@Skip
+				or	a
+				jr	nz,@OnlyOneValid
+				
+				; Mind az aktuális, mind az előző téglalap valós, ki kell számolni a két téglalap köré írható téglalapot eredményül
+				ld	b,(ix+GOBJ.SprClipX)	; 'B' = aktuális Clip X
+				ld	c,(ix+GOBJ.SprPrevClipX); 'C' = előző Clip X
+				ld	h,(ix+GOBJ.SprClipY)	; 'H' = aktuális Clip Y
+				ld	l,(ix+GOBJ.SprPrevClipY); 'L' = előző Clip Y
+				
+				ld	a,b			; 'A' = aktuális X
+				cp	c			; aktuális X kisebb, mint előző X ??
+				jr	c,@xOk			; Igen: 'A' = kisebbik X
+				ld	a,c			; 'A' = előző X
+	@xOk			
+				ld	(de),a			; X letárolása
+				inc	de			; célpointer növelése
+				ld	iyl,a			; 'IYL' = lementjük az eredményül kapott X értéket
+				
+				ld	a,h			; 'A' = aktuális Y
+				cp	l			; aktuális Y kisebb, mint előző Y ??
+				jr	c,@yOk			; Igen: 'A' = kisebbik Y
+				ld	a,l			; 'A' = előző Y
+	@yOk			
+				ld	(de),a			; Y letárolása
+				inc	de			; célpointer növelése
+				ld	iyh,a			; 'IYH' = lementjük az eredményül kapott Y értéket
+				
+				ld	a,b			; 'A' = aktuális X
+				add	a,(ix+GOBJ.SprClipW)	; 'A' =  aktuális X + aktuális szélesség, azaz 'A' = aktuális X2
+				ld	c,a			; 'C' = aktuális X2
+				
+				ld	a,(ix+GOBJ.SprPrevClipX); 'A' = előző X
+				add	a,(ix+GOBJ.SprPrevClipW); 'A' = előző X + előző szélesség, azaz 'A' = előző X2
+				
+				cp	c			; az előző X2 > aktuális X2?
+				jr	nc,@x2Ok		; igen! Nincs csere!
+				ld	a,c			; nem! 'A' = aktuális X2
+	@x2Ok			
+				; itt 'A' a az előző X2 és az aktuális X2 közül a nagyobbikat tartalmazza
+				sub	iyl			; Kivonjuk belőle az előzőleg eltárol eredményül kapott X ártékét, így megkapjuk az eredmény téglalap szélességét
+				ld	(de),a			; és ezt le is tároljuk
+				inc	de			; majd növeljük a célpointert
+
+				ld	a,h			; 'A' = aktuális Y
+				add	a,(ix+GOBJ.SprClipH)	; 'A' =  aktuális Y + aktuális magasság, azaz 'A' = aktuális Y2
+				ld	h,a			; 'H' = aktuális Y2
+				
+				ld	a,(ix+GOBJ.SprPrevClipY); 'A' = előző Y
+				add	a,(ix+GOBJ.SprPrevClipH); 'A' = előző Y + előző magasság, azaz 'A' = előző Y2
+				
+				cp	h			; az előző Y2 > aktuális Y2?
+				jr	nc,@y2Ok		; igen! Nincs csere!
+				ld	a,h			; nem! 'A' = aktuális Y2
+	@y2Ok			
+				; itt 'A' a az előző Y2 és az aktuális Y2 közül a nagyobbikat tartalmazza
+				sub	iyh			; Kivonjuk belőle az előzőleg eltárol eredményül kapott Y ártékét, így megkapjuk az eredmény téglalap magasságát
+				ld	(de),a			; és ezt le is tároljuk
+				inc	de			; majd növeljük a célpointert
+
+				jr	@Skip
+	@OnlyOneValid		
+				cp	2
+				jr	z,@PrevRectValid
+				
+				; Az aktuális téglap a valós csak
+				ld	bc,GOBJ.SprClipX
+				jr	@StoreRect
+	@PrevRectValid		
+				; Az előző téglap a valós csak
+				ld	bc,GOBJ.SprPrevClipX
+	@StoreRect		
+				push	ix
+				pop	hl
+				add	hl,bc
+				ldi
+				ldi
+				ldi
+				ldi
+				
+				ld	hl,ActiveRenderProcCount; Növeljük a valós téglalapok számát
+				inc	(hl)
+	@Skip			
+				ld	bc,sizeof(GOBJ)
+				add	ix,bc
+
+				pop	bc
+				dec	b
+				jp	nz,@Inner
+						
+				; Miután feltöltöttük a RenderProcRects tömböt a képernyőre másoláshoz, az aktuális ClipRect-eket át kell másolni az előző ClipRect-ekbe
+				
+				ld	hl,GameObjects
+				ld	de,GOBJ.SprClipX
+				add	hl,de
+				ld	a,GameObjCnt
+	@InnerCopy		
+				push	hl
+				
+				ld	d,h
+				ld	e,l
+				
+				inc	de
+				inc	de
+				inc	de
+				inc	de
+				
+				ldi
+				ldi
+				ldi
+				ldi
+				
+				pop	hl
+				ld	de,sizeof(GOBJ)
+				add	hl,de
+				dec	a
+				jr	nz,@InnerCopy
+
+				ret
+				endp
+		;}				
+				
+				#ifdef	MERGE_SPRITE_RECTS
+				
+		;{	CheckRectIntersect
+				
+		; 	Leellenorzi két téglalapról, hogy metszik-e egymást. Ha igen, akkor 'Z' flag False és 'A'=1, ha nincs metszés, akkor 'A'=0 és 'Z' flag True
+		; 	Input:	'IX' az egyik 'IY' a másik téglalap címére mutat
+				
+	CheckRectIntersect	
+				ld	d,(ix+0)		; 'D'-be az elso téglalap X1 koordinátája, 'E'-be X2 koordinátája kerül. (X2 = X1 + szélesség)
+				ld	a,(ix+2)		; 'A' = szélesség
+				add	a,d
+				ld	e,a
+				
+				ld	h,(iy+0)		; 'H'-be a második téglalap X1 koordinátája, 'L'-be X2 koordinátája kerül. (X2 = X1 + szélesség)
+				ld	a,(iy+2)		; 'A' = szélesség
+				add	a,h
+				ld	l,a
+				
+				ld	a,d			; Ha a második téglalap X1 koordinátája nagyobb, mint az elso téglalap X1 koordinátája..
+				cp	h
+				jp	c,@NoChangeX
+				ex	de,hl			; ..akkor megcseréljük a két X1-X2  párt
+								; 'DE' itt már a bal oldali 'HL' pedig a jobb oldali téglalap X1-X2 koordinátáját tartalmazza
+	@NoChangeX		
+				ld	a,e			; 'A'-ba betöltjük a bal oldali téglalap X2 koordinátáját
+				cp	h			; Összehasonlítjuk a jobb oldali téglalap X1 koordinátájával
+				jp	c,@False		; Ha a bal téglalap X2 koordinátája kisebb, mint a jobb téglalap X1 koordinátája, akkor biztosan nincs ütközés
+				
+				; Most ugyan így ellenorizzük az Y koordinátákat is
+				
+				ld	d,(ix+1)		; 'D'-be az elso téglalap Y1 koordinátája, 'E'-be Y2 koordinátája kerül. (Y2 = Y1 + magasság)
+				ld	a,(ix+3)		; 'A' = magasság
+				add	a,d
+				ld	e,a
+				
+				ld	h,(iy+1)		; 'H'-be a másodij téglalap Y1 koordinátája, 'L'-be Y2 koordinátája kerül. (Y2 = Y1 + magasság)
+				ld	a,(iy+3)		; 'A' = magasság
+				add	a,h
+				ld	l,a
+				
+				ld	a,d			; Ha a második téglalap Y1 koordinátája nagyobb, mint az elso téglalap Y1 koordinátája..
+				cp	h
+				jp	c,@NoChangeY
+				ex	de,hl			; ..akkor megcseréljük a két Y1-Y2  párt
+								; 'DE' itt már a felso 'HL' pedig az alsó téglalap Y1-Y2 koordinátáját tartalmazza
+	@NoChangeY		
+				ld	a,e			; 'A'-ba betöltjük a bal oldali téglalap Y2 koordinátáját
+				cp	h			; Összehasonlítjuk a jobb oldali téglalap Y1 koordinátájával
+				jp	c,@False		; Ha a bal téglalap Y2 koordinátája kisebb, mint a jobb téglalap Y1 koordinátája, akkor biztosan nincs ütközés
+				
+	@True			
+				ld	a,1
+				or	a
+				jr	@chkEnd
+	@False			
+				xor	a
+	@chkEnd			
+				ret
+				free	labels
+				
+		;}
+				
+		;{	MergeRects
+				
+		;	Lényegében két téglalap köré írható téglalapot állít elő	('IX' és 'IY' nem változik!! Viszont 'HL' igen)
+		;	Input: 'IX' = rect 1 címe, 'IY' = rect 2 címe, TmpRect fogja tartalmazni az eredményül kapott - a két négyszög köré írható - négyszöget
+	TmpRect			db	0,0,0,0
+				
+	MergeRects		
+				push	hl
+				
+				ld	d,(ix+0)		; 'D' = A_X1
+				ld	a,(ix+2)		; 'A' = A_W
+				add	a,d			; 'A' = A_X2
+				ld	e,a			; 'E' = A_X2
+				
+				ld	h,(iy+0)		; 'H' = B_X1
+				ld	a,(iy+2)		; 'A' = B_W
+				add	a,h			; 'A' = B_X2
+				ld	l,a			; 'L' = B_X2
+				
+				ld	a,d
+				cp	h			; A_X1 < B_X1 ?
+				jr	c,@X_OK			; Igen, A_X1 megy az eredmény X-be
+				ld	a,h			; Nem, B_X1 megy az eredmény X-be
+	@X_OK			
+				ld	(TmpRect),a
+				ld	h,a			; 'H'-ba is betesszük a kisebb X-et
+				
+				ld	a,e
+				cp	l			; A_X2 > B_X2 ?
+				jr	nc,@W_OK		; Igen, A_X2-vel dolgozink tovább
+				ld	a,l			; Nem, B_X2-vel dolgozunk tovább
+	@W_OK			
+				sub	h			; Mivel itt 'A' a nagyobb X-et tartalmazza, de nekünk a Rect struktúrába a szélesség kell, ezért 'A'-ból ki kell vonni a kisebbik X-et így megkapjuk W-t
+				ld	(TmpRect+2),a
+				
+				ld	d,(ix+1)		; 'D' = A_Y1
+				ld	a,(ix+3)		; 'A' = A_H
+				add	a,d			; 'A' = A_Y2
+				ld	e,a			; 'E' = A_Y2
+				
+				ld	h,(iy+1)		; 'H' = B_Y1
+				ld	a,(iy+3)		; 'A' = B_H
+				add	a,h			; 'A' = B_Y2
+				ld	l,a			; 'L' = B_Y2
+				
+				ld	a,d
+				cp	h			; A_Y1 < B_Y1 ?
+				jr	c,@Y_OK			; Igen, A_Y1 megy az eredmény Y-ba
+				ld	a,h			; Nem, B_Y1 megy az eredmény Y-ba
+	@Y_OK			
+				ld	(TmpRect+1),a
+				ld	h,a			; 'H'-ba is betesszük a kisebb Y-et
+				
+				ld	a,e
+				cp	l			; A_Y2 > B_Y2 ?
+				jr	nc,@H_OK		; Igen, A_Y2-vel dolgozink tovább
+				ld	a,l			; Nem, B_Y2-vel dolgozunk tovább
+	@H_OK			
+				sub	h			; Mivel itt 'A' a nagyobb Y-et tartalmazza, de nekünk a Rect struktúrába a magasság kell, ezért 'A'-ból ki kell vonni a kisebbik Y-et így megkapjuk H-t
+				ld	(TmpRect+3),a
+				
+				pop	hl
+				
+				ld	de,TmpRect
+				ret
+				free	labels
+		;}
+				
+		;{	MergeProcBuffer
+				
+	@Inner1EndAddr		dw	0
+	@Inner2EndAddr		dw	0
+				
+	MergeProcBuffer		
+				ld	a,(ActiveRenderProcCount); Eloször is elo állítjuk a két egymásba ágyazott ciklus vég címeit
+				
+				or	a			; Ha az aktív elem szám < 2, akkor nem kell foglalkozni az összevonásokkal
+				ret	z
+				cp	1
+				ret	z
+				
+				add	a,a
+				add	a,a
+				
+				ld	e,a
+				ld	d,0
+				ld	hl,RenderProcRects
+				add	hl,de
+				
+				ld	(@Inner2EndAddr),hl	; A belso ciklus végcíme = (Aktív elem szám * 4) + RenderProcRects;
+				ld	de,4
+				or	a
+				sbc	hl,de
+				ld	(@Inner1EndAddr),hl	; A külso ciklus egy Rect mérettel elobb fog záródni
+	@Inner0			
+				ld	ix,RenderProcRects
+	@Inner1			
+				; A külso ciklus magja...
+				bit	7,(ix+0)
+				jp	nz,@Inner1_Skip
+				
+				push	ix
+				pop	iy
+				ld	de,4
+				add	iy,de
+	@Inner2			
+				; A belso ciklus magja...................
+				
+				bit	7,(iy+0)
+				jp	nz,@Inner2_Skip
+				
+				call	CheckRectIntersect	; Megnézzük, hogy a két téglalap metszi-e egymást
+				or	a
+				jp	z,@Inner2_Skip		; Ha nem, nincs több dolgunk, lépünk tovább a belso ciklussal
+				
+				call	MergeRects		; Össze vonjuk a két téglalapot egy befoglaló téglalapba
+				
+				push	ix
+				pop	hl
+				call	CopyRect
+				
+				ld	(iy+0),$80
+				
+		;		jp	@Inner0
+				
+				; A balso ciklus vége....................
+				
+	@Inner2_Skip		
+				ld	de,4			; 'IY'-al lépünk a következo elemre
+				add	iy,de
+				
+				ld	de,(@Inner2EndAddr)	; Megnézzük, hogy 'IX' elérte-e a végcímet
+				ld	a,iyh
+				cp	d
+				jp	nz,@Inner2		; Ha nem, vissza a belso ciklusba
+				ld	a,iyl
+				cp	e
+				jp	nz,@Inner2
+				
+				; A külso ciklus vége....
+	@Inner1_Skip		
+				ld	de,4			; 'IX'-el lépünk a következo elemre
+				add	ix,de
+				
+				ld	de,(@Inner1EndAddr)	; Megnézzük, hogy 'IX' elérte-e a végcímet
+				ld	a,ixh
+				cp	d
+				jp	nz,@Inner1		; Ha nem, vissza a külso ciklusba
+				ld	a,ixl
+				cp	e
+				jp	nz,@Inner1
+				
+				; Itt a vége a tulajdonképpeni összevonó rutinnak. A továbbiak a hibakeresésre kellenek
+	@EndMergeProc		
+	@TheEnd			
+				ret
+				free	labels
+		;}
+				
+				#endif
+				
+		;{	CopySpritesToScreen
+		; 	A video ram-ba másolja a valós 'RenderProcRects' tömb adat által leírt sprite-ot
+		;	Input:	Feltöltött 'RenderProcRects' adatok
+		;
+		;	NAGYON FONTOS, HOGY EZ AZ ELJÁRÁS VÉLETLENÜL SE KERÜLJÖN a 2. MEMÓRIA LAPRA ($8000) VAGY AZ FÖLÉ A FORDTÁS SORÁN!!!!!
+	CopySpritesToScreen	
+				ld	hl,(RenderBfrAddr)	; Először ellenőrizzük, hogy a render a képernyőre van-e állítva
+				ld	de,$8000		; Video RAM kezdőcíme 'DE'-be
+				or	a
+				sbc	hl,de
+				ret	z			; Ha RenderBfrAddr = $8000, akkor a render a video RAM-ra van állítva, ilyenkor nincs háttér képernyőre másolás
+
+				call	PageFullRamVid
+				
+				ld	hl,RenderProcRects	; Forrás pointer
+				ld	b,RenderRectsLength	; ciklusszámláló
+	@Inner			
+				push	bc			; mentjük mind a forrás pointert, mind a ciklusszámlálót
+				push	hl
+				
+				bit	7,(hl)			; Valós a Rect? 
+				jr	nz,@Skip		; Mivel a 7. bitje 1 ezért tiltva van. Átugorjuk a kirajzolást
+				
+				; A 'HL' által mutatot Rect struktúra elemeivel feltöltjük a kirajzoláshoz szükséges alap adatokat
+				ld	b,(hl)			; 'B' = X
+				inc	hl
+				ld	c,(hl)			; 'C' = Y
+				inc	hl
+				ld	d,(hl)			; 'D' = szélesség
+				inc	hl
+				ld	e,(hl)			; 'E' = magasság
+				
+				call	CopyScreenRect		; Kimásoljuk a háttérbufferbol a képernyore az adott téglalapot
+	@Skip			
+				pop	hl			; Forrás pointer-t vissza állítjuk
+				ld	bc,4			; Majd hozzáadjuk a struktúra méretét, hogy a következo elemre mutasson
+				add	hl,bc
+				
+				pop	bc			; Moist már csak a ciklusváltozó visszaállítása marad és ha kell, akkor a ciklus ismétlése
+				djnz	@Inner
+				
+				call	PageFullRam
+				ret
+				endp
+		;}
+				
+				
+		;{	CopyScreenRect
+		;	A háttérbuffer egy megadott téglalapját tartalmát a képernyore másolja. Feltételezi, hogy a 3. lapon koordináta helyesen helyezkedik el a háttérbuffer (full screen!!)
+		;	Input: 'B' = X, 'C' = Y, 'D' = Szélesség, 'E' = Magasság			
+	CopyScreenRect		
+				push	de
+				
+				ld	hl,64
+				ld	e,d			; 'DE' = szélesség
+				ld	d,0
+				or	a
+				sbc	hl,de
+				ld	(@Modulo+1),hl		; A 'Modulo' = 64 - szélesség
+				add	hl,hl			; 'HL' = (64 - szélesség) * 2
+				
+				ld	de,FastLdir
+				add	hl,de			; 'HL' = ((64 - szélesség) * 2) + @Inner. Ez lesz a két ugrócím
+				
+				ld	(@Inner+1),hl		; Az ugrócímek feltöltése
+				
+				call	PosToLinearOffsetBC
+				
+				pop	de
+				ld	a,e			; 'A' = magasság
+				
+				push	hl
+				
+				ld	bc,$8000		; Elo álljtjuk a célterület kezdocímét a video memóriában
+				add	hl,bc
+				ex	de,hl			; 'DE' = (Y * 64) + X + VideoAddr
+				
+				pop	hl			; Majd a másolandó terület kezdocímét a háttérbufferben
+				ld	bc,(RenderBfrAddr)
+				add	hl,bc			; 'HL' = (Y * 64) + X + BackAddr. 
+				
+	@Inner			call	FastLdir		; 64 db LDI + RET
+				
+	@Modulo			ld	bc,0
+				
+				add	hl,bc			; 'HL' = 'HL' + Modulo
+				ex	de,hl			; 'DE' = 'DE' + Modulo (ehhez 'DE'-t és 'HL'-t meg kell cserélni, hogy hozzáadhassuk, majd utána vissza is kell cserélni azokat)
+				add	hl,bc
+				ex	de,hl
+				
+				dec	a
+	@InnerStart2		jr	nz,@Inner
+				
+				ret
+				
+				free	labels
+		;}			
+				
+		;{	CLS				
+	CLS			
+				call	PageFullRamVid
+				call	AssignRenderToVideo
+				
+				ld	bc,0			; 'B' = bal felso X = 0, 'C' = bal felso Y = 0
+				ld	d,64			; 'D' = szélesség (egy sor szélessége a video RAM-ban)
+				ld	e,240			; 'E' = magasság (teljes képernyo magasság
+				xor	a			; 'A' = COLOR_BLACK
+				call	EraseBox
+				
+				call	AssignRenderToBuffer
+				call	PageFullRam
+				
+				ret
+		;}
+				
+		;{	EraseBox
+		;	Input: 'B' = X, 'C' = Y, 'D' = Szélesség, 'E' = Magasság, 'A' = paletta szín
+				
+	EraseBox_Color		dw	0
+	SpSave			dw	0
+				
+	EraseBox		
+				ld	h,a			; Elo álljtjuk az 'A'-ban levo paletta kódból a dupla byte-os szín kódot (Mindkét byte = színkód * 3)
+				add	a,a
+				add	a,h
+				ld	h,a			; Majd bele tesszük 'H'-ba is és 'L'-be is. Így egy 2byte-os, azonos színu pixelekbol (4 pixel!!) álló sablont kapunk
+				ld	l,a
+				ld	(EraseBox_Color),hl	; Erre késobb szükség lesz, le is tároljik
+				
+				; Mivel az 'SP' segítségével (push utasítás) fogunk törölni / színezni egyszerre két byte-ot (4 pixelt), ezért fontos, hogy a szélesség páros legyen
+				ld	a,d			; 'A'-ba töltjük a szélességet
+				;inc	a			; hizzá adunk egyet, hogy ha esetleg páratlan lenne a szélesség, és amikor a következo utasításban $fe-vel and-eljük nehogy kisebb szélességet kapjunk
+				;and	$fe			; mint amit ténylegesen beállítottunk. (inkább legyen 1 byte-tal szélesebb)
+				ld	d,a			; 'D' most már a páros szélesség
+				
+				push	de			; 'DE'-t mentjük
+				ld	e,d			; 'DE'-be kerül a szélesség
+				ld	d,0
+				srl	e			; És egybol osztjuk is a szélességet 2-vel, mert egy push utasítással egyszerre 2 byte-ot teszünk ki majd a képernyore
+				
+				; Az osztás maradéka 'C' flag-be kerül, azaz ha 'C' beáll az azt jelenti, hogy a megadott szélesség páratlan
+				; A korrekt téglalap festés érdeképen ha páratlan a szélesség, akkor szükség lesz még egy 1 byte szélességű színes függőleges vonalat is behúzni
+				; mert az osztásnál lefelé kerekítés történik
+				ex	af,af'			; 'C' flag mentése
+				or	a			; A 'C' flag törlése
+				
+				ld	hl,32			; 'HL' = 32, mert egy teljes képernyo sort 32 db push utasítással tudunk törölni
+				sbc	hl,de			; 'HL' = 32 - (szélesség / 2)
+				
+				push	de
+				
+				ld	de,@Inner		; itt kezdodik a 32 db 'push de' utasítás
+				add	hl,de			; A ciklus belépési pont innen kezdve = '@Inner' + (32 - (szélesség / 2))
+				
+				pop	de
+				
+				ld	(@InnerStart1+1),hl	; És be is álljtjuk az ugróutasításoknak a ciklus kezdést
+				ld	(@InnerStart2+1),hl
+				
+				rlc	e			; 'DE' = 'DE' * 2, azaz 'DE' ben újra a szélesség van
+				
+				call	PosToLinearOffsetBC	; 'HL'-ben eloállítjuk az X,Y koordinátapárhoz tartozó cím eltolást a képernyo kezdetéhez képest ('B' = X, 'C' = Y)
+				
+				add	hl,de			; 'HL' = (Y * 64) + X + szélesség. Innen kezdve 'HL' már a sor törlésének kezdetére - pontosabban  mivel 'SP'-n keresztül visszafelé halad a törlés a végére állítjuk
+				
+				ld	de,(RenderBfrAddr)	; Még a video mem kezdocímét is hozzá adjuk
+				add	hl,de
+				
+				pop	de			; 'DE'-bol nekünk már csak 'E' kell. Azaz a magasság, amit át is teszünk 'A'-ba, mint ciklusszámlálóba
+				
+				ld	bc,64			; A sor magassága. A ciklus végén ezt hozzá fogjuk adni 'HL'-hez, ami a sor kezdetét mutatja
+				
+				; A szélesség 2-vel való osztása után el lett mentve a 'C' falg, ami azt hivatott jelezni, hogy kell-e egy kompenzéciós 1 byte szélességű függőleges vonallal kiegészíteni a téglalapunkat				
+				ex	af,af'			; Az előzőleg mentett 'C' flag visszaállítása
+				jr	nc,@NoOdd		; A felezés után nem keletkezett maradékunk, tehét a szélesség páros volt. Nem kell a kompenzáló függőleges vonak
+				
+				; És ez itt a kompenzálás. Egyszerű ciklus, túl sok magyarázat nem kell hozzá				
+				push	hl
+				push	de
+				ld	a,(EraseBox_Color)
+	@InnerColumn		
+				ld	(hl),a
+				add	hl,bc
+				dec	e
+				jr	nz,@InnerColumn
+				pop	de
+				pop	hl
+	@NoOdd			
+				ld	a,e			; 'A' = magasság. O lesz a ciklusszámlálónk
+				
+				ld	de,(EraseBox_Color)	; 'DE' a törlási sablon (4 db azonos színu pixel, azaz 2 db azonos byte)
+				
+				di				; Megszakítások tiltása. EZ NAGYON FONTOS, mert innen kezdve senki más nem módosíthatja 'SP' értékét, különben kontrolálatlanul írnánk a memóriába 
+				ld	(SpSave),sp		; 'SP'-t lementjük
+				ld	sp,hl			; majd átmásoljuk bele a kezdo címet
+				
+	@InnerStart1		jp	@Inner			; Erre az ugró utasításra azért van szükség, hogy az önmódosító kód segítségével kihagyjuk a felesleges 'push de' utasításokat a következo 32 db-ból
+				
+	@Inner			
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				push	de
+				
+				add	hl,bc			; A ciklus végén 'HL'-lel a egy sorral lejjebb lépünk. Ehhez hozzá adunk 64-et ('BC'-t)
+				ld	sp,hl			; majd az új sor címér be is tesszük 'SP'-be
+				
+				dec	a			; ciklus számláló csökkentése ..
+	@InnerStart2		jp	nz,@Inner		; .. és ismétlés ha kell..
+				
+				ld	sp,(SpSave)		; Vége a téglalap festésének. 'SP'-t vissza állítjuk
+				ei				; És nem felejtjük el engedélyezni a megszakítást
+				ret
+				free	labels
+		;}
+				
+		;{	PosToLinearOffsetBC				
+		;	Átalakítja a hoordinátákat lineáris képernyo eltolássá
+		;	Input: 'B' az X koordináta, 'C' az Y koordináta
+		;	Output: 'HL' tartalmazza a képernyo kezdocíméhez képesti cím eltolást
+	PosToLinearOffsetBC	
+				ld	l,c			; 'HL' = Y
+				ld	h,0
+				
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl			; 'HL' = Y * 64
+				
+				ld	c,b
+				ld	b,0
+				add	hl,bc			; 'HL' = (Y * 64) + X
+				
+				ret
+		;}
+				
+		;{	DrawAllSprites
+	DrawAllSprites		
+				ld	ix,GameObjects
+				ld	b,GameObjCnt
+	@Inner			
+				push	bc
+				
+				call	DrawSprite8
+				
+				ld	bc,sizeof(GOBJ)
+				add	ix,bc
+				
+				pop	bc
+				djnz	@Inner
+
+				ret
+				endp
+		;}
+				
+		;{	DrawSimpleSprite
+		;	'A' = sprite index. A 7. bit jelzi a tükrözést
+		;	'B' = flag
+		;	'C' = X
+		;	'DE' = Y
+				
+	@DummyGobj		ds	sizeof(GOBJ)
+				
+	DrawSimpleSprite	
+				push	ix
+				
+				ld	ix,@DummyGobj
+				ld	(ix+GOBJ.SprInd),a
+				ld	(ix+GOBJ.SprIndRef),-1
+				ld	(ix+GOBJ.Flag),b
+				ld	(ix+GOBJ.X),c
+				ld	(ix+GOBJ.Y.l),e
+				ld	(ix+GOBJ.Y.h),d
+				ld	(ix+GOBJ.SprClipX),128
+				
+				call	ClipSpriteRect
+				call	DrawSprite8
+
+				pop	ix
+				ret
+				endp
+		;}
+
+		;{	MinusHL
+		;	'HL' = -'HL'			
+	MinusHL			
+				ld	a,h
+				cpl
+				ld	h,a
+				ld	a,l
+				cpl
+				ld	l,a
+				inc	hl
+				ret
+		;}
+				
+		;{	SkipUnusedRow
+		;	A felső vágás használja. 'IX'-el az 'A'-ban megadott számú sorral tovább lép. ('IX' a sprite tömörített adataira mutat)
+		;	Input:
+		;		'A' tartlamazza hány sort kell a sprite forrás pointerrel átlépni
+	SkipUnusedRow		
+				push	bc
+				ld	b,a			; 'B' számolja az átlépendő sorokat
+				ex	af,af'
+				
+				ld	e,ixl			; 'DE' = 'IX'
+				ld	d,ixh
+				
+				ld	a,(SpriteW)		; 'A' = sprite szélessége
+				ld	l,a			; 'L' a sor hossza byte-okban
+				ld	c,0			; 'C' a sor pozícióját tárolja
+	@InnerRow		
+				ld	a,(de)			; 'A' a feldolgozandó byte
+				inc	de
+				
+				bit	7,a
+				jr	z,@NoCompress
+				
+				srl	a			; Dekódoljuk a db számot. (az alsó 3 bitet eldobjuk, helyére bekerül a db szám)
+				srl	a
+				srl	a
+				and	15			; levágjuk a nem használt biteket (csak az alsó 4 bitre van szükség) -> 'A' most az átugrandó 
+				add	a,c			; 'A' és 'C' lesz most a soron belüli pozíció
+				ld	c,a
+				jr	@CheckRowEnd
+	@NoCompress		
+				inc	c			; Nem volt tömörítés, 1 byte-tal kell haladnunk
+				ld	a,c			; 'A' és 'C' lesz most a soron belüli pozíció
+	@CheckRowEnd		
+				cp	l			; elértük a sor végét?
+				jr	nz,@InnerRow		; Nem! folytatjuk a sor ciklust
+				
+				ld	c,0			; 'C' a sor pozícióját újra 0
+				djnz	@InnerRow
+				
+				ld	ixl,e			; 'IX' = 'DE'
+				ld	ixh,d
+				
+				ex	af,af'
+				pop	bc
+				ret
+				free	labels
+		;}
+				
+		;{	DrawSprite8				
+		; 	Input:  'A': sprite index (ha 7. bit 1, akkor tükrözött!), 'B'= X, 'HL'= Y A koordináták előjelesek!
+				
+	MirrorFlag		db	0
+	SpriteW			db	0
+	SpriteH			db	0
+	LeftSkip		db	0			; A bal oldalon kilógó byte-ok száma  (A két változó sorrendje nem felcserélhető és egymás után kell állniuk mert 16 bites utasítás is írja őket!!)
+	RightSkip		db	0			; A jobb oldalon kilógó byte-ok száma
+	@SpriteY		dw	0
+	Palette8Addr		dw	0			; A sprite átszínetéséhez szükséges 8 színű paletta címe. A paletta a minden színindexhez az adott szín TVC paletta szín értékének háromszorosát tartalmazza
+				
+	DrawSprite8		
+				; 'IX' az aktuális GameObject-re mutat  ----- új belépési pont! -----
+				ld	a,(ix+GOBJ.SprClipFlag)
+				cp	CLIP_INVISIBLE
+				ret	z
+				
+				ld	e,a			; 'E' = Clip Flag
+				ld	a,(ix+GOBJ.SprInd)
+				ld	(MirrorFlag),a
+				
+				ld	hl,0			; A vízszintes vágás alap állapotba hozása, a 
+				ld	(LeftSkip),hl
+				
+				ld	l,(ix+GOBJ.SprRawAddr.l); 'HL' a sprite címe
+				ld	h,(ix+GOBJ.SprRawAddr.h)
+				
+				ld	a,(hl)
+				ld	(SpriteW),a
+				
+				sub	(ix+GOBJ.SprClipW)	; 'A' = teljes sélesség - vágott szélesség -> 'A' = kilógó byte-ok száma
+				ld	d,a			; 'D' = kilógó byte-ok száma
+				
+				inc	hl
+				inc	hl
+				
+				bit	1,(ix+GOBJ.Flag)
+				jr	nz,@OwnerPalette
+				
+				ld	c,(ix+GOBJ.SprPalAddr.l)
+				ld	b,(ix+GOBJ.SprPalAddr.h)
+				ld	(Palette8Addr),bc
+				jr	@SetPaletteOk
+	@OwnerPalette	
+				ld	(Palette8Addr),hl
+				ld	bc,8
+				add	hl,bc
+	@SetPaletteOk		
+				ld	a,(ix+GOBJ.SprClipH)
+				ld	(SpriteH),a
+				
+				ld	b,(ix+GOBJ.X)
+				ld	c,(ix+GOBJ.SprClipY)
+				
+				bit	2,e			; 'E' = Clip Flag
+				jr	z,@NoLeftClip
+				
+				ld	a,d
+				ld	(LeftSkip),a
+				jr	@HClipOk
+	@NoLeftClip		
+				bit	3,e			; 'E' = Clip Flag
+				jr	z,@HClipOk
+				
+				ld	a,d
+				ld	(RightSkip),a
+	@HClipOk		
+				ld	a,(ix+GOBJ.SprClipSkipRow)
+				
+				push	ix
+				push	hl
+				pop	ix
+				
+				bit	0,e			; 'E' = Clip Flag
+				jr	z,@NoClipTop
+				
+				call	SkipUnusedRow
+	@NoClipTop		
+				;--------------------------------------------------------				
+				; Itt kezdődik a vágás után a tényleges sprite kirajzolás
+				;--------------------------------------------------------				
+				
+				call	PosToLinearOffsetBC	; 'HL' legyen a háttérbuffer  kezdő címétől számított eltolás a 'B','C' regiszterek (x,y koordináták) alapján
+				
+				ld	a,(MirrorFlag)
+				bit	7,a			; A sprite index legfelső bitje mutatja, hogy tükrözve kell-e kiraknunk a sprite-ot
+				jp	nz,DrawSprite8Mirror	; Ha igen, ugrás a tükrözött sprite kirajzolóra!
+				
+				; Normál állású - tehát nem tükrözött - sprite kirakása
+				; Először a LeftSkip és RightSkip változók alapján (ezeket a vízszintes vágás állította be) módodítjuk a program kódját
+				
+				ld	a,(RightSkip)		; 'A' = RightSkip = jobbra kilógó byte-ok száma
+				or	a
+				jr	z,@RightParamsOk	; Ha RightSkip = 0, akkor nincs a jobb oldalon vágás, tehát megyünk a bal oldal vizsgálatához
+				ld	b,a			; 'B' = 'A' = RightSkip
+				ld	a,(SpriteW)		; 'A' legyen a sprite szélessége
+				sub	b			; Ebből vonjuk ki a RightSkip értékét azaz a jobbra kilógó byte-ok számát
+				;inc	a			; majd adjunk hozzá 1-et. Ez azért kell, hogy a 'JR NC' utasítás pontosan működjön
+				
+				ld	(@SkipMod1+1),a		; 'A' itt már a kirajzolandó byte-ok számát jelöli. Ezt az értéket beírjuk a sprite kirakó forráskódjába két helyre..
+				ld	(@SkipMod2+1),a		; .. az ott található 'CP 0' utasításokba a '0' helyére
+				ld	a,$30			; 'JR NC' utasítás kódja 
+				ld	(@JpMod1),a		; végül beállítjuk a sprite kirakóban mindkét helyen a feltételes ugró utasításokat
+				ld	(@JpMod2),a
+				jr	@ParamsOk		; Jöhet a kitajzolás!
+	@RightParamsOk		
+				ld	a,(LeftSkip)		; A bal oldali vágás vizsgálata. 'A' legyen a bal oldalon kilógó byte-ok száma
+				ld	(@SkipMod1+1),a		; Bal oldali vágásnál a programkód megfelelő részeibe a 'CP 0' utasításokban a '0' helyére a kilógó byte-ok száma kerül
+				ld	(@SkipMod2+1),a
+				ld	a,$38			; 'JR C' utasítás kódja 
+				ld	(@JpMod1),a		; végül beállítjuk a sprite kirakóban mindkét helyen a feltételes ugró utasításokat
+				ld	(@JpMod2),a
+	@ParamsOk		
+				; ---- A tényleges kirajzolás ----
+;				ld	bc,(BackBfrAddr)	; 'BC' a háttérbuffer eleje
+				ld	bc,(RenderBfrAddr)	; 'BC' a háttérbuffer eleje
+				add	hl,bc			; 'HL' a sccreen pozició a háttérbufferben
+				
+				ld	a,(SpriteW)
+				ld	c,a			; 'C' a sprite szélessége
+				
+				push	hl			; 'HL' a screen (háttér buffer) pozíció. Mivel 'HL'-re szükség lesz, ezt elmentjük
+				ld	hl,64			; 'HL' = 64 = egy kép szélessége byte-okban
+				ld	b,0			; 'C'-ben a sprite szélessége van. 'B'-be 0-t teszünk, így 'BC' most a sprite szélessége
+				or	a			; 'Carry' flag törlése
+				sbc	hl,bc			; kivonjuk a teljes kép szélességéből a sprite szélességet. Megkapjuk, hogy a sor végén mennyit kell hozzá adni a célpointerhez, hogy a
+				ld	(@ModuloSrc+1),hl	; sprite következő kirajzolandó sorának az elejére mutasson. Majd ezt el is tároljuk a munka változóba, ami magában a forráskódban van
+				pop	hl			; 'HL' újra a screen (háttérbuffer pozíció)
+				
+				ld	a,c			; 'A' = szélesség
+				ld	(@CompareRow+1),a	; Szintén a programkódban (a megfelelő utasítás operandusában) lefoglalt váltpzó a sor szélessége
+				
+				ld	a,(SpriteH)		; 'A' a sprite magassága
+				ld	iyh,a			; 'IYH' = sprite magassága. Ez lesz a ciklusváltozó, ami mutatja hány sort kell még kirajzolnunk
+				
+				exx				; A másodlagos regisztereknek is szerepe lesz. Beállítjuk ezek kezdő értékeit. Ehhez átváltjuk a regiszter pakkot
+				ld	hl,(Palette8Addr)	; HL' alapból a beállított palettára fog mutatni
+				ld	bc,0			; BC' -t kinullázzuk. Ebből igazán az lesz a fontos, hogy B' mindig 0 legyen, mert ezt HL'-lel közösen a palettában veló kereséshez fogjuk használni
+				push	ix
+				pop	de			; DE' a forráspointer lesz!
+				exx				; Vissza kapcsoljuk az eredeti reg. pakkot
+				
+				ld	iyl,0			; 'IYL' a sor pozíció számlálója lesz. Addig futtatjuk a sor ciklust, míg 'IYL' el nem éri a sprite szélességét
+	@InnerRow		
+				exx				; Kezdődik a sor kirakás ciklusa! Előbb átváltjuk a regiszter pakk-ot, hogy tudjuk használni
+				ld	a,(de)			; 'A'-ba tesszük a sprite adat soron következő byte-ját
+				inc	de			; a forrás pointert növeljük
+				exx				; és vissza kapcsolunk az eredeti regiszterekre
+				
+				bit	7,a			; 'A'-ban most a feldolgozandó byte van. Ha ennek a legfelsó bitje 0, akkor nincs tömörítés
+				jp	z,@NoCompress
+				ld	b,a			; Ha a 7. bit 1, akkor tömörítve van (2 pixelenként!). Előtte 'B'-be mentjük a feldolgozandó byte-ot
+				srl	a			; Előbb dekódoljuk a db számot. (az alsó 3 bitet eldobjuk, helyére bekerül a db szám)
+				srl	a
+				srl	a
+				and	15			; levágjuk a nem használt biteket (csak az alsó 4 bitre van szükség
+				ld	c,a			; 'C'-ben a darabszám
+				ld	a,b			; 'A'-ba visszatesszük a feldolgozandó byte-ot
+				and	7			; 'A'-ban a szín index(dupla pixelre!)
+				jp	z,@SkipMask		; ha ez 0, akkor azonnal át is ugorjuk a kirakást, mert mindkét pixel átlátszó!
+				
+				exx
+				ld	hl,(Palette8Addr)	; HL' a paletta címe
+				ld	c,a			; B' alapból 0, 'C'-be tesszük 'A'-t, ami a szín indexe, így BC' = szín index
+				add	hl,bc			; ezt hozzáadjuk a 3. paletta elejéhez, így HL' most a 3. paletta megfelelő elemére mutat
+				ld	a,(hl)			; 'A' legyen a paletta megfelelő eleme, azaz a képre kipakolandó szín
+				exx				; 'A' most már a TVC-re kirakandó szín kódját tartalmazza (dupla pixelre)
+				
+				ld	b,c			; 'B' most már az egymás után kipakolandó színbyte-ok db. száma
+				ld	c,a
+	@FillInner		
+				ld	a,iyl			; 'A' legyen a sor kirajzolás pozíciója
+	@SkipMod1		cp	0
+	@JpMod1			jr	c,@Step1
+				
+				ld	(hl),c			; És ebben a ciklusban kirakjuk a képre a szín byte-ot
+				
+	@Step1			inc	hl			; növeljük a cél pointert
+				inc	iyl			; És 'IYL'-t, ami tárolja, hogy hol tart a sorkirakás.
+				djnz	@FillInner
+				jp	@CheckRowEnd		; Lépés a sor ciklus léptetéséhez
+	@SkipMask		
+				ld	b,0			; A tömörített átlátszó rész átugrása. 'B'-be 0- teszünk, így 'BC' az átugrandó db számot jelenti
+				add	hl,bc			; Ezt hozzá is adjuk a célpointerhez
+				ld	a,iyl			; illetve 'IYL'-hez, ami a sor aktuális pozícióját mutatja. Hogy hozzá tudjuk adni 'C'-t, előbb át kell tenni 'A'-ba
+				add	a,c
+				ld	iyl,a			; majd vissza tölteni a módosított sor pozíciót 'IYL'-be
+				jp	@CheckRowEnd		; Ugrás a ciklus léptetésre
+	@NoCompress		
+				or	a			; Nincs tömörítés! 'A' a feldolgozandó byte-ot tartalmazza. Ha ez 0, akkor mind a két pixel átlátszó..
+				jp	z,@DoubleMask		; tehát a következő részeket kihagyjuk
+				
+				ld	b,a			; Az eredeti feldolgozandó byte-ot 'B'-be mentjük
+				srl	a			; Előbb vesszük az bal pixelt, ami a byte felső 4 bitjében van tárolva. Tehát a felső 4 bitet az alsó 4-be mozgatjuk
+				srl	a
+				srl	a
+				srl	a
+				and	7			; igazából csak 3 bit kell
+				ld	d,$aa			; 'D' legyen a TVC 16 színű mód bal pixelének a bitkódja. Erre később lesz szükségünk
+				jp	z,@FirstPixelIsMask	; Ha az előző AND művelet eredménye 0, akkor az bal pixel átlátszó, tehét megyünk a másodi pixel feldolgozására
+				
+				ld	d,0			; 'D' a bal pixel maszkja. Most legyen üres!
+				
+				exx
+				ld	hl,(Palette8Addr)	; HL' a paletta címe.
+				ld	c,a			; BC' alapból 0!!, így BC' most már a szín indexe (eredetileg 'A' tartalmazta)
+				add	hl,bc			; Hozzá adjuk HL'-hez így meg van a paletta cím
+				ld	a,(hl)			; 'A' most a byte bal oldali pixelének adatai lesz
+				and	$aa			; de ehhez maszkolnunk kell
+				exx				; 'A' most már a TVC-re kirakandó szín kódját tartalmazza (dupla pixelre)
+	@FirstPixelIsMask	
+				ld	c,a			; 'C' immár a bal átszínezett pixel
+				ld	a,b			; 'A'-ba vissza tesszük 'B'-ből a feldolgozandó byte-ot
+				and	7			; vesstük az alsó 3 bitet, ami a jobb pixel színindexe
+				ld	e,$55			; 'E' lesz a jobb pixel bitmaszkja. (TVC 16 szín formátum)
+				jp	z,@SecondPixelIsMask	; Ha az AND művelet eredménye 0, akkor az adott pixel átlátszó, tehát tovább megyünk
+				
+				ld	e,0			; 'E' a jobb pixel maszkja most 0
+				
+				exx
+				ld	hl,(Palette8Addr)	; HL' a paletta címe
+				ld	c,a			; BC' alapból 0!!, tehét BC' most már a szín indexe
+				add	hl,bc			; ezt hozzá adjuk HL'-hezm így HL' most a paletta adot telemét jelöli
+				ld	a,(hl)			; 'A' legyen az adott byte jobb oldali pixelének kódja
+				and	$55			; de ehhez maszkolni kell
+				exx				; 'A' most már a TVC-re kirakandó szín kódját tartalmazza (dupla pixelre)
+	@SecondPixelIsMask	
+				ld	b,a			; Jön a tényleges képre maszkolás. 'B' az átszínezett jobb pixel színkódja
+				ld	a,d			; 'A' legyen a jobb pixel maszkja (előzőleg 'D'-ben tároltuk)
+				or	e			; Hozzá másoljuk 'E'-ből a bal pixel maszkját, 'A'-ban a teljes maszk
+				and	(hl)			; Az 'A'-ban levő most már dupla pixelt tartalmazó maszkkal le AND-eljük a képernyő adott pozícióján levő byte-ot. Ez maszkolt byte most 'A'-ba kerül
+				or	b			; majd hozzá másoljuk a bal ..
+				or	c			; .. majd az jobb pixel szín adatát
+				ld	c,a
+				
+				ld	a,iyl
+	@SkipMod2		cp	0
+	@JpMod2			jr	c,@DoubleMask
+				
+				ld	(hl),c			; Végül kitesszük a 'HL' által mutatott képpozícióra
+				
+	@DoubleMask		
+				inc	hl			; növeljük a cél pointert 
+				inc	iyl			; és az adot soron belüli pozíciót
+	@CheckRowEnd		
+				ld	a,iyl			;Ellenőrizzük, hogy a sor végére értünk-e
+	@CompareRow		cp	0			; A 0 helyére fel lett töltve a rutin elején a sor szélessége byte-okban
+				jp	nz,@InnerRow		; Ha 'IYL' nem érte még el a sor szélességet, akkor vissza a ciklusra
+				
+				ld	iyl,0			; Vége a sor kirajzolásának, új sor kezdődik, tehát 'IYL'-t nullázzuk
+	@ModuloSrc		ld	bc,0			; A 0 helyére a rutin elején beírtuk, hogy mennyit kell a célpointerhez hozzá adnunk, hogy megkapjuk a követlező sor elejét
+				add	hl,bc			; ezt hozzá is adjuk a célpointerhez
+				dec	iyh			; csökkentjük a még kirajvolandó sorok számát
+				jp	nz,@InnerRow		; és ha ez még nagyobb 0-nál, akkor ugrunk a ciklus elejére
+				
+				pop	ix
+				ret
+				
+				free	labels
+				
+	DrawSprite8Mirror	
+				; Tükrözött sprite kirakása
+				; Először a LeftSkip és RightSkip változók alapján (ezeket a vízszintes vágás állította be) módodítjuk a program kódját
+				
+				ld	a,(LeftSkip)		; Tükrözött állapontban először a bal oldalra kilógó állapotot kezeljük le. 'A' lesgen a balra kilógó byte-ok száma
+				or	a
+				jr	z,@RightParamsOk	; Ha balra nem lóg ki semmi, akkor ellenőrizni kell, hogy a jobb oldalon van-e kilógás
+				ld	b,a			; 'B' = a balra kilógó byte-ok száma
+				ld	a,(SpriteW)		; 'A' most a sprite szélessége
+				sub	b			; Ebből ki kell vonnunk a balr kilógó sprite-ok számát
+				
+				ld	(@SkipMod1+1),a		; 'A' itt már a kirajzolandó byte-ok számát jelöli. Ezt az értéket beírjuk a sprite kirakó forráskódjába két helyre..
+				ld	(@SkipMod2+1),a		; .. az ott található 'CP 0' utasításokba a '0' helyére
+				ld	a,$30			; 'JR NC' utasítás kódja 
+				ld	(@JpMod1),a		; végül beállítjuk a sprite kirakóban mindkét helyen a feltételes ugró utasításokat
+				ld	(@JpMod2),a
+				jr	@ParamsOk		; Jöhet a kirajzolás!
+	@RightParamsOk		
+				ld	a,(RightSkip)		; Jobb oldali kikógás lekezelése. 'A' = jobbra kilógó byte-ok száma
+				or	a
+				jr	z,@NotCorrigal		; Ha ez 0, akkor nem kell korrekció a 'JR C' utasításhoz
+;				dec	a			; kivonunk a kilógó sprite-ok számából 1-et korrigálandó a feltételes ugrás feltétel kiértékelését
+	@NotCorrigal		ld	(@SkipMod1+1),a		; 'A' itt már a kilógó byte-ok számát jelöli. Ezt az értéket beírjuk a sprite kirakó forráskódjába két helyre..
+				ld	(@SkipMod2+1),a		; .. az ott található 'CP 0' utasításokba a '0' helyére
+				ld	a,$38			; 'JR C' utasítás kódja 
+				ld	(@JpMod1),a		; végül beállítjuk a sprite kirakóban mindkét helyen a feltételes ugró utasításokat
+				ld	(@JpMod2),a
+	@ParamsOk		
+				; ---- A tényleges kirajzolás (Visszafelé haladunk!) ----
+				ld	bc,(RenderBfrAddr)	; 'BC' a háttérbuffer eleje
+				add	hl,bc			; 'HL' a sccreen pozició a háttérbufferben
+				
+				ld	a,(SpriteW)
+				ld	c,a			; 'C' a sprite szélessége
+				
+				push	hl			; 'HL' a screen (háttér buffer) pozíció. Mivel 'HL'-re szükség lesz, ezt elmentjük
+				ld	hl,64			; 'HL' = 64 = egy kép szélessége byte-okban
+				ld	b,0			; 'C'-ben a sprite szélessége van. 'B'-be 0-t teszünk, így 'BC' most a sprite szélessége
+				or	a			; 'Carry' flag törlése
+				add	hl,bc			; kivonjuk a teljes kép szélességéből a sprite szélességet. Megkapjuk, hogy a sor végén mennyit kell hozzá adni a célpointerhez, hogy a
+				ld	(@ModuloSrc+1),hl	; sprite következő kirajzolandó sorának az elejére mutasson. Majd ezt el is tároljuk a munka változóba, ami magában a forráskódban van
+				pop	hl			; 'HL' újra a screen (háttérbuffer) pozíció
+				
+				ld	a,c			; 'A' = szélesség
+				ld	(@CompareRow+1),a	; Szintén a programkódban (a megfelelő utasítás operandusában) lefoglalt változó a sor szélessége
+				
+				dec	bc			; 'BC' most a sprite szélessége. Ebből kivonunk egyet
+				add	hl,bc			; és ezt hozzá adjuk 'HL'-hez, ami a sprite bal elejét jelölte eddig. 'HL' most már a sprite adott sorának a végét mutatja mert visszafelé fog haladni a kirajzolás
+				
+				ld	a,(SpriteH)		; 'A' a sprite magassága
+				ld	iyh,a			; 'IYH' = sprite magassága. Ez lesz a ciklusváltozó, ami mutatja hány sort kell még kirajzolnunk
+				
+				exx				; A másodlagos regisztereknek is szerepe lesz. Beállítjuk ezek kezdő értékeit. Ehhez átváltjuk a regiszter pakkot
+				ld	hl,(Palette8Addr)	; HL' a paletta címe
+				ld	bc,0			; BC' -t kinullázzuk. Ebből igazán az lesz a fontos, hogy B' mindig 0 legyen, mert ezt HL'-lel közösen a palettábanban veló kereséshez fogjuk használni
+				push	ix
+				pop	de			; DE' a forráspointer!
+				exx				; Visszakapcsoljuk az eredeti reg. pakkot
+				
+				ld	iyl,0			; 'IYL' a sor pozíció számlálója lesz. Addig futtatjuk a sor ciklust, míg 'IYL' el nem éri a sprite szélességét
+	@InnerRow		
+				exx				; Kezdődik a sor kirakás ciklusa! Előbb átváltjuk a regiszter pakk-ot, hogy tudjuk használni
+				ld	a,(de)			; 'A'-ba tesszük a sprite adat soron következő byte-ját
+				inc	de			; a forrás pointert növeljük
+				exx				; és vissza kapcsolunk az eredeti regiszterekre
+				
+				bit	7,a			; 'A'-ban most a feldolgozandó byte van. Ha ennek a legfelsó bitje 0, akkor nincs tömörítés
+				jp	z,@NoCompress
+				ld	b,a			; Ha a 7. bit 1, akkor tömörítve van (2 pixelenként!). Előtte 'B'-be mentjük a feldolgozandó byte-ot
+				srl	a			; Előbb dekódoljuk a db számot. (az alsó 3 bitet eldobjuk, helyére bekerül a db szám)
+				srl	a
+				srl	a
+				and	15			; levágjuk a nem használt biteket (csak az alsó 4 bitre van szükség)
+				ld	c,a			; 'C'-ben a darabszám
+				ld	a,b			; 'A'-ba visszatesszük a feldolgozandó byte-ot
+				and	7			; 'A'-ban a szín index (dupla pixelre!)
+				jp	z,@SkipMask
+				
+				exx
+				ld	hl,(Palette8Addr)	; HL' a paletta címe
+				ld	c,a			; B' alapból 0, 'C'-be tesszük 'A'-t, ami a szín indexe, így BC' = szín index
+				add	hl,bc			; ezt hozzáadjuk a 3. paletta elejéhez, így HL' most a 3. paletta megfelelő elemére mutat
+				ld	a,(hl)			; 'A' legyen a paletta megfelelő eleme, azaz a képre kipakolandó szín
+				exx				; 'A' most már a TVC-re kirakandó szín kódját tartalmazza (dupla pixelre)
+				
+				ld	b,c			; 'B' most már az egymás után kipakolandó színbyte-ok db. száma
+				ld	c,a
+	@FillInner		
+				ld	a,iyl
+	@SkipMod1		cp	0
+	@JpMod1			jr	c,@Step1
+				
+				ld	(hl),c			; És ebben a ciklusban kirakjuk a képre a szín byte-ot
+	@Step1			
+				dec	hl			; növeljük a cél pointert
+				inc	iyl			; És 'IYL'-t, ami tárolja, hogy hol tart a sorkirakás.
+				djnz	@FillInner
+				jp	@CheckRowEnd		; Lépés a sor ciklus léptetéséhez
+	@SkipMask		
+				ld	b,0			; A tömörített átlátszó rész átugrása. 'B'-be 0-t teszünk, így 'BC' az átugrandó db számot jelenti
+				or	a			; 'Carry' flag nullázás
+				sbc	hl,bc			; kivonjuk a célpointerből az átugrandó db számot. (Ugye a kirajzolásnál visszafelé haladunk!!! CSAK 'HL'-lel haladunk visszafelé!!)
+				ld	a,iyl			; illetve 'IYL'-hez hozzá adjuk, ami a sor aktuális pozícióját mutatja. Hogy hozzá tudjuk adni 'C'-t, előbb át kell tenni 'A'-ba
+				add	a,c
+				ld	iyl,a			; majd vissza tölteni a módosított sor pozíciót 'IYL'-be
+				jp	@CheckRowEnd		; Ugrás a ciklus léptetésre
+	@NoCompress		
+				or	a			; Nincs tömörítés! 'A' a feldolgozandó byte-ot tartalmazza. Ha ez 0, akkor mind a két pixel átlátszó..
+				jp	z,@DoubleMask		; tehát a következő részeket kihagyjuk
+				
+				ld	b,a			; Az eredeti feldolgozandó byte-ot 'B'-be mentjük
+				srl	a			; Előbb vesszük az bal pixelt, ami a byte felső 4 bitjében van tárolva. Tehát a felső 4 bitet az alsó 4-be mozgatjuk
+				srl	a
+				srl	a
+				srl	a
+				and	7			; igazából csak 3 bit kell
+				ld	d,$55			; 'D' legyen a TVC 16 színű mód jobb pixelének a bitkódja. Erre később lesz szükségünk (visszafelé haladunk!!)
+				jp	z,@FirstPixelIsMask	; Ha az előző AND művelet eredménye 0, akkor az bal pixel átlátszó, tehét megyünk a 1. pixel feldolgozására
+				
+				exx
+				ld	hl,(Palette8Addr)	; HL' a paletta címe
+				ld	c,a			; BC' alapból 0!!, így BC' most már a szín indexe (eredetileg 'A' tartalmazta)
+				add	hl,bc			; Hozzá adjuk HL'-hez így meg van a paletta cím
+				ld	a,(hl)			; 'A' most a byte jobb oldali pixelének a kódja lesz
+				and	$55			; de ehhez maszkolnunk kell
+				exx				; 'A' most már a TVC-re kirakandó szín kódját tartalmazza (dupla pixelre)
+				
+				ld	d,0			; 'D' az jobb pixel maszkja
+	@FirstPixelIsMask	
+				ld	c,a			; 'C' immár az második jobb átszínezett pixel
+				ld	a,b			; 'A'-ba vissza tesszük 'B'-ből a feldolgozandó byte-ot
+				and	7			; vesszük az alsó 3 bitet, ami a jobb pixel színindexe
+				ld	e,$aa			; 'E' lesz az bal pixel bitmaszkja. (TVC 16 szín formátum Visszafelé haladunk!!)
+				jp	z,@SecondPixelIsMask
+				ld	e,0			; 'E' a bal pixel maszkja legyen 0
+				
+				exx
+				ld	hl,(Palette8Addr)	; HL' a paletta címe
+				ld	c,a			; BC' alapból 0!!, tehét BC' most már a szín indexe
+				add	hl,bc			; ezt hozzá adjuk HL'-hezm így HL' most a paletta adot telemét jelöli
+				ld	a,(hl)			; 'A' legyen az adott byte bal oldali pixelének a kódja
+				and	$aa			; de ehhez maszkolnunk kell
+				exx				; 'A' most már a TVC-re kirakandó szín kódját tartalmazza (dupla pixelre)
+				
+	@SecondPixelIsMask	
+				ld	b,a			; Jön a tényleges képre maszkolás. 'B' az átszínezett bal pixel bitjeit tartalmazza
+				ld	a,d			; 'A' legyen az jobb maszkja (előzőleg 'D'-ben tároltuk)
+				or	e			; Hozzá másoljuk 'E'-ből a bal pixel maszkját, 'A'-ban a teljes maszk
+				and	(hl)			; Az 'A'-ban levő most már dupla pixelt tartalmazó maszkkal le AND-eljük a képernyő adott pozícióján levő byte-ot. Ez maszkolt byte most 'A'-ba kerül
+				or	b			; majd hozzá másoljuk a jobb ..
+				or	c			; .. majd az bal pixel szín adatát
+				ld	c,a
+				
+				ld	a,iyl
+	@SkipMod2		cp	0
+	@JpMod2			jr	c,@DoubleMask
+				
+				ld	(hl),c			; Végül kitesszük a 'HL' által mutatott képpozícióra
+	@DoubleMask		
+				dec	hl			; csökkentjük a cél pointert ('HL'-lel visszafelé haladunk!! De csak 'HL'-lel!!)
+				inc	iyl			; és növeljük az adot soron belüli pozíciót
+	@CheckRowEnd		
+				ld	a,iyl			;Ellenőrizzük, hogy a sor végére értünk-e
+	@CompareRow		cp	0			; A 0 helyére fel lett töltve a rutin elején a sor szélessége byte-okban
+				jp	nz,@InnerRow		; Ha 'IYL' nem érte még el a sor szélességet, akkor vissza a ciklusra
+				
+				ld	iyl,0			; Vége a sor kirajzolásának, új sor kezdődik, tehát 'IYL'-t nullázzuk
+	@ModuloSrc		ld	bc,0			; A 0 helyére a rutin elején beírtuk, hogy mennyit kell a célpointerhez hozzá adnunk, hogy megkapjuk a követlező sor elejét
+				add	hl,bc			; ezt hozzá is adjuk a célpointerhez
+				dec	iyh			; csökkentjük a még kirajvolandó sorok számát
+				jp	nz,@InnerRow		; és ha ez még nagyobb 0-nál, akkor ugrunk s ciklus elejére
+				
+				pop	ix
+				ret
+				
+				free	labels
+		;}
+				
+;-----------------------------------------------------------------------------------------
+;	Karakter kirakó és szám konvertáló rutinok
+;-----------------------------------------------------------------------------------------
+				
+		;{	SetCharColor
+		;	A: alsó 4 (0-3) bit color index, 4. bit ha 1, akkor maszkolva teszi ki a szöveget. 
+		;	Az 5. bitnek csak a maszkolt kirakásnál van jelentése: ha az 1-ben áll, akkor a szóköz fele szélességgel lesz kirakva
+	CharColorTable		
+				db	COLOR_BLACK*3
+				db	COLOR_DARKBLUE*3
+				db	COLOR_DARKRED*3
+				db	COLOR_DARKMAGENTA*3
+				db	COLOR_DARKGREEN*3
+				db	COLOR_DARKCYAN*3
+				db	COLOR_DARKYELLOW*3
+				db	COLOR_GRAY*3
+				db	COLOR_BLACK2*3
+				db	COLOR_BLUE*3
+				db	COLOR_RED*3
+				db	COLOR_MAGENTA*3
+				db	COLOR_GREEN*3
+				db	COLOR_CYAN*3
+				db	COLOR_YELLOW*3
+				db	COLOR_WHITE*3
+				
+	CharColorSave		db	0
+				
+	SetCharColor		ld	(CharColorSave),a	; Lementjük a szín indexet
+	SetCharColorNotSave	
+				exx				; elmentjük az összes 16 bites regisztert
+				
+				ld	b,a			; 'B'-be kerül a szín index
+				and	15			; kimaszkoljuk az alsó 4 bitet, mert az indexet az írja le
+				
+				ld	hl,CharColorTable	; Színtáblából kiválasztjuk a karakter színét ('E' regiszter)
+				ld	e,a			; 'DE' = 'A'
+				ld	d,0
+				add	hl,de			; 'HL'-hez hozzá adjuk a szín indexét, így 'HL' a táblázatban már az adott szín értékre mutat
+				
+				ld	a,(hl)			; 'A'=színkód
+				
+				; A következo részben attól függoen, hogy maszoklt vagy felülíró karakter módot választottunk átírjuk a PutChar eljérás programkódjában a hivatkozásokat
+				bit	4,b
+				jr	nz,@MaskMode
+				
+				; Felülíró karakter kirakónal.. 
+				ld	(CharColorSave1+1),a	; Elobb a szineket helyettesítjük be a programkódba
+				ld	(CharColorSave2+1),a
+				
+				ld	hl,PutCharOverwrite	; Majd a rutin belépo kódját az ugró vektorba
+				ld	(PutCharModeJump+1),hl
+				
+				jr	@Exit
+	@MaskMode		
+				; Maszkos karakter kirakónal.. 
+				ld	(CharColorSaveMask1+1),a; Elobb a szineket helyettesítjük be a programkódba
+				ld	(CharColorSaveMask2+1),a
+				
+				ld	hl,PutCharMask
+				ld	(PutCharModeJump+1),hl	; Az ugróvektor most már a 'PutCharMask'-ra mutat
+	@Exit			
+				exx
+				ret
+				
+		;}				
+				
+		;{ 	PutChar
+		;	A: Character code
+		;	B: X
+		;	C: Y
+				
+	SpacePropFlg		db	0			; Ez a flag 0-nál nagyobb, ha maszkolt kirakást szeretnénk félhosszú space karakterrel
+				
+	PutChar							; Mivel a karakterek bitmap-je nem követi az asscii táblát - a nem használt karakterek képe nincs tárolva - ezért
+								; a karakter kód függvényében másként kell kezelnünk a számokat, az írásjeleket és a betuket
+				
+				;Elotte kis adminisztráció..
+				ex	af,af'
+				xor	a
+				ld	(SpacePropFlg),a
+				ex	af,af'
+				
+				cp	32			; Space kódja ?
+				jr	nz,@jump0		; Nem! elore a további ellenorzésekhez!
+				
+				; Space karakter
+				ld	a,(CharColorSave)	; Levizsgáljuk, hogy maszkolt karakter kirakás van-e?
+				bit	4,a
+				jr	z,@jmpNotProp		; Ha nem maszkol, akkor tovább
+				
+				and	$20			; Csak a proportopnal bitet tartjuk meg
+				ld	(SpacePropFlg),a
+				ret				; Ha maszkos kirakás van, akkor nem rajzolunk semmit
+	@jmpNotProp		
+				ld	de,Char_Space		; 'DE'-be a Space címe kerül
+				
+				jr	@RawAddrOk
+	@jump0			
+				cp	'+'			; '+'?
+				jr	nz,@jump2		; Nem! elore a további ellenorzésekhez!
+				ld	de,Char_Plus		; 'DE'-be a '+' címe kerül
+				jr	@RawAddrOk
+	@jump2			
+				cp	'.'			; '.'?
+				jr	nz,@jump3		; Nem! elore a további ellenorzésekhez!
+				ld	de,Char_Dot		; 'DE'-be a '.' címe kerül
+				jr	@RawAddrOk
+	@jump3			
+				cp	'#'			; '#'? Ezzel jelöljük a tele négyzet karaktert a szövegben!!!
+				jr	nz,@CheckNumberChar	; Nem! elore a további ellenorzésekhez!
+				
+				ld	de,Char_Squere		; 'DE'-be a tele négyzet karakter kerül
+				jr	@RawAddrOk
+	@CheckNumberChar	
+				cp	'0'			; Ellenorizzük, hogy 'A'-ban levo kód szám-e?
+				ret	c			; Ha 'A' kisebb mint a '0' karakter kódja, akkor nem rakjuk ki'
+				cp	'9'+1
+				jr	z,@jump1		; Ha a nagyobb, mint a '9' karakter, akkor már csak betu lehet
+				jr	nc,@jump1		; Irány a betu mezo ellenorzése
+				sub	'0'			; 'A'-ból kivonjuk a '0' karakter kódját, így 'A' már a számot tárolja ami megegyezik a karakter tábla elejétol szmított indexel
+				jr	@CharDraw		; Kirajzoljuk az adott 
+	@jump1			
+				cp	'A'			; A kód nagyobb-e mint az 'A' kódja?
+				ret	c			; ha kisebb, akkor nincs ilyen karakter letárolva, nem teszünk ki semmit
+				sub	55			; Az 'A' karakter kódja 65. Mivel a karakter táblában eloször a 10 db szám van letárolva, és nekünk a karakter tábla indexére van szükségünk,
+								; esért kivonunk a kerakter értékbol 55. (Kivonunk belole 65-öt, hozzá adunk 10-et - a szám karakterek számát)
+	@CharDraw		
+				ld	h,0			; 'HL'= a karakter index immáron 16 bites formában, 'A' regiszter a karakter tábla indexe, ezt tesszük át 'HL'-be
+				ld	l,a
+				
+				add	hl,hl			; 'HL'='HL'*10
+				ld	d,h
+				ld	e,l
+				add	hl,hl
+				add	hl,hl
+				add	hl,de
+				
+				ld	de,CharacterTable	; 'DE' a legelso karakter adatra mutat
+				add	hl,de			; 'HL' az adott karakter map-jére mutat
+				ex	de,hl			; Most már 'DE' mutat az aktuális karakter map-jére
+	@RawAddrOk:		
+				call	PosToLinearOffsetBC
+				
+				ld	bc,(RenderBfrAddr)		; Majd 'HL'-hez hozzá adjuk még a képterület kezdocímét
+				add	hl,bc
+				
+	PutCharModeJump		jp	PutCharOverwrite
+				
+				
+	PutCharOverwrite	
+				ld	b,5			; 5 sorból áll egy karakter
+	@Inner1			
+				ld	a,(de)			; A karakter RAW sor elso byte-ja 'A'-ba kerül
+				inc	de			; 'DE' a következo címre lép
+				
+	CharColorSave1		and	$ff			; 'A' ban levo raw érték átszínezése
+				
+				ld	(hl),a			; A szín kirakása a cél pozicióba, amit 'HL' mutat 
+				inc	hl
+				
+				ld	a,(de)			; A karakter RAW sor 2. byte-ja 'A'-ba
+				inc	de
+				
+	CharColorSave2		and	$ff			; 'A' ban levo raw érték átszínezése
+				
+				ld	(hl),a
+				
+				ld	a,b			; A 'B'-ben tárolt ciklus változót elmentjük ideiglenesen 'A'-ba
+				ld	bc,63
+				add	hl,bc			; 'HL'-hez hozzá adunk 63-at, így 'HL' a következo képernyo sorra lép
+				ld	b,a			; Az ideiglenesen elmentett ciklusváltozót vissza tesszük 'B'-be
+				
+				djnz	@Inner1
+				
+				ret
+				
+	PutCharMask		
+				push	de
+				pop	ix
+				
+				ld	b,5			; 5 sorból áll egy karakter
+	@Inner2			
+				ld	a,(ix+0)		; A karakter RAW sor elso byte-ja 'A'-ba kerül
+				inc	ix			; 'DE' a következo címre lép
+				
+	CharColorSaveMask1	and	$ff			; 'A' ban levo raw érték átszínezése
+				
+				ld	e,(hl)			; 'E' tárolja a kirakandó byte-ot, ami alapból a képernyon levo byte
+				
+				ld	c,a			; 'C'-be is átkerül az adott színure átfestett kirakandó byte
+				and	$aa			; 'A'-ban csak az elso pixel értéke kell!
+				jp	z,@Skip1_1		; Ha az elso pixel üres, akkor nem kell kitenni semmit
+				
+				; Elso pixel maszkolása
+				ld	d,a			; 'D'-ben az elso pixel értéke
+				ld	a,e			; 'A'-ba áttesszük az adott képen levo byte-ot
+				and	$55			; Ebbol csak a 2. pixel értékei kellenek, az elso pixelhez tartozó biteket 0-ba kell álljtani
+				or	d			; Az adott pixelhez tartozó színkódot OR muvelettel rámásoljuk a képenyon eredeti tartalmát felülírva
+				ld	e,a			; A továbbiakhoz 'E'-be mentjük az elso körben így összemixelt értéket
+	@Skip1_1		
+				ld	a,c			; Jön a második pixel feldolgozása. Ehhez 'A'-ba vissza töltjük az eredeti szjn byteot
+				and	$55			; 'A'-ban csak a második pixel értéke kell!
+				jp	z,@Skip1_2		; A második pixel üres, nem kell további feldolgozás
+				
+				; Második pixel maszkolása
+				ld	d,a			; 'D'-be áttesszük a kirakandó 2. pixel hez tartozó biteket
+				ld	a,e			; 'A'-ba kerül a képernyo adott címén értelmezett érték
+				and	$aa			; Most az elso pixelhez tartalmazo biteket hagyjuk meg, a 2. pixel bitjeit töröljük--
+				or	d			; és rámásoljuk a zeloállított szin 2. pixelhez tartozó bitjeit 
+				ld	e,a
+	@Skip1_2		
+				; 'E' tartalmazza a háttérre maszkolt adatot
+				ld	(hl),e			; A szín kirakása a cél pozicióba, amit 'HL' mutat 
+				inc	hl			; és növeljük a célpointer
+				
+				; Hogy ne kelljen vízszintesen ciklus - mivel egy karakter mindösszesen 2 byte (4 pixel) széles, ezért megismételjük a fenti kódot
+				ld	a,(ix+0)		; A karakter RAW sor második byte-ja 'A'-ba kerül
+				inc	ix			; 'DE' a következo címre lép
+				
+	CharColorSaveMask2	and	$ff			; 'A' ban levo raw érték átszínezése
+				
+				ld	e,(hl)			; 'E' tárolja a kirakandó byte-ot, ami alapból a képernyon levo byte
+				
+				ld	c,a			; 'C'-be is átkerül az adott színure átfestett kirakandó byte
+				and	$aa			; 'A'-ban csak az elso pixel értéke kell!
+				jp	z,@Skip2_1		; Ha az elso pixel üres, akkor nem kell kitenni semmit
+				
+				; Elso pixel maszkolása
+				ld	d,a			; 'D'-ben az elso pixel értéke
+				ld	a,e			; 'A'-ba áttesszük az adott képen levo byte-ot
+				and	$55			; Az adott pixelhez tartozó színkódot OR muvelettel rámásoljuk a képenyon eredeti tartalmát felülírva
+				or	d			; Az adott pixelhez tartozó színkódot OR muvelettel rámásoljuk a képenyon eredeti tartalmát felülírva
+				ld	e,a			; A továbbiakhoz 'E'-be mentjük az elso körben így összemixelt értéket
+	@Skip2_1		
+				ld	a,c			; Jön a második pixel feldolgozása. Ehhez 'A'-ba vissza töltjük az eredeti szjn byteot
+				and	$55			; 'A'-ban csak a második pixel értéke kell!
+				jp	z,@Skip2_2		; A második pixel üres, nem kell további feldolgozás
+				
+				; Második pixel maszkolása
+				ld	d,a			; 'D'-be áttesszük a kirakandó 2. pixel hez tartozó biteket
+				ld	a,e			; 'A'-ba kerül a képernyo adott címén értelmezett érték
+				and	$aa			; Most az elso pixelhez tartalmazo biteket hagyjuk meg, a 2. pixel bitjeit töröljük--
+				or	d			; és rámásoljuk a zeloállított szin 2. pixelhez tartozó bitjeit 
+				ld	e,a
+	@Skip2_2		
+				; 'E' tartalmazza a háttérre maszkolt adatot
+				ld	(hl),e			; A szín kirakása a cél pozicióba, amit 'HL' mutat 
+				
+				ld	de,63
+				add	hl,de			; 'HL'-hez hozzá adunk 63-at, így 'HL' a következo képernyo sorra lép
+				
+				djnz	@Inner2
+				
+				ret
+				endp
+		;}				
+				
+		;{	DrawStr
+		; 	
+		;	A  következo eláráshoz nem kell sok komment. Szépen kirakja a 'HL' által mutatott szöveget.
+		;	A kirakási folyamat ciklikusan meghívja a PutChar metódust annyiszor, amennyit 'D'-ben megadunk, illetve, míg a bufferben nem talál záró 0 értéket
+		; 	A szövegben található 13-as kódú 'Nev line' karaktert is figyelembe vesszük, hatására a szöveg kirakása új sorban folytatódik
+		;
+		; 	'HL': mutat a kiírandó szövegre
+		;	'B': X
+		;	'C': Y
+		;	'D': kiírandó szöveg hossza
+	@StoreStartPos		dw	0			; y,x
+				
+	DrawStr			
+				ld	(@StoreStartPos),bc	; Lementjük a szöveg elején a szövek kezdo X,Y értékét, hogy esetlegesen az új sor kezdésekor rendelkezésre álljon
+	@Inner			
+				ld	a,(hl)			; 'A'-ba a buffer következo eleme
+				inc	hl			; A buffer mutatóval a következo elemre állunk
+				or	a			; Ha a kirakandó karakter 0, akkor végeztünk még akkor is, ha egyébként 'D'-ben leírt kirakási hosszt nem értük el
+				ret	z
+				
+				cp	13			; 'New line' karakter??
+				jr	nz,@PutChar		; Ha nem, akkor tovább a karakter kirajzolására
+				
+				ld	bc,(@StoreStartPos)	; Ha 'New line' karakter volt, akkor 'BC'-be visszatöltjük az elozo sor kezdo X,Y pontját
+				ld	a,c			; 'A' = Y
+				add	a,CHAR_HEIGHT		; 'A' = Y + karakter magassága
+				ld	c,a			; 'C'-be vissza tesszük az új Y értéket
+				ld	(@StoreStartPos),bc	; Majd az X,Y értéket - mint új sor elso pozícióját - újra letároljuk, ha késobb szükség lenne rá
+				jr	@SkipChar
+	@PutChar		
+				push	hl			; Kirakjuk a karaktert
+				push	de
+				push	bc
+				call	PutChar
+				pop	bc
+				pop	de
+				pop	hl
+				
+				; 'B' tárolja karakter X pozícióját. Egy karakter 2 byte széles. Most hozzá adunk 1-et v. 2-t annak a függvényében, hogy a 'SpacePropFlg' flag be van-e kapcsolva
+				inc	b
+				
+				ld	a,(SpacePropFlg)	; Levizsgáljuk, hogy maszkolt karakter kirakás van-e?
+				or	a
+				jr	nz,@SkipChar
+				
+				inc	b
+	@SkipChar		
+				dec	d			; Csökkentjük 'D' értékét, 
+				jp	nz,@Inner		; és ha még nem értünk az utolsó kirakandó karakterre, akkor vissza a ciklus elejére
+				
+				ret
+				endp
+		;}				
+				
+		;{	DrawNumber
+		; 	HL: A kiírandó szám
+		;	B: X
+		;	C: Y
+		;	A: A szám mezo szélessége. Ha A=0, akkor balra igazít különben jobbra
+	DrawNumber		
+				push	af			; 'A' mentése, mert a végén szükség lesz rá a jobbra igazításnál
+				push	bc			; 'BC'-ben most az X,Y pozíció van, ezt azért kell menteni, mert erre meg majd a jobbra igazításnál és a szöveg kiírásnál lesz szükség
+				
+				ld	a,0			; 'HL' karakterekké konvertálása
+				call	ConvertDecNum16
+				ld	d,c			; Most már 'BC' a kiírandó szám hosszát mutatja (ez mindig kisebb 255-nél, tehát a 'C'-ben van a hossz), viszont a szöveg kiíráshoz 'D'-ben kell a hossz
+				
+				pop	bc			; Vissza töltjük 'BC'-be az X,Y pozíciót
+				pop	af			; illeve 'A'-ba a szám mezo sélességét az igazításhoz
+				
+				or	a			; Ha 'A' 0, akkor nem kell igazítani csak simán kiírni a szám buffer tartalmát
+				jr	z,@jump
+				
+				sub	d			; Jobbra igazítás: 'A' mutatja a szám mezo szélességét, 'D' pedig a konvertált szám hossza. 'A'-'B' megadja hány karakterrel kell arrébb tenni a kiírást
+				ret	c			; Ha túl kicsi a megadott szám mezo hossz, akkor nincs kiírás
+				
+				add	a,a			; A jobbra tolás hosszát szorozzuk 2-vel (1 karakter szélessége byt-okban)
+				add	a,b			; majd az X pozícióhoz ('B'-ben van) hozzá adjuk
+				ld	b,a
+	@jump			
+				call	DrawStr			; Kiírjuk a szám buffer tartalmát
+				ret
+				
+				free	labels
+		;}
+				
+		;{  	ConvertDecNum16				
+; ----------------------------------------------------------------------------------------
+; Elojeles 16 bites szám átalakítása kiírható formátumra (string-re)		
+																																																																																																																																																																																																																																																																																																																																																																																																																								;
+; input: 
+;	HL a kiírrandó (átalakítandó) értéket tárolja
+;	A: ha 0 az értéke, akkor HL pozitív értéket tartalmaz. Ha az értéke 1, akkor negatív elojeles
+;		(Csak a szám bevezeto '0' karaktereinek a levágásánál, ill. a negatív elojel beillesztésénél van szerepe)
+; output:
+;	HL a kiírandó számot tartalmazó bufferre mutat
+;	BC a kiírandó szám hosszát tartalmazza
+																																																																																																																																																																																																																																																																																																																																																																																																																								;
+; Az algoritmus a következo:
+; Rendre megszámoljuk, hogy hányszor tudjuk kivonni HL értékébol elobb a 10000-et, aztán az 1000-et, aztán a 100-at, aztán a 10-et
+; Ezeket a referencia értékeket a NumRef tömb tárolja, a kezdetekkor az IX mutat rá
+; ----------------------------------------------------------------------------------------
+	NumRef			dw	10000,1000,100,10,0
+	X10			db	1			; Tízszeres kijelzés - azaz 1db 0-t ír utána, ha ez nem 0.
+	NumBfr			db	'0','0','0','0','0','0',0
+	NumBfrEmpty		db	'0',0
+				
+				
+	ConvertDecNum16		
+				ld	a,'0'
+				ld	(@modify+1),a
+				
+				ld	a,h			; 'A'-ba tesszük 'H' értékét, majd.
+				or	l			; or-oljuk 'L'-lel
+				jr	nz,@n7
+								; 'H' és 'L' értéke is 0 - azaz 'HL' = 0
+				ld	hl,NumBfrEmpty		; 'HL'-el most már a 'NumBfrEmpty'-re mutatunk..
+				jr	StrLen			; és kiírjuk a 0-t karakteresen
+	@n7			
+				ld	bc,NumBfr		; 'BC' fogja mutatni a számot jelképezo karakterlánc aktuális címét. Most a buffer elejére állítjuk
+				ld	de,NumRef		; 'DE' viszont a referencia tábla elemét fogja mutatni, amivel aktuálisan össze kell hasonlítani 'HL' értékét
+	@n2			
+				push	bc
+				
+				ex	de,hl			; 'DE'-t és 'HL'-t megcseréljük, így a referencia érték tábla aktuális elemére most 'HL' mutat
+				ld	c,(hl)			; 'BC'-be betöltjük a '(HL)' címen levo adatot, 'HL'-t pedig léptetjük a késobbiekhez a következo elemre
+				inc	hl
+				ld	b,(hl)
+				inc	hl
+				ex	de,hl			; 'HL'-t vissza rakjuk 'DE'-be
+				
+				ld	a,b			; A referencia - 'BC' - értéke 0?
+				or	c
+				jr	z,@n3			; Ha 0, akkor vége a ciklikus vizsgálatnak
+				
+				ld	a,'0'-1			; 'A'-ba a '0' karakter értékénél egyel kisebb értéket teszünk, hogy a következo INC A utasításra pont '0' kerüljön bele
+	@n1			
+				inc	a			; A következo ciklusban megszámoljuk, hogy 'HL'-bol hányszor tudjuk kivonni 'BC'-t azaz az adott tizes helyiértéken levo referenciát
+				sbc	hl,bc
+				jr	nc,@n1			; Ha 'HL' > 'BC', akkor még mindig lehet csökkenteni 'HL' értékét 'BC'-vel
+				add	hl,bc			; 'Most már 'HL' kisebb, mint a referencia, a kivonás után tulcsordulás történt, ezért kompenzálásként hozzá adjuk 'HL'-hez 'BC'-t, így 'HL' az osztás maradéka lesz
+				
+				pop	bc			; 'BC'-be visszatesszük a buffer pountert
+				
+	@modify			cp	'0'			; Megnézzük, hogy a kapott karakter érték '0'-e?
+				jr	z,@n2			; Ha '0', akkor vissz ugrunk a ciklus elejére, hogy kiértékeljük a következo tizedes helyiértéket
+				
+				ld	(bc),a			; A 'BC' által mutatott buffer pozícióba letesszük a karakter kódját
+				inc	bc			; és növeljük a buffer pointer értékét
+				
+				xor	a
+				ld	(@modify+1),a		; módosítjuk a "CP '0'" utasítást "CP 0"-ra
+				jr	@n2			; vissza a következo helyiérték kiértékelésére
+	@n3			
+				pop	bc			; Vége a ciklusnak. Mivel a ciklus elso utasítában letettük a stack-be a 'BC' értékét, most vissza is tesszük ezt az értéket 'BC'-be
+				
+				ld	a,'0'			; 'L'-ben az utolsó helyiérték osztásából a maradék lapul..
+				add	a,l			; ezért hozzá adjuk a '0' karakter értékét, ezzel megvan az utolsó helyiérték kódja
+				ld	(bc),a			; ezt bele tesszük a buffer adott pozíciójára
+				inc	bc			; majd növeljük a buffer mutató 'BC' értékét
+				
+				ld	a,(X10)			; Az 'X10' jelzés be van állítva?
+				or	a
+				jr	z,@n4			; A jelzés értéke 0, tehát nincs.. a következo részt kihagyjuk
+				
+				ld	a,'0'			; Az 'X10' jelzés be van állítva, a szám karakteresen leírt bufferében utána írunk még egy '0' karaktert
+				ld	(bc),a
+				inc	bc
+				
+	@n4			xor	a			; Vége a konverziónak, már csak a záró 0-t kell az utolsó buffer pozícióra kirakni
+				ld	(bc),a
+	@n5			
+				ld	hl,NumBfr		; 'HL'-be betesszük a karakteresen ábrázolt számot leíró buffer kezdocímét
+				
+				; Önállóan is hívható eljárás. 'HL' a szövegbuffer elejét tartalmazza. Eredmény: 'BC'-ben a 'HL' által mutatott 0 értékkel lezárt szöveg hossza		
+	StrLen			push	hl
+				ld	bc,0
+	@n6			
+				ld	a,(hl)
+				or	a
+				jr	z,@end
+				inc	hl
+				inc	bc
+				jr	@n6
+	@end			
+				pop	hl
+				ret
+				free	labels
+		;}
+				
+		;{ 	szín és grafikus mód konstansok
+		; Palette színkódok Graphics 2 és Graphincs 4 módokban
+	COLOR_BLACK		equ	0			; Graphics 16 esetén az értéke: 0
+	COLOR_DARKBLUE		equ	1			; Graphics 16 esetén az értéke: 1
+	COLOR_DARKRED		equ	4			; Graphics 16 esetén az értéke: 2                              
+	COLOR_DARKMAGENTA	equ	5			; Graphics 16 esetén az értéke: 3
+	COLOR_DARKGREEN		equ	16			; Graphics 16 esetén az értéke: 4
+	COLOR_DARKCYAN		equ	17			; Graphics 16 esetén az értéke: 5
+	COLOR_DARKYELLOW	equ	20			; Graphics 16 esetén az értéke: 6
+	COLOR_GRAY		equ	21			; Graphics 16 esetén az értéke: 7
+	COLOR_BLACK2		equ	64			; Graphics 16 esetén az értéke: 8
+	COLOR_BLUE		equ	65			; Graphics 16 esetén az értéke: 9
+	COLOR_RED		equ	68			; Graphics 16 esetén az értéke: 10
+	COLOR_MAGENTA		equ	69			; Graphics 16 esetén az értéke: 11
+	COLOR_GREEN		equ	80			; Graphics 16 esetén az értéke: 12
+	COLOR_CYAN		equ	81			; Graphics 16 esetén az értéke: 13
+	COLOR_YELLOW		equ	84			; Graphics 16 esetén az értéke: 14
+	COLOR_WHITE		equ	85			; Graphics 16 esetén az értéke: 15          
+          ; Border színkódok (minden grafikus módban megegyeznek)
+	BORDER_BLACK		equ	0
+	BORDER_DARKBLUE		equ	2
+	BORDER_DARKRED		equ	8
+	BORDER_DARKMAGENTA	equ	10
+	BORDER_DARKGREEN	equ	32
+	BORDER_DARKCYAN		equ	34
+	BORDER_DARKYELLOW	equ	40
+	BORDER_GRAY		equ	42
+	BORDER_BLACK2		equ	128
+	BORDER_BLUE		equ	130
+	BORDER_RED		equ	138
+	BORDER_MAGENTA		equ	138
+	BORDER_GREEN		equ	160
+	BORDER_CYAN		equ	162
+	BORDER_YELLOW		equ	168
+	BORDER_WHITE		equ	170
+		;}				
+				
+				
+		;{	Character map 					
+	CHAR_HEIGHT		equ	7
+				
+	CharacterCnt		db	40
+	CharacterWidth		db	2
+	CharacterHeight		db	5
+	CharacterTable		
+	Char_0			db	255,170,170,170,170,170,170,170,255,170
+	Char_1			db	85,0,255,0,85,0,85,0,255,170
+	Char_2			db	255,170,0,170,255,170,170,0,255,170
+	Char_3			db	255,170,0,170,85,170,0,170,255,170
+	Char_4			db	170,170,170,170,255,170,0,170,0,170
+	Char_5			db	255,170,170,0,255,170,0,170,255,170
+	Char_6			db	255,170,170,0,255,170,170,170,255,170
+	Char_7			db	255,170,170,170,0,170,0,170,0,170
+	Char_8			db	255,170,170,170,255,170,170,170,255,170
+	Char_9			db	255,170,170,170,255,170,0,170,255,170
+	Char_A			db	255,170,170,170,255,170,170,170,170,170
+	Char_B			db	255,170,170,170,255,0,170,170,255,170
+	Char_C			db	255,170,170,170,170,0,170,170,255,170
+	Char_D			db	255,0,170,170,170,170,170,170,255,170
+	Char_E			db	255,170,170,0,255,0,170,0,255,170
+	Char_F			db	255,170,170,0,255,0,170,0,170,0
+	Char_G			db	255,170,170,0,170,170,170,170,255,170
+	Char_H			db	170,170,170,170,255,170,170,170,170,170
+	Char_I			db	255,170,85,0,85,0,85,0,255,170
+	Char_J			db	255,170,0,170,0,170,170,170,255,0
+	Char_K			db	170,170,170,170,255,0,170,170,170,170
+	Char_L			db	170,0,170,0,170,0,170,0,255,170
+	Char_M			db	170,170,255,170,170,170,170,170,170,170
+	Char_N			db	255,170,170,170,170,170,170,170,170,170
+	Char_O			db	255,170,170,170,170,170,170,170,255,170
+	Char_P			db	255,170,170,170,170,170,255,170,170,0
+	Char_Q			db	255,170,170,170,170,170,255,170,0,170
+	Char_R			db	255,170,170,170,170,170,255,0,170,170
+	Char_S			db	255,170,170,0,255,170,0,170,255,170
+	Char_T			db	255,170,85,0,85,0,85,0,85,0
+	Char_U			db	170,170,170,170,170,170,170,170,255,170
+	Char_V			db	170,170,170,170,170,170,170,170,255,0
+	Char_W			db	170,170,170,170,170,170,255,170,170,170
+	Char_X			db	170,170,170,170,85,0,170,170,170,170
+	Char_Y			db	170,170,170,170,255,170,85,0,85,0
+	Char_Z			db	255,170,0,170,255,170,170,0,255,170
+	Char_Squere		db	255,170,255,170,255,170,255,170,255,170
+	Char_Space		db	0,0,0,0,0,0,0,0,0,0
+	Char_Plus		db	0,0,85,0,255,170,85,0,0,0
+	Char_Dot		db	0,0,0,0,0,0,0,0,85,0
+	;}			
+	Idaig			
+				
+	player_colors		db	0,192,255,0,0,0,0,0	; A sprite szín adatai
+	robot_colors		db	0,3,204,255,0,0,0,0	; A sprite szín adatai
+				
+						;{	Enumerált sprite indexek. Célszerű a főprogram elejére másolni!
+				enum	SPR_IND_ITEM_ARMCHAIR,
+					SPR_IND_PLAYER,
+					SPR_IND_ROBOT
+
+		;}
+
+	;{   Sprite-ok adatai (Automatikusan beemelve!)
+	SpriteCount		db 3
+	SpriteIndexArray
+				dw	0,162,272
+
+	SpriteDataBuffer	ds	0,0
+	DecompressBuffer	ds	0,0
+
+	SpriteBaseAddr
+	item_armchair
+				db	6			; A sprite szélessége byte-okban
+				db	32			; A sprite magassága
+				db	0,3,12,204,252,255,0,63			; A sprite szín adatai
+				db	0,7,119,152,0,4,68,152,0,4,84,152,0,116,84,112,144,0,69,85,64,144,0,69,85,64,144,7,149,87,144,4
+				db	149,84,144,4,149,84,144,4,156,0,51,144,112,0,3,34,0,7,112,0,2,34,144,112,0,2,34,0,7,112,0,2
+				db	34,144,112,0,2,34,0,5,112,0,50,34,144,112,0,146,144,112,0,34,32,144,112,0,34,32,144,112,0,34,32,147
+				db	115,51,34,32,146,114,146,32,146,114,146,32,146,114,146,0,2,34,114,146,0,2,34,114,146,0,2,34,114,146,0,2
+				db	34,114,146,0,2,34,114,146,0,2,34,114,146,0,2,34,114,146,0,1,151,112,1,0
+	player
+				db	4			; A sprite szélessége byte-okban
+				db	32			; A sprite magassága
+				db	160,160,160,160,144,17,0,144,18,0,144,34,0,144,34,0,144,32,0,0,1,32,0,0,2,32,0,0,2,32,0,0
+				db	2,16,0,0,2,16,0,0,2,32,0,0,18,32,0,0,17,34,0,0,17,2,32,0,17,16,32,0,17,16,0,0
+				db	145,0,0,145,0,0,1,17,0,0,1,1,16,0,17,1,16,0,145,0,0,16,17,0,1,16,17,0,1,0,16,0
+				db	1,1,16,0,1,1,16,0,1,16,17,0
+	robot
+				db	4			; A sprite szélessége byte-okban
+				db	24			; A sprite magassága
+				db	160,160,160,0,32,144,0,32,144,3,51,0,16,17,51,3,16,153,16,3,51,3,16,0,3,0,16,0,51,48,0,1
+				db	49,49,0,155,48,19,35,35,16,19,50,51,48,155,16,51,17,19,48,19,17,19,16,19,17,19,48,155,48,3,19,19
+				db	0,0,17,16,0,0,17,16,0,0,2,144
+
+	;}
+	;{   A Scene-ek adatai (Automatikusan beemelve!)
+	SceneCount		db 	0		; Érvénytelen adatok, csak azért kellenek, hogy a dt_80lib beforduljon
+	SceneIndexArray
+				dw	0
+	SceneBaseAddr
+				db	0
+	;}
+
+				END	

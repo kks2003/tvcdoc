@@ -1,0 +1,139 @@
+program XMAS2024Demo;
+@use "Music"
+@use "crtc"
+@use "Random"
+
+var	
+	SAVE_BC					: integer = 0;	
+	SAVE_HL					: integer = 0;
+	
+	v_cim_array				: array[120] of integer;
+	idx 					: byte;	
+	save_array				: array[120] of byte;
+	
+	music_zx7_data			: incbin("resources/xmas.zx7");	
+	main_pic_zx7_data		: incbin("resources/santa.zx7");	
+	
+	const Music_MEM_ADDR 	: integer = 49152;
+	const Video_MEM_ADDR	: integer = 32768;
+	
+	Video_Memory			: array[15360] of byte at 32768;
+		
+procedure Clrscr();
+begin
+	asm("
+	;-------------------------------------------------------------------------------------------------------------------------------------- 
+	; Clear Screen (tricky clear screen (atomization)
+								
+				ld	A,$00			; color = BLACK
+				ld	HL,$7F00
+				ld	B,$06
+	CLRSCR0:	ld	(SAVE_BC),BC
+				ld	(SAVE_HL),HL
+				ld	B,$2A
+	CLRSCR1:	ld	C,B
+				ld	B,$41
+	CLRSCR2:	ld	(HL),A
+				inc	HL
+				inc	HL
+				inc	HL
+				djnz	CLRSCR2
+				ld	DE,$00C0
+				add	HL,DE
+				ld	B,C
+				halt
+				halt
+				halt
+				halt
+				djnz	CLRSCR1
+				ld	HL,(SAVE_HL)
+				ld	DE,$0041
+				add	HL,DE
+				ld	BC,(SAVE_BC)
+				djnz	CLRSCR0
+				ret
+	");
+end;
+
+procedure DisableCRTC();
+begin
+	asm("
+				ld	A,1			; CRTC disable screen
+				out	($70),A
+				ld	A,0
+				out	($71),A
+				ret
+	");
+end;
+
+var SValue: byte;
+procedure EnableCRTC(SValue : global byte);
+begin
+	asm("
+				ld	A,1			; CRTC enable screen
+				out	($70),A
+				ld	A,[SValue]
+				out	($71),A
+				ret
+	");
+end;
+
+procedure Wait20ms();
+var j:byte;
+begin
+		for j:=0 to 100 do
+		begin
+			asm("
+					halt;
+			");
+		end;
+	
+end;
+
+var cim 	: integer;
+var randomBajt : byte;
+
+begin
+	Music::SetMemory(MUSIC::MEM_48K_VID); 	
+	Music::ZX7Decompress(#music_zx7_data, Music_MEM_ADDR); // a demó zene kitömörítése az U3 lapra
+	Music::Init(Music::INTERRUPT_FREQ_5008);	
+	Music::Play(Music_MEM_ADDR, Music::BPM_SID_5008, Music::GRAPHICS_MODE_4);
+
+	Clrscr();
+	DisableCRTC();
+	Music::ZX7Decompress(#main_pic_zx7_data, Video_MEM_ADDR); // a kezdőkép kitömörítése a VID lapra
+
+	Crtc::SetPalette(0,Crtc::white);
+	Crtc::SetPalette(1,Crtc::blue);
+	Crtc::SetPalette(2,Crtc::dark_green);
+	Crtc::SetPalette(3,Crtc::red);
+	
+	Random::SetRSeed();
+	cim := 10;
+	for idx:=1 to 119 do
+	begin
+		cim := cim + Random::RandomByte() + 1;
+		if (cim > 15360) then cim:=15360 - cim;
+		v_cim_array[idx] := cim;
+		save_array[idx] := Video_Memory[cim];
+	end;
+	
+	EnableCRTC(64);
+		
+	while (true) do
+	begin
+		for idx:=1 to 119 do
+		begin
+			cim := v_cim_array[idx];
+			Video_Memory[cim] := save_array[idx];
+			cim := cim + 64;
+			if (cim > 15360) then cim:=15360 - cim;
+			v_cim_array[idx] := cim; 
+			save_array[idx] := Video_Memory[cim];
+			Video_Memory[cim] := 0;
+		end;
+		Wait20ms();
+	end;
+	Music::Stop();
+	while (true) do;
+end.
