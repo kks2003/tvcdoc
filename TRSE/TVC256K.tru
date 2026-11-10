@@ -1,0 +1,5926 @@
+/*==========================================================
+	TVC256k++ Expansion Card Unit for VIDEOTON TV-Computer
+	TRSE Rascal unit
+	Version: 2026.09.03 (Firmware v0.22 support)
+==========================================================*/
+Unit TVC256K;
+
+var
+	// Global variables & Registers
+	BasePort                 : byte = $10;     // Default Slot 0 port ($10)
+	ParamPtr                 : integer = $8000; // Param start address ($8000 default)
+	CARD_ID_STR              : string no_term = (6, "256k++");
+	
+	// Global procedure parameters for Assembly access
+	BlockLen                 : integer;
+	BufferPtr                : integer;
+	CX                       : integer;
+	CY                       : integer;
+	ChunkSize                : integer;
+	Color                    : byte;
+	ColorFrom                : byte;
+	ColorTo                  : byte;
+	Count                    : byte;
+	DH                       : byte;
+	DW                       : byte;
+	DestAddr                 : integer;
+	DirHandle                : integer;
+	DirPathPtr               : integer;
+	Enable                   : byte;
+	Fg                       : byte;
+	FileHandle               : integer;
+	FileMode                 : byte;
+	FileNamePtr              : integer;
+	FilePos                  : integer;
+	FileType                 : byte;
+	FlipMode                 : byte;
+	FuncCode                 : byte;
+	HighMask                 : byte;
+	IncVal                   : integer;
+	Is16Color                : byte;
+	LowMask                  : byte;
+	MemBlock                 : byte;
+	Mode                     : byte;
+	Mode16c                  : byte;
+	OptsDefColor             : byte;
+	Page                     : byte;
+	PageHigh                 : byte;
+	PageLow                  : byte;
+	PathPtr                  : integer;
+	Phase                    : byte;
+	RadiusA                  : byte;
+	RadiusB                  : byte;
+	RectH                    : integer;
+	RectW                    : integer;
+	Reg                      : byte;
+	SH                       : integer;
+	SW                       : integer;
+	ScrollX                  : byte;
+	ScrollY                  : byte;
+	SidAD                    : byte;
+	SidCtrl                  : byte;
+	SidFreq                  : integer;
+	SidPW                    : integer;
+	SidReg                   : byte;
+	SidSR                    : byte;
+	SizeInBlocks             : integer;
+	Slot                     : byte;
+	Speed                    : byte;
+	SpriteId                 : byte;
+	SpriteX                  : integer;
+	SpriteY                  : integer;
+	SrcAddr                  : integer;
+	StartX                   : byte;
+	StartY                   : byte;
+	Val                      : byte;
+	ValByte                  : byte;
+	ValWord                  : integer;
+	Voice                    : byte;
+	X1                       : integer;
+	X2                       : integer;
+	Y1                       : integer;
+	Y2                       : integer;
+
+		BufferBlock              : byte;
+	DestBlock                : byte;
+	DestPhase                : byte;
+	PhaseCount               : byte;
+	SrcBlock                 : byte;
+
+		Height                   : integer;
+	LinePitch                : integer;
+	Width                    : integer;
+	MaskPtr                  : integer;
+	PointCount               : byte;
+	PointsPtr                : integer;
+	ExprPtr                  : integer;
+	OldPathPtr               : integer;
+	NewPathPtr               : integer;
+	FromPathPtr              : integer;
+	ToPathPtr                : integer;
+	Pos4BytesPtr             : integer;
+	FwMajor                  : byte;
+	FwMinor                  : byte;
+	MaxY                     : byte;
+	BaseVal                  : byte;
+// --- SPRITE REGISZTEREK ---
+	const REG_SPRITE_X             : byte = $00;
+	const REG_SPRITE_Y             : byte = $20;
+	const REG_SPRITE_COLOR         : byte = $40;
+	const REG_SPRITE_PHASE         : byte = $50;
+	const REG_SPRITE_FOREGROUND    : byte = $60;
+	const REG_SPRITE_ENABLE        : byte = $70;
+	const REG_SPRITE_COLORMODE     : byte = $80;
+	
+	const REG_SPRITE_ENABLE_LOW    : byte = $90;
+	const REG_SPRITE_ENABLE_HIGH   : byte = $91;
+	const REG_SPRITE_FG_LOW        : byte = $92;
+	const REG_SPRITE_FG_HIGH       : byte = $93;
+	const REG_SPRITE_FOREGROUND_LOW : byte = $92;
+	const REG_SPRITE_FOREGROUND_HIGH: byte = $93;
+	const REG_SPRITE_COLORMODE_LOW : byte = $94;
+	const REG_SPRITE_COLORMODE_HIGH: byte = $95;
+	const REG_SPRITE_SP_COLL_LOW   : byte = $96;
+	const REG_SPRITE_SP_COLL_HIGH  : byte = $97;
+	const REG_SPRITE_SP_COLLISION_LOW : byte = $96;
+	const REG_SPRITE_SP_COLLISION_HIGH: byte = $97;
+	const REG_SPRITE_BG_COLL_LOW   : byte = $98;
+	const REG_SPRITE_BG_COLL_HIGH  : byte = $99;
+	const REG_SPRITE_BG_COLLISION_LOW : byte = $98;
+	const REG_SPRITE_BG_COLLISION_HIGH: byte = $99;
+	const REG_SPRITE_SP_IRQ_LOW    : byte = $9A;
+	const REG_SPRITE_SP_IRQ_HIGH   : byte = $9B;
+	const REG_SPRITE_SP_IRQMASK_LOW : byte = $9A;
+	const REG_SPRITE_SP_IRQMASK_HIGH: byte = $9B;
+	const REG_SPRITE_BG_IRQ_LOW    : byte = $9C;
+	const REG_SPRITE_BG_IRQ_HIGH   : byte = $9D;
+	const REG_SPRITE_BG_IRQMASK_LOW : byte = $9C;
+	const REG_SPRITE_BG_IRQMASK_HIGH: byte = $9D;
+	const REG_SPRITE_BASE_ADDR     : byte = $9E;
+
+	// --- KÉPERNYŐ REGISZTEREK ---
+	const REG_SCREEN_VIDEOMODE     : byte = $A0;
+	const REG_SCREEN_SCREEN_BASE   : byte = $A1;
+	const REG_SCREEN_SCREEN_BASE_ADDR: byte = $A1;
+	const REG_SCREEN_COLOR_BASE    : byte = $A2;
+	const REG_SCREEN_SCREEN_COLOR_BASE_ADDR: byte = $A2;
+	const REG_SCREEN_FONT_BASE     : byte = $A3;
+	const REG_SCREEN_FONT_BASE_ADDR: byte = $A3;
+	const REG_SCREEN_BITMAP_BASE   : byte = $A4;
+	const REG_SCREEN_BITMAP_BASE_ADDR: byte = $A4;
+	const REG_SCREEN_SCROLL_X      : byte = $A5;
+	const REG_SCREEN_SCROLL_Y      : byte = $A6;
+	const REG_SCREEN_BORDER_COLOR  : byte = $A7;
+	const REG_SCREEN_LINE_Y        : byte = $A8;
+	const REG_SCREEN_Y             : byte = $A8;
+	const REG_SCREEN_MAXY          : byte = $A9;
+
+	// --- MEMÓRIA LAPOZÁS ---
+	const REG_MEMORY_P2            : byte = $B0;
+	const REG_MEMORY_P3            : byte = $B1;
+	const REG_MEMORY_PSRAM_P2_LOW  : byte = $B2;
+	const REG_MEMORY_PSRAM_P2_HIGH : byte = $B3;
+	const REG_MEMORY_MAP_8M_P2_LOW : byte = $B2;
+	const REG_MEMORY_MAP_8M_P2_HIGH: byte = $B3;
+	const REG_MEMORY_PSRAM_P3_LOW  : byte = $B4;
+	const REG_MEMORY_PSRAM_P3_HIGH : byte = $B5;
+	const REG_MEMORY_MAP_8M_P3_LOW : byte = $B4;
+	const REG_MEMORY_MAP_8M_P3_HIGH: byte = $B5;
+	const REG_MEMORY_PSRAM_SIZE    : byte = $B6;
+	const REG_MEMORY_PSRAM_SIZE_IN_MB: byte = $B6;
+	const REG_MEMORY_ROM_PAGE      : byte = $B7;
+
+	// --- FUNKCIÓ HÍVÁSOK & VEZÉRLÉS ---
+	const REG_FUNCTION_EXECUTE     : byte = $C0;
+	const REG_FUNCTION_PARAM_START : byte = $C1;
+	const REG_FUNCTION_RESULT      : byte = $C2;
+	const REG_FW_VERSION_MAJOR     : byte = $C3;
+	const REG_FW_VERSION_MINOR     : byte = $C4;
+	const REG_DRIVE_SELECT         : byte = $C5;
+	const REG_FUNCTION_MULTI_EXEC  : byte = $C6;
+	const REG_FUNCTION_MULTI_EXECUTE : byte = $C6;
+	const REG_FUNCTION_BITMAP_BASE : byte = $C7;
+	const REG_DRIVE_PSRAM_VALID    : byte = $C8;
+	const REG_DRIVE_FLASH_VALID    : byte = $C9;
+	const REG_DRIVE_DSK_VALID      : byte = $CA;
+
+	// --- MATEMATIKAI KIÉRTÉKELŐ (RPN / EVAL_MATH $25) KONSTANSOK ---
+	// Számtípus kódok
+	const MATH_TYPE_UINT8          : byte = 16;
+	const MATH_TYPE_INT16          : byte = 17;
+	const MATH_TYPE_INT32          : byte = 18;
+	const MATH_TYPE_TVCFLOAT       : byte = 19;
+	const MATH_TYPE_FLOAT          : byte = 20;
+
+	// Beépített konstans kódok (1 bájt)
+	const MATH_CONST_2PI           : byte = 128; // 2 * PI
+	const MATH_CONST_PI            : byte = 129; // PI
+	const MATH_CONST_HALFPI        : byte = 130; // PI / 2
+	const MATH_CONST_0_001         : byte = 131; // 0.001
+	const MATH_CONST_0_01          : byte = 132; // 0.01
+	const MATH_CONST_0_1           : byte = 133; // 0.1
+	const MATH_CONST_1_0           : byte = 134; // 1.0
+	const MATH_CONST_10_0          : byte = 135; // 10.0
+	const MATH_CONST_100_0         : byte = 136; // 100.0
+	const MATH_CONST_1000_0        : byte = 137; // 1000.0
+
+	// Műveleti és függvény operátor kódok (1 bájt)
+	const MATH_OP_FINISH           : byte = 0;   // Kifejezés lezárása
+	const MATH_OP_ADD              : byte = 1;   // + (Összeadás)
+	const MATH_OP_SUB              : byte = 2;   // - (Kivonás)
+	const MATH_OP_MUL              : byte = 3;   // * (Szorzás)
+	const MATH_OP_DIV              : byte = 4;   // / (Osztás)
+	const MATH_OP_MAX              : byte = 5;   // MAX(a, b)
+	const MATH_OP_MIN              : byte = 6;   // MIN(a, b)
+	const MATH_OP_ABS              : byte = 7;   // ABS(a)
+	const MATH_OP_SQR              : byte = 8;   // Négyzet (a^2)
+	const MATH_OP_SQRT             : byte = 9;   // Négyzetgyök
+	const MATH_OP_SIN              : byte = 10;  // SIN(rad)
+	const MATH_OP_COS              : byte = 11;  // COS(rad)
+	const MATH_OP_TAN              : byte = 12;  // TAN(rad)
+	const MATH_OP_TOINT            : byte = 13;  // Egészre konvertálás (INT32)
+	const MATH_OP_TOFLOAT          : byte = 14;  // Lebegőpontosra konvertálás
+	const MATH_OP_ROUND            : byte = 15;  // Kerekítés a legközelebbi egészre
+
+	// --- USB & EGÉR REGISZTEREK ---
+	const REG_USB_INIT             : byte = $D0;
+	const REG_USB_MOUSE_BUTTONS    : byte = $D1;
+	const REG_USB_MOUSE_DX         : byte = $D2;
+	const REG_USB_MOUSE_DY         : byte = $D3;
+	const REG_USB_MOUSE_DW         : byte = $D4;
+	const REG_USB_MOUSE_SPEED      : byte = $D5;
+	const REG_USB_MSC_CMD          : byte = $D6;
+
+	// --- VSID HANG REGISZTEREK ---
+	const REG_SID_BASE             : byte = $E0;
+	// SID Regiszter Relatív Címek ($00 - $18)
+	const SID_FRELO1               : byte = $00; // Voice 1 Freq Low
+	const SID_FREHI1               : byte = $01; // Voice 1 Freq High
+	const SID_PWLO1                : byte = $02; // Voice 1 Pulse Width Low
+	const SID_PWHI1                : byte = $03; // Voice 1 Pulse Width High
+	const SID_CR1                  : byte = $04; // Voice 1 Control Register
+	const SID_AD1                  : byte = $05; // Voice 1 Attack / Decay
+	const SID_SR1                  : byte = $06; // Voice 1 Sustain / Release
+
+	const SID_FRELO2               : byte = $07; // Voice 2 Freq Low
+	const SID_FREHI2               : byte = $08; // Voice 2 Freq High
+	const SID_PWLO2                : byte = $09; // Voice 2 Pulse Width Low
+	const SID_PWHI2                : byte = $0A; // Voice 2 Pulse Width High
+	const SID_CR2                  : byte = $0B; // Voice 2 Control Register
+	const SID_AD2                  : byte = $0C; // Voice 2 Attack / Decay
+	const SID_SR2                  : byte = $0D; // Voice 2 Sustain / Release
+
+	const SID_FRELO3               : byte = $0E; // Voice 3 Freq Low
+	const SID_FREHI3               : byte = $0F; // Voice 3 Freq High
+	const SID_PWLO3                : byte = $10; // Voice 3 Pulse Width Low
+	const SID_PWHI3                : byte = $11; // Voice 3 Pulse Width High
+	const SID_CR3                  : byte = $12; // Voice 3 Control Register
+	const SID_AD3                  : byte = $13; // Voice 3 Attack / Decay
+	const SID_SR3                  : byte = $14; // Voice 3 Sustain / Release
+
+	const SID_MODE_VOL             : byte = $18; // Master Volume (Bits 0-3)
+
+	// vSID Vezérlő Bitek (Control Register)[cite: 1]
+	const SID_CTRL_GATE            : byte = %00000001; // Bit 0: Gate
+	const SID_CTRL_SYNC            : byte = %00000010; // Bit 1: Sync
+	const SID_CTRL_RING            : byte = %00000100; // Bit 2: Ring Modulation
+	const SID_CTRL_TEST            : byte = %00001000; // Bit 3: Test bit
+	const SID_CTRL_TRIANGLE        : byte = %00010000; // Bit 4: Háromszög hullám
+	const SID_CTRL_SAW             : byte = %00100000; // Bit 5: Fűrészfog hullám
+	const SID_CTRL_PULSE           : byte = %01000000; // Bit 6: Négyszög hullám
+	const SID_CTRL_NOISE           : byte = %10000000; // Bit 7: Zaj hullám
+
+/*===============================================
+     A U T O   D E T E C T   &   I / O
+===============================================*/
+
+	/**
+	TVC256k++ kártya automatikus detektálása a slotokban.<br/>
+	<br/>
+	Végignézi a 0-3. slotokat a "256k++" szignatúra után kutatva.<br/>
+	Megtalálás esetén frissíti a belső BasePort változót ($10, $20, $30, $40).<br/>
+	<br/>
+	Visszatérési értéke:<br/>
+	<ul>
+	<li>$10, $20, $30 vagy $40: A megtalált kártya I/O alapcíme</li>
+	<li>$00: Nem található kártya egyetlen slotban sem</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	cardPort := TVC256K::DetectCard();<br/>
+	if (cardPort = $00) then ShowError("Nincs TVC256k++ kartya!");<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Auto-detect TVC256k++ card in expansion slots.<br/>
+	Returns BasePort ($10, $20, $30, $40) or $00 if not found.<br/>
+	<br/>
+	Example:<br/>
+	cardPort := TVC256K::DetectCard();<br/>
+	if (cardPort = $00) then ShowError("No TVC256k++ card found!");<br/>
+	**/
+function DetectCard() : byte;
+begin
+	Asm("
+			xor A                       ;// A = 0 (Not found)
+			ld  (TVC256K_BasePort),A
+			ld  DE,$0040                ;// Slot 0 RAM base address
+			ld  IYL,4                   ;// 4 slots to check
+			ld  IYH,$10                 ;// Slot 0 Base Port ($10)
+	tvc256k_detect_slot:
+			ld  HL,TVC256K_CARD_ID_STR  ;// HL -> ID string (6, $32,$35,$36,$6B,'+','+')
+			ld  B,7                     ;// length = 7 bytes
+			push DE
+	tvc256k_find_id_iter:
+			ld  A,(DE)                  ;// read byte from slot memory
+			cp  (HL)                    ;// compare with card ID
+			jp  nz,tvc256k_next_slot    ;// match failed -> check next slot
+			inc DE
+			inc HL
+			djnz tvc256k_find_id_iter
+			
+			;// Match found!
+			pop DE
+			ld  A,IYH                   ;// A = Base Port ($10, $20, $30, $40)
+			ld  (TVC256K_BasePort),A    ;// update global BasePort
+			ret                         ;// Return with BasePort in register A
+			
+	tvc256k_next_slot:
+			pop DE
+			dec IYL
+			jr  z,tvc256k_not_found     ;// Checked all 4 slots, not found
+			ld  A,IYH
+			add A,$10                   ;// Next slot Base Port (+ $10)
+			ld  IYH,A
+			ex  DE,HL
+			ld  BC,48                   ;// $30 (48) bytes per slot header area
+			add HL,BC
+			ex  DE,HL                   ;// DE -> Next slot base address
+			jp  tvc256k_detect_slot
+			
+	tvc256k_not_found:
+			xor A                       ;// Return 0 (no card found)
+			ret
+			");
+end; /* DetectCard */
+
+
+	/**
+	I/O Alap-port manuális beállítása slot számozás alapján.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Slot: Bővítőhely sorszáma (0 - 3)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetBasePort(0); // 0. slot -> $10 port<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Manually set Base Port by expansion slot index (0..3 -> $10..$40).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetBasePort(0); // Slot 0 -> $10 port<br/>
+	**/
+procedure SetBasePort(Slot : global byte);
+begin
+	BasePort := (Slot + 1) shl 4;
+end; /* SetBasePort */
+
+
+	/**
+	Belső regiszter írása a kártyán.<br/>
+	2-lépéses OUT protokoll: először a regiszter címét írjuk a BasePort+0 portra,
+	majd a beírandó értéket a BasePort+1 portra.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Reg: Kártya regiszter sorszáma ($00 - $FF)</li>
+	<li>Val: Beírandó 8 bites érték</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::WriteReg($A7, %00000100); // Keretszín pirosra állítása<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Write value to specified TVC256k++ hardware register.<br/>
+	2-step OUT protocol: first write the register address to BasePort+0,
+	then write the value to BasePort+1.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::WriteReg($A7, %00000100); // Set border color to red<br/>
+	**/
+procedure WriteReg(Reg, Val : global byte);
+begin
+	Asm("
+			ld  A,(TVC256K_BasePort)
+			ld  C,A
+			ld  A,(TVC256K_Reg)
+			out (C),A                   ;// Port + 0: Select register
+			inc C
+			ld  A,(TVC256K_Val)
+			out (C),A                   ;// Port + 1: Write register value
+			");
+end; /* WriteReg */
+
+
+	/**
+	Belső regiszter olvasása a kártyáról.<br/>
+	2-lépéses IN protokoll: először a regiszter címét írjuk a BasePort+0 portra,
+	majd az értéket a BasePort+1 portról olvassuk be.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Reg: Kártya regiszter sorszáma ($00 - $FF)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	fwMajor := TVC256K::ReadReg(TVC256K::REG_FW_VERSION_MAJOR);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Read value from specified TVC256k++ hardware register.<br/>
+	2-step IN protocol: first write the register address to BasePort+0,
+	then read the value from BasePort+1.<br/>
+	<br/>
+	Example:<br/>
+	fwMajor := TVC256K::ReadReg(TVC256K::REG_FW_VERSION_MAJOR);<br/>
+	**/
+function ReadReg(Reg : global byte) : byte;
+begin
+	Asm("
+			ld  A,(TVC256K_BasePort)
+			ld  C,A
+			ld  A,(TVC256K_Reg)
+			out (C),A                   ;// Port + 0: Select register
+			inc C
+			in  A,(C)                   ;// Port + 1: Read register value
+			");
+end; /* ReadReg */
+
+
+	/**
+	Másodlagos I/O regiszter-készlet írása (Megszakításokhoz ajánlott).<br/>
+	A főprogram regiszter-kijelöléseit nem rontja el (másodlagos port párt használ: BasePort+4, BasePort+5).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::WriteRegSec($40, %00001111); // Megszakításból írja a 0. sprite színét<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Write register using secondary port set (BasePort+4, BasePort+5) for interrupt handlers.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::WriteRegSec($40, %00001111); // Write sprite 0 color in IRQ handler<br/>
+	**/
+procedure WriteRegSec(Reg, Val : global byte);
+begin
+	Asm("
+			ld  A,(TVC256K_BasePort)
+			add A,4
+			ld  C,A
+			ld  A,(TVC256K_Reg)
+			out (C),A
+			inc C
+			ld  A,(TVC256K_Val)
+			out (C),A
+			");
+end; /* WriteRegSec */
+
+
+	/**
+	Másodlagos I/O regiszter-készlet olvasása (Megszakításokhoz ajánlott).<br/>
+	Másodlagos port párt használ: BasePort+4 olvasáshoz és BasePort+5 az adat visszanyeréséhez.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	btn := TVC256K::ReadRegSec(TVC256K::REG_USB_MOUSE_BUTTONS);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Read register using secondary port set (BasePort+4, BasePort+5) for interrupt handlers.<br/>
+	<br/>
+	Example:<br/>
+	btn := TVC256K::ReadRegSec(TVC256K::REG_USB_MOUSE_BUTTONS);<br/>
+	**/
+function ReadRegSec(Reg : global byte) : byte;
+begin
+	Asm("
+			ld  A,(TVC256K_BasePort)
+			add A,4
+			ld  C,A
+			ld  A,(TVC256K_Reg)
+			out (C),A
+			inc C
+			in  A,(C)
+			");
+end; /* ReadRegSec */
+
+
+/*===============================================
+           M E M O R Y   P A G I N G
+===============================================*/
+
+	
+	
+
+
+/**
+	Gyors-RAM (256kB MCU RAM) lapozása az U2 tartományba ($8000-$BFFF).<br/>
+	<br/>
+	Értékek:<br/>
+	<ul>
+	<li>0=$000000, 1=$004000, 2=$008000, 3=$00C000, 4=$010000 ... F=$03C000</li>
+	<li>$FF = kikapcsolja a bővítést (alap TVC RAM látszódik).</li>
+	</ul>
+	<ul>
+	<li>Alapértelmezett: $04</li>
+	<li>Időzítés: írásra azonnal érvényre jut. Felső 4 bit rövid idő múlva törlődik.</li>
+	<li>Figyelmeztetés: A 0-3 lapokat a kártya grafikai elemekre használja. BASIC-ben a lapváltás előtt javasolt a 'POKE 2842,128:NEW' parancs futtatása.</li>
+	<li>Különleges olvasás: Ha korábban PSRAM lett belapozva, olvasáskor $10 értéket ad vissza.</li>
+	</ul><br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Page: Lap sorszáma (0 - 15). $FF érték esetén kikapcsolja a bővítést.</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetP2FastPage(4); // 4. lap belapozása U2-re<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Map Fast-RAM 16kB page (0..15) to U2 memory area ($8000-$BFFF).<br/>
+	Values: 0=$000000, 1=$004000, ..., F=$03C000. $FF restores TVC internal RAM.<br/>
+	Default: $04. Write is immediate (upper 4 bits cleared after delay).<br/>
+	Warning: Pages 0-3 are used for graphics. Use 'POKE 2842,128:NEW' in BASIC before paging.<br/>
+	Special: Reads $10 if PSRAM is mapped.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetP2FastPage(4); // Map page 4 to U2<br/>
+	**/
+procedure SetP2FastPage(Page : global byte);
+begin
+	WriteReg(REG_MEMORY_P2, Page);
+end;
+
+
+	/**
+	Gyors-RAM (256kB MCU RAM) lapozása az U3 tartományba ($C000-$FFFF).<br/>
+	<br/>
+	Értékek:<br/>
+	<ul>
+	<li>0=$000000, 1=$004000, 2=$008000, 3=$00C000, 4=$010000 ... F=$03C000</li>
+	<li>$FF = kikapcsolja a bővítést (alap TVC RAM látszódik).</li>
+	</ul>
+	<ul>
+	<li>Alapértelmezett: $05</li>
+	<li>Időzítés: írásra azonnal érvényre jut. Felső 4 bit rövid idő múlva törlődik.</li>
+	<li>Különleges olvasás: Ha korábban PSRAM lett belapozva, olvasáskor $11 értéket ad vissza.</li>
+	</ul><br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Page: Lap sorszáma (0 - 15). $FF érték esetén kikapcsolja a bővítést.</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetP3FastPage(5); // 5. lap belapozása U3-ra<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Map Fast-RAM 16kB page (0..15) to U3 memory area ($C000-$FFFF).<br/>
+	Values: 0=$000000, 1=$004000, ..., F=$03C000. $FF restores TVC internal RAM.<br/>
+	Default: $05. Write is immediate.<br/>
+	Special: Reads $11 if PSRAM is mapped.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetP3FastPage(5); // Map page 5 to U3<br/>
+	**/
+procedure SetP3FastPage(Page : global byte);
+begin
+	WriteReg(REG_MEMORY_P3, Page);
+end;
+
+
+	/**
+	Lassú-RAM (8MB PSRAM) lapozása az U2 tartományba ($8000-$BFFF).<br/>
+	Összesen 512 darab 16kB-os lap áll rendelkezésre.<br/>
+	<br/>
+	A 9-bites lapszámot (0-511) a High (MSB) és Low (alsó 8 bit) paraméterek adják meg.<br/>
+	A HIGH regiszter írása még nem indít folyamatot, a LOW regiszter írása elindítja a transzfert.<br/>
+	<ul>
+	<li>Időzítés: A transzfer ASZINKRON, KÉSLELTETETT. A LOW regiszter olvasásával polledhető; 
+	akkor kész, ha a beleírt értéket adja vissza.</li>
+	<li>Működés: Az MCU 16kB adatot másol a PSRAM-ból a belső gyors RAM 16. lapjára. Ha
+	korábban más lap volt betöltve és módosult, azt előbb visszamásolja a PSRAM-ba.</li>
+	</ul><br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PageLow: Lap sorszám alsó 8 bitje (LOW regiszter kiváltja a másolást)</li>
+	<li>PageHigh: Lap sorszám felső bitje (0 vagy 1)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetP2SlowPage(0, 0); // 0. PSRAM lap belapozása U2-re<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Map Slow-RAM (8MB PSRAM) 16kB page (0..511) to U2 memory area ($8000-$BFFF).<br/>
+	Uses a 9-bit page number. Writing the HIGH reg sets the MSB; writing the LOW reg triggers the transfer.<br/>
+	Transfer is DELAYED/ASYNCHRONOUS. Poll the LOW register until it returns the written value to confirm readiness.<br/>
+	The MCU copies 16kB from PSRAM into internal buffer (page 16), writing back the previous dirty buffer first.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetP2SlowPage(0, 0); // Map PSRAM page 0 to U2<br/>
+	**/
+procedure SetP2SlowPage(PageLow, PageHigh : global byte);
+begin
+	WriteReg(REG_MEMORY_PSRAM_P2_HIGH, PageHigh);
+	WriteReg(REG_MEMORY_PSRAM_P2_LOW, PageLow);
+	// Biztonságos várakozás a 16kB-os SPI PSRAM másolás befejeződésére
+	Asm("
+		ld   b, 20
+	_p2_dl1:
+		ld   hl, $1000
+	_p2_dl2:
+		dec  hl
+		ld   a, h
+		or   l
+		jr   nz, _p2_dl2
+		djnz _p2_dl1
+	");
+end;
+
+
+	/**
+	Lassú-RAM (8MB PSRAM) lapozása az U3 tartományba ($C000-$FFFF).<br/>
+	Összesen 512 darab 16kB-os lap áll rendelkezésre.<br/>
+	<br/>
+	A 9-bites lapszámot (0-511) a High (MSB) és Low (alsó 8 bit) paraméterek adják meg.<br/>
+	A HIGH regiszter írása még nem indít folyamatot, a LOW regiszter írása elindítja a transzfert.<br/>
+	<ul>
+	<li>Időzítés: A transzfer ASZINKRON, KÉSLELTETETT. A LOW regiszter olvasásával polledhető; 
+	akkor kész, ha a beleírt értéket adja vissza.</li>
+	<li>Működés: Az MCU 16kB adatot másol a PSRAM-ból a belső gyors RAM 17. lapjára. Ha
+	korábban más lap volt betöltve és módosult, azt előbb visszamásolja a PSRAM-ba.</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetP3SlowPage(10, 0); // 10. PSRAM lap belapozása U3-ra<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Map Slow-RAM (8MB PSRAM) 16kB page (0..511) to U3 memory area ($C000-$FFFF).<br/>
+	Uses a 9-bit page number. Writing the HIGH reg sets the MSB; writing the LOW reg triggers the transfer.<br/>
+	Transfer is DELAYED/ASYNCHRONOUS. Poll the LOW register until it returns the written value to confirm readiness.<br/>
+	The MCU copies 16kB from PSRAM into internal buffer (page 17), writing back the previous dirty buffer first.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetP3SlowPage(10, 0); // Map PSRAM page 10 to U3<br/>
+	**/
+procedure SetP3SlowPage(PageLow, PageHigh : global byte);
+begin
+	WriteReg(REG_MEMORY_PSRAM_P3_HIGH, PageHigh);
+	WriteReg(REG_MEMORY_PSRAM_P3_LOW, PageLow);
+	// Biztonságos várakozás a 16kB-os SPI PSRAM másolás befejeződésére
+	Asm("
+		ld   b, 20
+	_p3_dl1:
+		ld   hl, $1000
+	_p3_dl2:
+		dec  hl
+		ld   a, h
+		or   l
+		jr   nz, _p3_dl2
+		djnz _p3_dl1
+	");
+end;
+
+
+/*===============================================
+              S P R I T E S
+===============================================*/
+
+	/**
+	Sprite X és Y koordinátáinak beállítása.<br/>
+	Azonnali hatású.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>SpriteX: 16 bites X koordináta. Látható képernyő bal felső sarka: (24, 21), jobb alsó látható: (279, 260). Teljesen elrejtve: (280, 261).</li>
+	<li>SpriteY: 16 bites Y koordináta.</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpritePos(0, 100, 120);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set 16-bit X and Y coordinates for a sprite (0..15). Immediate effect.<br/>
+	Visible screen coords: top-left=(24, 21), bottom-right visible=(279, 260).<br/>
+	Sprite fully hidden at (280, 261).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpritePos(0, 100, 120);<br/>
+	**/
+procedure SetSpritePos(SpriteId : global byte; SpriteX, SpriteY : global integer);
+begin
+	Reg := REG_SPRITE_X + (SpriteId shl 1);
+	WriteReg(Reg, lo(SpriteX));
+	WriteReg(Reg + 1, hi(SpriteX));
+	
+	Reg := REG_SPRITE_Y + (SpriteId shl 1);
+	WriteReg(Reg, lo(SpriteY));
+	WriteReg(Reg + 1, hi(SpriteY));
+end;
+
+
+	/**
+	Sprite ki- és bekapcsolása. Azonnali hatású.<br/>
+	A nem 1-es bekapcsolt értékek kis késleltetés után 1-re normalizálódnak.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>Enable: 0 = Letiltva, nem 0 = Engedélyezve</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::EnableSprite(0, 1); // 0. sprite bekapcsolása<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Enable (non-zero) or disable (0) a sprite (0..15). Immediate effect.<br/>
+	Non-1 enabled values are normalized to 1 after a short delay.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::EnableSprite(0, 1); // Enable sprite 0<br/>
+	**/
+procedure EnableSprite(SpriteId, Enable : global byte);
+begin
+	WriteReg(REG_SPRITE_ENABLE + SpriteId, Enable);
+end;
+
+
+	/**
+	Sprite fázisának (alakzatának) kiválasztása.<br/>
+	2 színű (2c) módban: 64 bájt/fázis. 16 színű (16c) módban: 256 bájt/fázis.<br/>
+	A fázisadatok a REG_SPRITE_BASE_ADDR címtől kezdődnek.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>Phase: Fázis sorszáma/index (0 - 255)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpritePhase(0, 2); // 0. sprite 2. fázisának beállítása<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set image phase index (0..255) for a sprite.<br/>
+	In 2c mode: 64 bytes/phase. In 16c mode: 256 bytes/phase.<br/>
+	Phase data starts at REG_SPRITE_BASE_ADDR.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpritePhase(0, 2); // Set phase 2 for sprite 0<br/>
+	**/
+procedure SetSpritePhase(SpriteId, Phase : global byte);
+begin
+	WriteReg(REG_SPRITE_PHASE + SpriteId, Phase);
+end;
+
+
+	/**
+	Sprite színmódjának beállítása. Azonnali hatású.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>Mode16c: 0 = 2 színű (szín a REG_SPRITE_COLOR-ból), nem 0 = 16 színű (szín a fázis bitmap-ből)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpriteColorMode(0, 1); // 16 színű üzemmód<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set color mode for a sprite. Immediate effect.<br/>
+	0 = 2-color (color from REG_SPRITE_COLOR), non-zero = 16-color (from phase bitmap).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpriteColorMode(0, 1); // 16-color mode<br/>
+	**/
+procedure SetSpriteColorMode(SpriteId, Mode16c : global byte);
+begin
+	WriteReg(REG_SPRITE_COLORMODE + SpriteId, Mode16c);
+end;
+
+
+	/**
+	Sprite előtér/háttér pozicionálása a grafikához képest.<br/>
+	Megjegyzés: Minden TVC256k++ grafika a natív TVC képernyő felett van.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>Fg: 0 = Grafika mögött (háttér), 1 = Grafika előtt (előtér)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpriteForeground(0, 1); // Előtérbe helyezés<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set sprite layer depth: 0 = behind graphics (background), 1 = in front (foreground).<br/>
+	Note: All TVC256k++ graphics are above the native TVC screen.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpriteForeground(0, 1); // Put sprite to foreground<br/>
+	**/
+procedure SetSpriteForeground(SpriteId, Fg : global byte);
+begin
+	WriteReg(REG_SPRITE_FOREGROUND + SpriteId, Fg);
+end;
+
+
+	/**
+	Sprite-Sprite ütközési regiszter lekérdezése.<br/>
+	A visszatérési érték egy 16-bites maszk (bitek jelentik a 0-15. sprite-okat).<br/>
+	OLVASÁSI SORREND: Először a HIGH, majd a LOW bájtot kell olvasni.<br/>
+	FIGYELEM: A LOW bájt olvasása törli a 16-bites regisztert ÉS nyugtázza az IRQ-t!<br/>
+	<br/>
+	Példa a használatára:<br/>
+	spColl := TVC256K::GetSpriteSpCollisions();<br/>
+	if ((spColl & %0000000000000001) <> 0) then PlayerHit();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Get 16-bit Sprite-to-Sprite collision bitmask.<br/>
+	READ ORDER: read HIGH first, then LOW.<br/>
+	Reading LOW clears the 16-bit register AND acknowledges the IRQ.<br/>
+	<br/>
+	Example:<br/>
+	spColl := TVC256K::GetSpriteSpCollisions();<br/>
+	if ((spColl & %0000000000000001) <> 0) then PlayerHit();<br/>
+	**/
+function GetSpriteSpCollisions() : integer;
+var
+	lByte, hByte : byte;
+begin
+	lByte := ReadReg(REG_SPRITE_SP_COLL_LOW);
+	hByte := ReadReg(REG_SPRITE_SP_COLL_HIGH);
+	GetSpriteSpCollisions := lByte | (hByte shl 8);
+end;
+
+
+	/**
+	Háttér-Sprite ütközési regiszter lekérdezése.<br/>
+	A visszatérési érték egy 16-bites maszk.<br/>
+	OLVASÁSI SORREND: Először a HIGH, majd a LOW bájtot kell olvasni.<br/>
+	FIGYELEM: A LOW bájt ($98) olvasása törli a regisztert ÉS nyugtázza az IRQ-t!<br/>
+	<br/>
+	Példa a használatára:<br/>
+	bgColl := TVC256K::GetSpriteBgCollisions();<br/>
+	if ((bgColl & %0000000000000001) <> 0) then WallHit();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Get 16-bit Background-to-Sprite collision bitmask.<br/>
+	READ ORDER: read HIGH first, then LOW.<br/>
+	Reading LOW ($98) clears the register AND acknowledges the IRQ.<br/>
+	<br/>
+	Example:<br/>
+	bgColl := TVC256K::GetSpriteBgCollisions();<br/>
+	if ((bgColl & %0000000000000001) <> 0) then WallHit();<br/>
+	**/
+function GetSpriteBgCollisions() : integer;
+var
+	lByte, hByte : byte;
+begin
+	lByte := ReadReg(REG_SPRITE_BG_COLL_LOW);
+	hByte := ReadReg(REG_SPRITE_BG_COLL_HIGH);
+	GetSpriteBgCollisions := lByte | (hByte shl 8);
+end;
+
+
+/*===============================================
+              S C R E E N
+===============================================*/
+
+	/**
+	TVC256k++ overlay videó üzemmód beállítása.<br/>
+	Alapértelmezett érték: 0.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Mode: 0 = Nincs overlay (kikapcsolva), 1 = 2 színű Text (1 szín+átlátszó), 2 = 16 színű Text, 3 = Bitmap (16 színű 256x240 4bpp)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetVideoMode(3); // 16 színű bitmap üzemmód<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set overlay video mode. Default = 0.<br/>
+	0 = No overlay, 1 = 2c text (1 color+transparent), 2 = 16c text, 3 = bitmap (16c 256x240 4bpp).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetVideoMode(3); // 16-color bitmap mode<br/>
+	**/
+procedure SetVideoMode(Mode : global byte);
+begin
+	WriteReg(REG_SCREEN_VIDEOMODE, Mode);
+end;
+
+
+	/**
+	Bővített keret színének beállítása (IRGB formátumban).<br/>
+	Felülbírálja a TVC $00 port keretszínét. Alapértelmezés: követi a TVC-t.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Color: Alsó 4 bit = IRGB színkód (0 - 15)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetBorderColor(%00000001); // Sötétkék keret<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set expanded border color. Lower 4 bits = IRGB.<br/>
+	Overrides TVC $00 port border color. Default: follows TVC.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetBorderColor(%00000001); // Dark blue border<br/>
+	**/
+procedure SetBorderColor(Color : global byte);
+begin
+	WriteReg(REG_SCREEN_BORDER_COLOR, Color);
+end;
+
+
+	/**
+	Képernyő finom eltolása (Scroll).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>ScrollX: Vízszintes eltolás. Bitek[2:0] = pixel offset 0-7, bit7 = széles oldalsó keret</li>
+	<li>ScrollY: Függőleges eltolás. Bitek[2:0] = pixel offset 0-7, bit7 = széles alsó/felső keret (8-8 pixel)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetScroll(4 | %10000000, 0); // 4px eltolás + széles keret maszkolás<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set fine scroll offset for X and Y.<br/>
+	X scroll: bits[2:0] = pixel offset 0-7, bit7 = wide side border.<br/>
+	Y scroll: bits[2:0] = pixel offset 0-7, bit7 = wide top/bottom border (8px each).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetScroll(4 | %10000000, 0); // 4px scroll + side border mask<br/>
+	**/
+procedure SetScroll(ScrollX, ScrollY : global byte);
+begin
+	WriteReg(REG_SCREEN_SCROLL_X, ScrollX);
+	WriteReg(REG_SCREEN_SCROLL_Y, ScrollY);
+end;
+
+
+	/**
+	Hardveres rajzoló rutinok célterületének (pufferének) beállítása.<br/>
+	Alapértelmezett érték: $FF.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Val: $00..$1F = 32kB lépések a FastRAM-ban, $FF = Közvetlen mód (a REG_SCREEN_BITMAP_BASE képernyő bitmapjére rajzol)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetFuncBitmapBase($FF); // Közvetlenül a képernyőre rajzoljon<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set destination bitmap base for HW drawing functions. Default = $FF.<br/>
+	$00..$1F = 32kB steps in FastRAM, $FF = direct mode (draws to screen bitmap from REG_SCREEN_BITMAP_BASE).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetFuncBitmapBase($FF); // Draw directly on screen<br/>
+	**/
+procedure SetFuncBitmapBase(Val : global byte);
+begin
+	WriteReg(REG_FUNCTION_BITMAP_BASE, Val);
+end;
+
+
+	/**
+	Aktív fájlkezelő meghajtó kiválasztása. Memóriába ágyazva a $D810 címen.<br/>
+	Alapértelmezett: 2 (Flash).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Val: 0 = USB (FAT16/32/exFAT, R/W), 1 = PSRAM (LittleFS, R/W, kisbetűs), 2 = Flash (R/O, kisbetűs)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetDriveSelect(0); // USB Pendrive kijelölése<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Select active file system drive. Memory-mapped at $D810. Default = 2.<br/>
+	0 = USB (FAT16/32/exFAT, R/W), 1 = PSRAM (LittleFS, R/W, lowercase), 2 = Flash (R/O, lowercase).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetDriveSelect(0); // Select USB drive<br/>
+	**/
+procedure SetDriveSelect(Val : global byte);
+begin
+	WriteReg(REG_DRIVE_SELECT, Val);
+end;
+
+
+/*===============================================
+    H A R D W A R E   F U N C T I O N S ($C0)
+===============================================*/
+
+	/**
+	MCU funkciók paraméter-kezdőcímének beállítása (Little-endian paraméterek).<br/>
+	Alapértelmezett érték: 0 ($8000).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Page: 0-127 = U2 lap ($8000+page*128), 128-255 = U3 lap ($C000+(page-128)*128)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetParamStartPage(0); // U2 lap legeleje ($8000)<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set parameter start page for MCU hardware function calls. Little-endian params.<br/>
+	Addressing: 0-127 = U2 ($8000+page*128), 128-255 = U3 ($C000+(page-128)*128). Default = 0 ($8000).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetParamStartPage(0); // Top of U2 page ($8000)<br/>
+	**/
+procedure SetParamStartPage(Page : global byte);
+begin
+	WriteReg(REG_FUNCTION_PARAM_START, Page);
+	if (Page < 128) then
+		ParamPtr := $8000 + (Page shl 7)
+	else
+		ParamPtr := $C000 + ((Page - 128) shl 7);
+end;
+
+
+	/**
+	Hardveres MCU funkció indítása és megvárása.<br/>
+	Protokoll: funkció kód írása, majd olvasással várás (poll), amíg $FF-et nem ad (kész).<br/>
+	Eredmény a REG_FUNCTION_RESULT regiszterből olvasható. Hardver hiba (Hardware Fault) rossz paraméterek esetén.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>FuncCode: Funkció kódja ($00 - $91)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ExecFunction($01); // Bitmap képernyő törlése<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Execute HW function on card MCU and wait until completion.<br/>
+	Protocol: write function code, poll until reads $FF (complete).<br/>
+	Result from REG_FUNCTION_RESULT. Hardware Fault if bad params.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ExecFunction($01); // Clear bitmap screen<br/>
+	**/
+procedure ExecFunction(FuncCode : global byte);
+begin
+	Asm("
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C0          ;// REG_FUNCTION_EXECUTE
+		out  (c), a
+		inc  c
+		ld   a, (TVC256K_FuncCode)
+		out  (c), a
+
+		;// Kézfogás szinkronizáció: kis várakozás, hogy az MCU biztosan elindítsa a funkciót
+		;// és a regiszter értéke elmozduljon az előző hívás $FF állapotáról
+		ld   b, 20
+	_ef_start_delay:
+		djnz _ef_start_delay
+
+		;// Várakozás a befejezésre megnövelt időkerettel ($FF regiszter állapot)
+		push bc
+		ld   b, 100
+	_ef_chk:
+		ld   hl, $A000
+	_ef_wait:
+		in   a, (c)
+		cp   $FF
+		jr   z, _ef_done
+		dec  hl
+		ld   a, h
+		or   l
+		jr   nz, _ef_wait
+		djnz _ef_chk
+	_ef_done:
+		pop  bc
+	");
+end;
+
+
+	/**
+	Az utoljára lefutott MCU funkció visszatérési értékének / hibakódjának lekérdezése.<br/>
+	Visszatérési érték: 0=sikeres, nem nulla és bit7 beállítva=hibakód ($80+err).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	res := TVC256K::GetFunctionResult();<br/>
+	if ((res & %10000000) <> 0) then HandleError(res);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Get last HW function result status code.<br/>
+	Returns: 0=success, non-zero with bit7 set=error code ($80+err).<br/>
+	<br/>
+	Example:<br/>
+	res := TVC256K::GetFunctionResult();<br/>
+	if ((res & %10000000) <> 0) then HandleError(res);<br/>
+	**/
+function GetFunctionResult() : byte;
+begin
+	GetFunctionResult := ReadReg(REG_FUNCTION_RESULT);
+end;
+
+
+/*===============================================
+    M C U   D R A W I N G   &   H E L P E R S
+===============================================*/
+
+	/**
+	Karakteres képernyő törlése ($00 funkció).<br/>
+	Letörli a screenRAM-ot ($20 spáciummal), feltölti a ColorRAM-ot az aktuális karakterszínnel, és (0,0)-ra állítja a kurzort. REG_SCREEN_MAXY által határolva.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ClrScrText();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Clear text screen RAM with $20 (space), fill ColorRAM with current font color, and reset cursor to (0,0). Bounded by REG_SCREEN_MAXY.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ClrScrText();<br/>
+	**/
+procedure ClrScrText();
+begin
+	ExecFunction($00);
+end;
+
+
+	/**
+	Bitmap képernyő törlése ($01 funkció).<br/>
+	Kitölti a 32KB bitmap RAM-ot $88-al (átlátszó nibble-ök). A célcímet a REG_FUNCTION_BITMAP_BASE ($C7) határozza meg.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ClrScrBitmap();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Clear 32KB bitmap screen RAM with $88 (transparent nibbles). Target set by REG_FUNCTION_BITMAP_BASE ($C7).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ClrScrBitmap();<br/>
+	**/
+procedure ClrScrBitmap();
+begin
+	ExecFunction($01);
+end;
+
+
+	/**
+	Képernyőkód karakter kiírása az aktuális kurzorpozícióba ($02 funkció).<br/>
+	Nyers font glyph kódot ír ki (nem ASCII). Alapértelmezett font: kód 0=@, 1=A. A kurzor halad, sortörés/görgetés (wrap/scroll) megtörténik.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>ValByte: Megjelenítendő karakter képernyőkódja</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PrintCharScreenCode(1); // 'A' betű kiírása<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Print character screen code at current text cursor position.<br/>
+	Writes raw font glyph code (not ASCII). Default font: code 0=@, 1=A. Advances cursor, wraps/scrolls.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::PrintCharScreenCode(1); // Print 'A'<br/>
+	**/
+procedure PrintCharScreenCode(ValByte : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(TVC256K_ValByte)
+			ld  (HL),A
+			ld  A,$02
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Bájt kiírása hexadecimális formában az aktuális kurzorpozíciótól ($03 funkció).<br/>
+	2 számjegyes hexadecimális értéket ír ki a kurzorhoz, C/+4 font kódokat használva.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>ValByte: Hexadecimálisan kiírandó bájt</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PrintHexByte($FE); // "FE" kiírása<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Print byte in hexadecimal format at text cursor position.<br/>
+	Prints 2-digit hex at cursor. Uses C/+4 font codes.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::PrintHexByte($FE); // Prints "FE"<br/>
+	**/
+procedure PrintHexByte(ValByte : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(TVC256K_ValByte)
+			ld  (HL),A
+			ld  A,$03
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	16-bites szó (word) kiírása hexadecimálisan ($04 funkció).<br/>
+	4 számjegyes hexadecimális értéket ír ki. A Word paraméter little-endian.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>ValWord: Hexadecimálisan kiírandó 16-bites érték</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PrintHexWord($8000); // "8000" kiírása<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Print 16-bit word in hexadecimal format at text cursor position.<br/>
+	Prints 4-digit hex. Word param is little-endian.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::PrintHexWord($8000); // Prints "8000"<br/>
+	**/
+procedure PrintHexWord(ValWord : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_ValWord)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			ld  A,$04
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Képernyőkódokból álló null-terminált karakterlánc kiírása ($05 funkció).<br/>
+	Null-terminált képernyőkód stringet jelenít meg.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: A memóriában lévő képernyőkód string kezdőcíme</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PrintStringScreenCode(#ScreenCodeStr);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Print null-terminated screen-code string.<br/>
+	Prints a null-terminated string of screen codes.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::PrintStringScreenCode(#ScreenCodeStr);<br/>
+	**/
+procedure PrintStringScreenCode(SrcAddr : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_SrcAddr)
+			ld  DE,(TVC256K_ParamPtr)
+	prt_str_sc_loop:
+			ld  A,(HL)
+			ld  (DE),A
+			or  A
+			jr  z,prt_str_sc_end
+			inc HL
+			inc DE
+			jp  prt_str_sc_loop
+	prt_str_sc_end:
+			ld  A,$05
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	ASCII karakterlánc kiírása konverzióval ($06 funkció).<br/>
+	Vezérlőkódok: $04/$13/$05/$18=kurzormozgás, $0C=cls, $0D=CR+LF, $80-$87=HU nagybetűk, $90-$97=HU kisbetűk, $A0-$DF=speciális karakterek, $F0-$FF=beágyazott színbeállítás.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: A memóriában lévő null-terminált ASCII string kezdőcíme</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PrintStringASCII(#HelloStr);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Print null-terminated ASCII string with automatic screen code conversion.<br/>
+	Control codes: $04/$13/$05/$18=cursor moves, $0C=cls, $0D=CR+LF, $80-$87=HU upper vowels, $90-$97=HU lower vowels, $A0-$DF=special font chars, $F0-$FF=set color inline.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::PrintStringASCII(#HelloStr);<br/>
+	**/
+procedure PrintStringASCII(SrcAddr : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_SrcAddr)
+			ld  DE,(TVC256K_ParamPtr)
+	prt_str_asc_loop:
+			ld  A,(HL)
+			ld  (DE),A
+			or  A
+			jr  z,prt_str_asc_end
+			inc HL
+			inc DE
+			jp  prt_str_asc_loop
+	prt_str_asc_end:
+			ld  A,$06
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Aktuális karakterszín lekérdezése ($07 funkció).<br/>
+	<br/>
+	Visszatérési érték: Az aktuális karakterszín (IRGB 0..15). irgb formátum (alsó 4 bit: Intensity,Red,Green,Blue).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	col := TVC256K::GetTextColor();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Get active text color (0..15). irgb format (lower 4 bits: Intensity,Red,Green,Blue).<br/>
+	<br/>
+	Example:<br/>
+	col := TVC256K::GetTextColor();<br/>
+	**/
+function GetTextColor() : byte;
+begin
+	Asm("
+			ld  A,$07
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(HL)
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Karakteres szövegszín beállítása ($08 funkció).<br/>
+	irgb formátum (alsó 4 bit: Intensity,Red,Green,Blue).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Color: Színkód IRGB formátumban (0..15)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetTextColor(%00001111); // Fehér szövegszín<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set active text color. irgb format (lower 4 bits: Intensity,Red,Green,Blue).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetTextColor(%00001111); // White text color<br/>
+	**/
+procedure SetTextColor(Color : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(TVC256K_Color)
+			ld  (HL),A
+			ld  A,$08
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Aktuális karakteres kurzorpozíció lekérdezése ($09 funkció).<br/>
+	Az eredmény a TVC256K::StartX (X tartomány 0-31) és TVC256K::StartY (Y tartomány 0-23) változókba kerül.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::GetCursorXY();<br/>
+	curX := TVC256K::StartX;<br/>
+	curY := TVC256K::StartY;<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Get active text cursor X, Y positions into StartX and StartY variables.<br/>
+	X range 0-31, Y range 0-23.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::GetCursorXY();<br/>
+	curX := TVC256K::StartX;<br/>
+	curY := TVC256K::StartY;<br/>
+	**/
+procedure GetCursorXY();
+begin
+	Asm("
+			ld  A,$09
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(HL)
+			ld  (TVC256K_StartX),A
+			inc HL
+			ld  A,(HL)
+			ld  (TVC256K_StartY),A
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Karakteres kurzorpozíció beállítása ($0A funkció).<br/>
+	$FF érték=ne változtassa meg azt a koordinátát. Az X maximális értéke 31, az Y maximális értéke 29 (clamped).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>StartX: X koordináta (0..31)</li>
+	<li>StartY: Y koordináta (0..29)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetCursorXY(10, 5);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set text mode cursor X, Y position.<br/>
+	$FF=don't change that coordinate. X clamped to 31, Y clamped to 29.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetCursorXY(10, 5);<br/>
+	**/
+procedure SetCursorXY(StartX, StartY : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(TVC256K_StartX)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_StartY)
+			ld  (HL),A
+			ld  A,$0A
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Hardveres rajzoló toll színének lekérdezése ($15 funkció).<br/>
+	A toll színét minden rajzoló funkció használja. irgb formátum.<br/>
+	<br/>
+	Visszatérési érték: Aktuális rajzoló toll színe (0..15).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	penCol := TVC256K::GetPenColor();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Get active drawing pen color.<br/>
+	Pen color used by all drawing functions. irgb format.<br/>
+	<br/>
+	Example:<br/>
+	penCol := TVC256K::GetPenColor();<br/>
+	**/
+function GetPenColor() : byte;
+begin
+	Asm("
+			ld  A,$15
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(HL)
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Hardveres rajzoló toll színének beállítása ($16 funkció).<br/>
+	A toll színét minden rajzoló funkció használja. irgb formátum.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Color: IRGB színkód (0 - 15)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetPenColor(%00000100); // Piros rajzolószín<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set active drawing pen color for HW graphic functions.<br/>
+	Pen color used by all drawing functions. irgb format.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetPenColor(%00000100); // Red pen<br/>
+	**/
+procedure SetPenColor(Color : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(TVC256K_Color)
+			ld  (HL),A
+			ld  A,$16
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Adott pixel színének lekérdezése ($17 funkció).<br/>
+	Beolvassa a pixelt (x,y) a REG_FUNCTION_BITMAP_BASE által kijelölt bitmap-ből. Hiba 1, ha y>=maxY.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>StartX: X koordináta (0..255)</li>
+	<li>StartY: Y koordináta (0..239)</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték: A pixel IRGB színe.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	dotCol := TVC256K::GetDotColor(100, 100);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Get pixel color at (X, Y).<br/>
+	Reads pixel at (x,y) from bitmap designated by REG_FUNCTION_BITMAP_BASE. Returns error 1 if y>=maxY.<br/>
+	<br/>
+	Example:<br/>
+	dotCol := TVC256K::GetDotColor(100, 100);<br/>
+	**/
+function GetDotColor(StartX, StartY : global byte) : byte;
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(TVC256K_StartX)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_StartY)
+			ld  (HL),A
+			ld  A,$17
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(HL)
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Egyetlen pixel színének beállítása ($18 funkció).<br/>
+	Beállítja a pixelt az aktuális toll színére. Hiba 1, ha y>=maxY.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetDotColor(128, 120);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set single dot/pixel color at X, Y.<br/>
+	Sets pixel to current pen color. Error 1 if y>=maxY.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetDotColor(128, 120);<br/>
+	**/
+procedure SetDotColor(StartX, StartY : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(TVC256K_StartX)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_StartY)
+			ld  (HL),A
+			ld  A,$18
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Hardveres vonalrajzolás két pont között ($19 funkció).<br/>
+	16-bites előjeles koordináták, automatikus vágás (clipping).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>X1, Y1: Kezdőpont előjeles koordinátái</li>
+	<li>X2, Y2: Végpont előjeles koordinátái</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DrawLine(0, 0, 255, 239);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Draw HW line between (X1, Y1) and (X2, Y2) using active pen color.<br/>
+	16-bit signed coords, automatic clipping.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DrawLine(0, 0, 255, 239);<br/>
+	**/
+procedure DrawLine(X1, Y1, X2, Y2 : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_X1)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_Y1)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_X2)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_Y2)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			ld  A,$19
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Hardveres téglalap kontúr rajzolása ($1A funkció).<br/>
+	(x,y)=bal felső, w/h=dimenziók. DrawRect=csak körvonal.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>X1, Y1: Bal felső sarok előjeles koordinátái</li>
+	<li>RectW, RectH: Szélesség és magasság bájtokban/pixelekben</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DrawRect(10, 10, 100, 50);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Draw HW rectangle outline.<br/>
+	(x,y)=top-left, w/h=dimensions. DrawRect=outline only.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DrawRect(10, 10, 100, 50);<br/>
+	**/
+procedure DrawRect(X1, Y1, RectW, RectH : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_X1)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_Y1)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  A,(TVC256K_RectW)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_RectH)
+			ld  (HL),A
+			ld  A,$1A
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Hardveres kitöltött téglalap rajzolása ($1B funkció).<br/>
+	(x,y)=bal felső, w/h=dimenziók. FillRect=teli.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::FillRect(20, 20, 80, 40);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Draw HW filled rectangle.<br/>
+	(x,y)=top-left, w/h=dimensions. FillRect=solid.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::FillRect(20, 20, 80, 40);<br/>
+	**/
+procedure FillRect(X1, Y1, RectW, RectH : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_X1)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_Y1)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  A,(TVC256K_RectW)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_RectH)
+			ld  (HL),A
+			ld  A,$1B
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Hardveres zárt alakzat kitöltés / Flood Fill ($1D funkció).<br/>
+	Lecseréli a régi színt a kezdőpontnál. Hiba 1=y a képernyőn kívül, Hiba 2=memória túlcsordulás.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>StartX, StartY: Kitöltés kezdőpontja</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ScanlineFloodFill(50, 50);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Scanline flood fill starting from (StartX, StartY).<br/>
+	Replaces old color at start point. Error 1=y off-screen, Error 2=memory overflow.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ScanlineFloodFill(50, 50);<br/>
+	**/
+procedure ScanlineFloodFill(StartX, StartY : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(TVC256K_StartX)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_StartY)
+			ld  (HL),A
+			ld  A,$1D
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Hardveres ellipszis kontúr rajzolása ($1E funkció).<br/>
+	Középpont koordináták + a,b féltengelyek. Automatikus vágás (clipping).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>CX, CY: Ellipszis középpontja</li>
+	<li>RadiusA: Szélesség fele (A sugár)</li>
+	<li>RadiusB: Magasság fele (B sugár)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DrawEllipse(128, 120, 40, 20);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Draw HW ellipse outline.<br/>
+	Center coords + semi-axes a,b. Auto clipping.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DrawEllipse(128, 120, 40, 20);<br/>
+	**/
+procedure DrawEllipse(CX, CY : global integer; RadiusA, RadiusB : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_CX)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_CY)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  A,(TVC256K_RadiusA)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_RadiusB)
+			ld  (HL),A
+			ld  A,$1E
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Hardveres kitöltött ellipszis rajzolása ($1F funkció).<br/>
+	Középpont koordináták + a,b féltengelyek. Automatikus vágás (clipping).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::FillEllipse(128, 120, 40, 20);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Draw HW filled ellipse.<br/>
+	Center coords + semi-axes a,b. Auto clipping.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::FillEllipse(128, 120, 40, 20);<br/>
+	**/
+procedure FillEllipse(CX, CY : global integer; RadiusA, RadiusB : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_CX)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_CY)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  A,(TVC256K_RadiusA)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_RadiusB)
+			ld  (HL),A
+			ld  A,$1F
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Sprite fázis(ok) tükrözése a memóriában helyben ($13 funkció).<br/>
+	flip_mode 0=vízszintes, nem nulla=függőleges. 2c=64bytes/phase, 16c=256bytes/phase. Hiba $81 ha túlcsordulás történik.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: Sprite fázis adatok kezdőcíme a FastRAM-ban</li>
+	<li>Count: Tükrözendő fázisok száma</li>
+	<li>Is16Color: 0 = 2 színű sprite, 1 = 16 színű sprite</li>
+	<li>FlipMode: 0 = Vízszintes, 1 = Függőleges tükrözés</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MirrorSpritePhase($0000, 4, 1, 0); // 4 db 16c sprite tükrözése vízszintesen<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	In-place mirror sprite phases in FastRAM (FlipMode: 0 = Horizontal, 1 = Vertical).<br/>
+	flip_mode 0=horizontal, non-zero=vertical. 2c=64bytes/phase, 16c=256bytes/phase. Error $81 if overflow.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MirrorSpritePhase($0000, 4, 1, 0); // Horizontally flip 4 16c sprites<br/>
+	**/
+procedure MirrorSpritePhase(SrcAddr : global integer; Count, Is16Color, FlipMode : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  A,(TVC256K_Count)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_Is16Color)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_FlipMode)
+			ld  (HL),A
+			ld  A,$13
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Hardveres ZX7 kicsomagolás MCU-val ($14 funkció).<br/>
+	Megspórolja a Z80 processzor számítási idejét.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: Tömörített adat forrás címe</li>
+	<li>DestAddr: Kicsomagolási célcím</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DecompressZX7(#CompressedPic, $8000);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Decompress ZX7 data using card MCU.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DecompressZX7(#CompressedPic, $8000);<br/>
+	**/
+procedure DecompressZX7(SrcAddr, DestAddr : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_DestAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			ld  A,$14
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Képtömb másolása átlátszó pixelek megtartásával ($20 funkció).<br/>
+	Az átlátszó pixelek nem másolódnak. A páratlan szélességű képekhez soronként egy kitöltő nibble tartozik. Forrás Bit23: 1=PSRAM, 0=FastRAM.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CopyImageBlock(10, 10, 32, 32, #TileData);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Copy image block with transparency to destination bitmap.<br/>
+	Transparent pixels not copied. Odd-width images have padding nibble per row. Bit23 of source: 1=PSRAM, 0=FastRAM.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CopyImageBlock(10, 10, 32, 32, #TileData);<br/>
+	**/
+procedure CopyImageBlock(X1, Y1, RectW, RectH : global integer; SrcAddr : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_X1)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_Y1)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  A,(TVC256K_RectW)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_RectH)
+			ld  (HL),A
+			inc HL
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			ld  A,$20
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+/*===============================================
+     P S R A M   &   F I L E   O P S
+===============================================*/
+
+	/**
+	Aktuális USB könyvtár másolása a PSRAM-ba gyorsítótárazás céljából ($0F funkció).<br/>
+	Átállítja az aktív meghajtót 1-re (PSRAM). Másolás közben mutatja a fájlneveket. Hiba $80=nincs PSRAM, $81=nincs USB.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CopyDirToPSRAM();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Copy current USB directory to PSRAM drive cache and switch active drive to PSRAM.<br/>
+	Shows filenames during copy. Error $80=no PSRAM, $81=no USB.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CopyDirToPSRAM();<br/>
+	**/
+procedure CopyDirToPSRAM();
+begin
+	ExecFunction($0F);
+end;
+
+
+	/**
+	Üres PSRAM meghajtó létrehozása a PSRAM elejétől ($22 funkció).<br/>
+	Méret 4KB blokkokban, max 2048 a 8MB-hoz. Destruktív. Hiba $FF=túl nagy.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SizeInBlocks: Méret 4kB-os blokkokban (max 2048)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CreatePsramDrive(512); // 2MB méretű PSRAM drive létrehozása<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Create empty PSRAM drive with specified size in 4kB blocks (max 2048).<br/>
+	Size in 4KB blocks, max 2048 for 8MB. Destructive. Error $FF=too large.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CreatePsramDrive(512); // Create 2MB PSRAM drive<br/>
+	**/
+procedure CreatePsramDrive(SizeInBlocks : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_SizeInBlocks)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			ld  A,$22
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Első szabadon használható PSRAM cím lekérdezése ($23 funkció).<br/>
+	24-bites címet ad vissza. $000000=nincs meghajtó, $00FFFFFF=nincs szabad hely.<br/>
+	<br/>
+	Visszatérési érték: A PSRAM azon címe, ami mögött már nincs PSRAM meghajtó lefoglalva.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	freePos := TVC256K::GetFirstUsablePsramPos();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Get first usable memory position in PSRAM beyond the active PSRAM drive.<br/>
+	Returns 24-bit address. $000000=no drive, $00FFFFFF=no free space.<br/>
+	<br/>
+	Example:<br/>
+	freePos := TVC256K::GetFirstUsablePsramPos();<br/>
+	**/
+function GetFirstUsablePsramPos() : integer;
+begin
+	Asm("
+			ld  A,$23
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ld  HL,(TVC256K_ParamPtr)
+			ld  E,(HL)
+			inc HL
+			ld  D,(HL)
+			ex  DE,HL
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	A létező PSRAM meghajtó törlése és felszabadítása ($24 funkció).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DeletePsramDrive();<br/>
+	<br/>
+	/**
+	Meglévő PSRAM meghajtó törlése.<br/>
+	A fejlécet $FF-fel tölti fel, az első használható pozíciót $000000-ra állítja vissza.<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Delete existing PSRAM drive.<br/>
+	Wipes header with $FF, resets first usable pos to $000000.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DeletePsramDrive();<br/>
+	**/
+procedure DeletePsramDrive();
+begin
+	ExecFunction($24);
+end;
+
+
+	/**
+	Fájl beolvasása közvetlenül a kártya RAM-jába (FastRAM/PSRAM) ($89 funkció).<br/>
+	Megkerüli a Z80 CPU másolási ciklusát, maximális betöltési sebességet biztosítva.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>FileHandle: Megnyitott fájl azonosítója</li>
+	<li>BlockLen: Beolvasandó blokk hossza (max 256kB)</li>
+	<li>DestAddr: Célcím a kártya memóriájában. A cím 23. bitje határozza meg a cél RAM-ot: 0=FastRAM, 1=PSRAM.</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték: A valóban beolvasott bájtok száma. Fájl vége (EOF) esetén 0 státuszt ad vissza.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	readBytes := TVC256K::ReadFileDest(handle, 16384, $8000);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Read file block directly into card RAM (FastRAM/PSRAM) without Z80 CPU copy overhead.<br/>
+	Bit 23 of destination address: 0=FastRAM, 1=PSRAM. Max size is 256KB. Returns actual bytes read. EOF returns 0 status.<br/>
+	<br/>
+	Example:<br/>
+	readBytes := TVC256K::ReadFileDest(handle, 16384, $8000);<br/>
+	**/
+function ReadFileDest(FileHandle, BlockLen, DestAddr : global integer) : integer;
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_FileHandle)
+			ld  A,D
+			or  E
+			jr  z,_rfd_keep_hnd       ;// Ha FileHandle=0, megtartjuk a $8000-en levo letezo handle-t!
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  (HL),0
+			jr  _rfd_set_len
+	_rfd_keep_hnd:
+			inc HL
+			inc HL
+			inc HL
+			inc HL
+	_rfd_set_len:
+			ld  DE,(TVC256K_BlockLen)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_DestAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),1                   ;// DestBlock = 1 (FastRAM 4. lap = $010000)
+			ld  A,$89
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			
+			ld  HL,(TVC256K_ParamPtr)
+			inc HL
+			inc HL
+			inc HL
+			inc HL
+			ld  E,(HL)
+			inc HL
+			ld  D,(HL)
+			ex  DE,HL                   ;// Return read bytes count in HL
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+/*===============================================
+                U S B   M O U S E
+===============================================*/
+
+	/**
+	USB Egér gombjainak lekérdezése.<br/>
+	<br/>
+	Visszatérési érték (Bitmaszk): 0 esetén nincsenek lenyomott gombok.<br/>
+	<ul>
+	<li>Bit 0 (%00000001): Bal egérgomb</li>
+	<li>Bit 1 (%00000010): Középső egérgomb (görgő)</li>
+	<li>Bit 2 (%00000100): Jobb egérgomb</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	btn := TVC256K::GetMouseButtons();<br/>
+	if ((btn & %00000001) <> 0) then LeftClick();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Get USB mouse button states (Bit 0 = Left, Bit 1 = Middle/wheel, Bit 2 = Right). 0 = no buttons.<br/>
+	<br/>
+	Example:<br/>
+	btn := TVC256K::GetMouseButtons();<br/>
+	if ((btn & %00000001) <> 0) then LeftClick();<br/>
+	**/
+function GetMouseButtons() : byte;
+begin
+	GetMouseButtons := ReadReg(REG_USB_MOUSE_BUTTONS);
+end;
+
+
+	/**
+	USB Egér utolsó olvasás óta történt előjeles 8 bites elmozdulásának (Delta X, Delta Y) lekérdezése.<br/>
+	A lekérdezés (olvasás) után a kártya belső elmozdulási regiszterei (akkumulátorai) nyugtázódnak és nullázódnak.<br/>
+	Az eredmény a TVC256K::StartX (DX) és TVC256K::StartY (DY) változókba kerül.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::GetMouseDelta();<br/>
+	mouseX := mouseX + TVC256K::StartX;<br/>
+	mouseY := mouseY + TVC256K::StartY;<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Get mouse relative 8-bit signed movement offsets (DX, DY) since last read into StartX and StartY variables.<br/>
+	Reading clears/acknowledges internal accumulator.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::GetMouseDelta();<br/>
+	mouseX := mouseX + TVC256K::StartX;<br/>
+	mouseY := mouseY + TVC256K::StartY;<br/>
+	**/
+procedure GetMouseDelta();
+begin
+	StartX := ReadReg(REG_USB_MOUSE_DX);
+	StartY := ReadReg(REG_USB_MOUSE_DY);
+end;
+
+
+	/**
+	USB Egér mozgási sebességének (szorzójának) beállítása.<br/>
+	Felső 2 bit = egész rész, alsó 6 bit = tört rész. Alapértelmezett $10 (0.5x).<br/>
+	FIGYELEM: Az érték a FLASH-ben tárolódik! Cikluson belül NE hívd meg (munkamenetenként 256 írás biztonságos).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetMouseSpeed($10); // 0.5x sebesség (alapértelmezett)<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set USB mouse movement speed multiplier.<br/>
+	Upper 2 bits = integer part, lower bits = fractional. Default $10 (0.5x).<br/>
+	FLASH persistent! 256 writes/session safe. Do NOT call in loops.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetMouseSpeed($10); // 0.5x speed default<br/>
+	**/
+procedure SetMouseSpeed(Speed : global byte);
+begin
+	WriteReg(REG_USB_MOUSE_SPEED, Speed);
+end;
+
+
+/*===============================================
+                 v S I D   S O U N D
+===============================================*/
+
+	/**
+	Virtuális SID (vSID) hangchip regiszterének írása.<br/>
+	A kártya vSID-je a MOS 6581/8580-at emulálja. Órajel 985,337Hz (~PAL C64), 41kHz mintavételezési ráta. Szűrők nincsenek implementálva.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SidReg: vSID regiszter sorszáma ($00 - $18)</li>
+	<li>Val: Beírandó érték</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::WriteSID(24, %00001111); // Fő hangerő maximumra állítása<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Write value to virtual SID (vSID) sound chip register ($00..$18).<br/>
+	vSID emulates MOS 6581/8580. Clock 985,337Hz (~PAL C64). 41kHz sample rate. Filters NOT implemented.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::WriteSID(24, %00001111); // Set master volume to 15<br/>
+	**/
+procedure WriteSID(SidReg, Val : global byte);
+begin
+	Reg := REG_SID_BASE + SidReg;
+	WriteReg(Reg, Val);
+end;
+
+
+	/**
+	Virtuális SID (vSID) regiszter olvasása.<br/>
+	A valódi SID-del ellentétben minden regiszter olvasható.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	val := TVC256K::ReadSID(24);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Read value from virtual SID (vSID) sound register.<br/>
+	Unlike real SID, all registers are readable.<br/>
+	<br/>
+	Example:<br/>
+	val := TVC256K::ReadSID(24);<br/>
+	**/
+function ReadSID(SidReg : global byte) : byte;
+begin
+	Reg := REG_SID_BASE + SidReg;
+	ReadSID := ReadReg(Reg);
+end;
+
+/*===============================================
+          S U B - I M A G E   O P S
+===============================================*/
+
+	/**
+	Egy képről kisebb részlet kimásolása átlátszósági opciókkal ($21 funkció).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>X1, Y1: Cél koordináták</li>
+	<li>DW, DH: Cél kép szélessége és magassága</li>
+	<li>CX, CY: Forrás kivágás bal felső sarkának koordinátái</li>
+	<li>SW, SH: Forrás kép teljes szélessége és magassága</li>
+	<li>SrcAddr: Forrás kép címe</li>
+	<li>OptsDefColor: Alsó 4 bit (0-3): hiányzó/területen kívüli pixelek színe. Felső 4 bit (4-7): 0=minden pixel másolása, nem 0=átlátszó pixelek kihagyása. Kiváló sprite atlasz kivágására PSRAM-ból.</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CopySubImage(10, 10, 16, 16, 0, 0, 64, 64, #AtlasPic, $F0);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Copy sub-image with pixel positioning and optional transparency ($21 HW function).<br/>
+	opts_defColor bits 0-3=out-of-bounds color, bits 4-7: 0=copy all pixels, non-zero=skip transparent. Great for sprite atlas extraction from PSRAM.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CopySubImage(10, 10, 16, 16, 0, 0, 64, 64, #AtlasPic, $F0);<br/>
+	**/
+procedure CopySubImage(X1, Y1 : global integer; DW, DH : global byte; CX, CY, SW, SH : global integer; SrcAddr : global integer; OptsDefColor : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_X1)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_Y1)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  A,(TVC256K_DW)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_DH)
+			ld  (HL),A
+			inc HL
+			ld  DE,(TVC256K_CX)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_CY)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_SW)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_SH)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  A,(TVC256K_OptsDefColor)
+			ld  (HL),A
+			ld  A,$21
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+/*===============================================
+    M E M O R Y   &   C H U N K   O P S
+===============================================*/
+
+	/**
+	Gyors memóriamásolás 16kB-os blokkon belül ($0B funkció).<br/>
+	Másolás max 16KB méretben egyetlen 16KB-os bankon belül (0-17). Bank 16 és 17 a lapozott SlowRAM.<br/>
+	Hibakódok: $81=érvénytelen bank, $82=túlcsordulás.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>MemBlock: Blokk sorszáma (0..17)</li>
+	<li>DestAddr, SrcAddr: Blokk-beli cél és forrás címek</li>
+	<li>BlockLen: Másolandó bájtmennyiség</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveShort(4, $0100, $0000, 1024);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Copy memory <16KB within single 16KB bank (0-17) handling overlapping areas ($0B HW function).<br/>
+	Banks 16,17=paged SlowRAM. Error $81=invalid bank, $82=overflow.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveShort(4, $0100, $0000, 1024);<br/>
+	**/
+procedure MemoryMoveShort(MemBlock : global byte; DestAddr, SrcAddr, BlockLen : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  A,(TVC256K_MemBlock)
+			ld  (HL),A
+			inc HL
+			ld  DE,(TVC256K_DestAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  DE,(TVC256K_BlockLen)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			ld  A,$0B
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Teljes 256kB FastRAM-on belüli blokkmásolás ($0C funkció).<br/>
+	Tetszőleges méretű másolás a FastRAM-ban 24 bites címekkel. Átfedések biztonságosak. Hiba $81=túlcsordulás.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveFull($8000, $0000, 16384);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Arbitrary size copy across 256KB FastRAM with 24-bit addresses ($0C HW function).<br/>
+	Overlaps safe. Error $81=overflow.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveFull($8000, $0000, 16384);<br/>
+	**/
+procedure MemoryMoveFull(DestAddr, SrcAddr, BlockLen : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_DestAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_BlockLen)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			ld  A,$0C
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Adatmásolás PSRAM-ból FastRAM-ba ($0D funkció).<br/>
+	Közvetlen DMA másolás PSRAM-ból FastRAM-ba. Nincs szükség lapozásra, nagyon gyors.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveFromSlow($8000, $0000, 4096);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	PSRAM to FastRAM direct DMA copy ($0D HW function).<br/>
+	No paging needed. Very fast.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveFromSlow($8000, $0000, 4096);<br/>
+	**/
+procedure MemoryMoveFromSlow(DestAddr, SrcAddr, BlockLen : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_DestAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_BlockLen)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			ld  A,$0D
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Adatmásolás FastRAM-ból PSRAM-ba ($0E funkció).<br/>
+	Közvetlen másolás FastRAM-ból PSRAM-ba. Figyelem: tönkreteheti a PSRAM meghajtó fájlrendszerét!<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveToSlow($0000, $8000, 4096);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	FastRAM to PSRAM direct copy ($0E HW function).<br/>
+	Warning: can corrupt PSRAM drive filesystem.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveToSlow($0000, $8000, 4096);<br/>
+	**/
+procedure MemoryMoveToSlow(DestAddr, SrcAddr, BlockLen : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_DestAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_BlockLen)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			ld  A,$0E
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Szín cseréje 16 színű képen/sprite-on a FastRAM-ban ($10 funkció).<br/>
+	A funkció külön-külön vizsgálja a bájtok alsó és felső nibble-jét (2 pixel/bájt). 16 színű bitmap/sprite/font adatokhoz.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: Kezdőcím a FastRAM-ban</li>
+	<li>BlockLen: Terület mérete bájtban</li>
+	<li>ColorFrom: Lecserélendő IRGB szín ($00..$0F)</li>
+	<li>ColorTo: Új IRGB szín ($00..$0F)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ReplacePixelColor($8000, 32768, %00000100, %00000001);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Replace pixel color (lower & upper nibble) in 16-color FastRAM data ($10 HW function).<br/>
+	Scans both nibbles per byte (2 pixels). For 16c bitmap/sprites/fonts.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ReplacePixelColor($8000, 32768, %00000100, %00000001);<br/>
+	**/
+procedure ReplacePixelColor(SrcAddr, BlockLen : global integer; ColorFrom, ColorTo : global byte);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_BlockLen)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  A,(TVC256K_ColorFrom)
+			ld  (HL),A
+			inc HL
+			ld  A,(TVC256K_ColorTo)
+			ld  (HL),A
+			ld  A,$10
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+/**
+	Folytonos memóriablokkból töredékek (chunkok) másolása cél-léptetéssel ($11 funkció).<br/>
+	A forráscím folytonos, míg a célcím minden chunk másolása után növekszik az IncVal értékével.<br/>
+	Kiváló pl. bitmap képernyő szélső oszlopának frissítéséhez scrollozáskor. Hibák: $81/$82/$83.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>DestAddr: Célcím a FastRAM-ban</li>
+	<li>SrcAddr: Forráscím (Fast/Slow RAM, $800000 bit = PSRAM)</li>
+	<li>ChunkSize: Egy töredék mérete bájtban</li>
+	<li>Count: Töredékek száma (byte)</li>
+	<li>IncVal: Célcím növekménye minden lépésben</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveChunksFromBlock($8000, #TileBlock, 4, 240, 128);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Copy memory chunks from a contiguous source block to a destination with stride/increment ($11 HW function).<br/>
+	Source contiguous, dest strided by increment. Bit23 of source: 1=PSRAM. Error $81/$82/$83 details.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveChunksFromBlock($8000, #TileBlock, 4, 240, 128);<br/>
+	**/
+procedure MemoryMoveChunksFromBlock(DestAddr, SrcAddr, ChunkSize : global integer; Count : global byte; IncVal : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_DestAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_ChunkSize)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  A,(TVC256K_Count)
+			ld  (HL),A
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_IncVal)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			ld  A,$11
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Memóriatöredékek (chunkok) másolása forrás- és céloldali léptetéssel ($12 funkció).<br/>
+	Mind a forrás-, mind a célcím növekszik az IncVal értékével a chunkok másolása között. Átfedések biztonságosak a FastRAM-ban.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>DestAddr: Célcím a FastRAM-ban</li>
+	<li>SrcAddr: Forráscím</li>
+	<li>ChunkSize: Töredék mérete bájtban</li>
+	<li>Count: Töredékek száma (byte)</li>
+	<li>IncVal: Címek növekménye</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MemoryMoveChunks($8000, $0000, 16, 10, 128);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Copy memory chunks where both source and destination increment by IncVal ($12 HW function).<br/>
+	BOTH source and dest advance by increment. Overlaps safe in FastRAM.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MemoryMoveChunks($8000, $0000, 16, 10, 128);<br/>
+	**/
+procedure MemoryMoveChunks(DestAddr, SrcAddr, ChunkSize : global integer; Count : global byte; IncVal : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_DestAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_ChunkSize)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  A,(TVC256K_Count)
+			ld  (HL),A
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_IncVal)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			ld  A,$12
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+/*===============================================
+     F I L E   &   D I R   O P S
+===============================================*/
+
+	/**
+	Fájl megnyitása olvasásra vagy írásra ($81 funkció).<br/>
+	A .cas fájloknál a 128 bájtos fejléc átugrásra kerül. A paraméter blokk címe (offset+0) a file_handle-t fogja tartalmazni a következő hívásokhoz.<br/>
+	Kimenet: handle(4) + size(4) + filename.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>FileMode: Nyitási mód ($00=OPEN_EXISTING, $01=READ, $02=WRITE, $04=CREATE_NEW, $08=CREATE_ALWAYS, $10=OPEN_ALWAYS, $30=OPEN_APPEND)</li>
+	<li>FileType: $01 vagy $11 új CAS fájl esetén</li>
+	<li>PathPtr: Fájlnév TVC-string kezdőcíme</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::OpenFile($01, 0, #FileNameStr);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Open file for reading or writing ($81 HW function).<br/>
+	Mode flags: $00=OPEN_EXISTING, $01=READ, $02=WRITE, $04=CREATE_NEW, $08=CREATE_ALWAYS, $10=OPEN_ALWAYS, $30=OPEN_APPEND.<br/>
+	.cas files skip 128-byte header. file_handle at offset+0 ready for next call. Output: handle(4)+size(4)+filename.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::OpenFile($01, 0, #FileNameStr);<br/>
+	**/
+procedure OpenFile(FileMode, FileType : global byte; PathPtr : global integer);
+begin
+	Asm("
+			ld   hl, (TVC256K_ParamPtr)
+			ld   a, (TVC256K_FileMode)
+			ld   (hl), a         ;// $8000: Mode (1 = olvasas)
+			inc  hl
+			ld   a, (TVC256K_FileType)
+			ld   (hl), a         ;// $8001: Type (0)
+			inc  hl
+
+			;// String másolása $8002-re Pascal stringként
+			ld   de, (TVC256K_PathPtr)
+			ld   a, (de)
+			cp   32              ;// Ha az első bájt < 32, akkor Pascal string hossz!
+			jr   c, _of_pascal_str
+
+			;// Null-terminált C string konvertálása Pascal stringgé
+			push hl
+			inc  hl
+			ld   b, 0
+	_of_c_cp:
+			ld   a, (de)
+			or   a
+			jr   z, _of_c_done
+			ld   (hl), a
+			inc  hl
+			inc  de
+			inc  b
+			ld   a, b
+			cp   31
+			jr   nz, _of_c_cp
+	_of_c_done:
+			pop  hl
+			ld   (hl), b         ;// Hossz beírása $8002-re
+			jr   _of_exec
+
+	_of_pascal_str:
+			;// Pascal string másolása (első bájt a hossz)
+			ld   b, a            ;// B = hossz
+			ld   (hl), a         ;// $8002 = hossz
+			inc  hl
+			inc  de
+			or   a
+			jr   z, _of_exec
+	_of_p_cp:
+			ld   a, (de)
+			ld   (hl), a
+			inc  de
+			inc  hl
+			djnz _of_p_cp
+
+	_of_exec:
+			ld   a, $81          ;// Open_file ($81)
+			ld   (TVC256K_FuncCode), a
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Megnyitott fájl lezárása ($82 funkció).<br/>
+	A függőben lévő adatokat (flush) kiírja. Írásra megnyitott fájloknál automatikusan szinkronizál.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CloseFile(fileHandle);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Close opened file handle ($82 HW function).<br/>
+	Flushes pending data. Auto sync on write files.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CloseFile(fileHandle);<br/>
+	**/
+procedure CloseFile(FileHandle : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_FileHandle)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  (HL),0
+			ld  A,$82
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Adatblokk írása fájlba közvetlenül FastRAM-ból vagy PSRAM-ból ($88 funkció).<br/>
+	Közvetlen RAM-ból lemezre írás, max 256KB. Forrás cím 23. bitje: 0=FastRAM, 1=PSRAM. Hiba $83=csak olvasható meghajtó.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	writtenBytes := TVC256K::WriteFileSource(handle, 16384, $8000);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Write file block directly from FastRAM or PSRAM ($88 HW function).<br/>
+	Direct RAM-to-disk write, up to 256KB. Bit23 of source: 0=FastRAM, 1=PSRAM. Error $83=read-only drive.<br/>
+	<br/>
+	Example:<br/>
+	writtenBytes := TVC256K::WriteFileSource(handle, 16384, $8000);<br/>
+	**/
+function WriteFileSource(FileHandle, BlockLen, SrcAddr : global integer) : integer;
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_FileHandle)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_BlockLen)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_SrcAddr)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			ld  A,$88
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			
+			ld  HL,(TVC256K_ParamPtr)
+			inc HL
+			inc HL
+			inc HL
+			inc HL
+			ld  E,(HL)
+			inc HL
+			ld  D,(HL)
+			ex  DE,HL
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	
+
+	/**
+	Adatblokk beolvasása megnyitott fájlból a paraméterterületen keresztül ($83 funkció).<br/>
+	Maximális blokkméret: 1534 bájt.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>FileHandle: Megnyitott fájl azonosítója</li>
+	<li>BlockLen: Beolvasandó blokkméret (max 1534 bájt)</li>
+	<li>BufferPtr: Célpuffer memóriacíme a TVC RAM-ban</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték: A beolvasott bájtok száma.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	readBytes := TVC256K::ReadFile(handle, 512, #Buffer);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Read block from file via parameter buffer area ($83 HW function).<br/>
+	Max block size: 1534 bytes.<br/>
+	<br/>
+	Example:<br/>
+	readBytes := TVC256K::ReadFile(handle, 512, #Buffer);<br/>
+	**/
+function ReadFile(FileHandle, BlockLen, BufferPtr : global integer) : integer;
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_FileHandle)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_BlockLen)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			ld  A,$83
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			
+			ld  HL,(TVC256K_ParamPtr)
+			inc HL
+			inc HL
+			inc HL
+			inc HL
+			ld  C,(HL)
+			inc HL
+			ld  B,(HL)
+			inc HL
+			ld  DE,(TVC256K_BufferPtr)
+			ld  A,B
+			or  C
+			jr  z,_rf_ret
+			push BC
+			ldir
+			pop BC
+	_rf_ret:
+			ld  H,B
+			ld  L,C
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Adatblokk kiírása megnyitott fájlba a paraméterterületen keresztül ($84 funkció).<br/>
+	Csak USB meghajtó esetén működik. Maximális blokkméret: 1534 bájt.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>FileHandle: Megnyitott fájl azonosítója</li>
+	<li>BlockLen: Kiírandó blokkméret (max 1534 bájt)</li>
+	<li>BufferPtr: Forráspuffer memóriacíme a TVC RAM-ban</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték: A kiírt bájtok száma.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	writtenBytes := TVC256K::WriteFile(handle, 512, #Buffer);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Write block to file via parameter buffer area ($84 HW function).<br/>
+	USB drive only. Max block size: 1534 bytes.<br/>
+	<br/>
+	Example:<br/>
+	writtenBytes := TVC256K::WriteFile(handle, 512, #Buffer);<br/>
+	**/
+function WriteFile(FileHandle, BlockLen, BufferPtr : global integer) : integer;
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_FileHandle)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  DE,(TVC256K_BlockLen)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			
+			ld  BC,(TVC256K_BlockLen)
+			ld  DE,(TVC256K_BufferPtr)
+			ex  DE,HL
+			ld  A,B
+			or  C
+			jr  z,_wf_call
+			ldir
+	_wf_call:
+			ld  A,$84
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			
+			ld  HL,(TVC256K_ParamPtr)
+			inc HL
+			inc HL
+			inc HL
+			inc HL
+			ld  E,(HL)
+			inc HL
+			ld  D,(HL)
+			ex  DE,HL
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Aktív meghajtó váltása teljes regiszter és memória szinkronizációval.<br/>
+	Beállítja a hardver portot ($C5), a munkaterület tükörbájtját ($D810), és visszaállítja a paraméterlapot ($8000).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Val: 0 = USB pendrive, 1 = PSRAM, 2 = Flash ROM</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetDrive(0); // USB kiválasztása<br/>
+	TVC256K::SetDrive(2); // Flash kiválasztása<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Switch active drive with full register and workspace memory sync.<br/>
+	Sets HW port ($C5), workspace mirror ($D810), and resets ParamStartPage.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetDrive(0); // Select USB drive<br/>
+	**/
+procedure SetDrive(Val : global byte);
+begin
+	WriteReg(REG_DRIVE_SELECT, Val);
+	Asm("
+		di
+		ld   a, $B0
+		out  ($02), a
+		ld   a, (TVC256K_Val)
+		ld   ($D810), a
+		ld   a, ($0003)
+		out  ($02), a
+		ei
+	");
+	SetParamStartPage(0);
+end;
+
+
+	
+
+
+	/**
+	Fájl mutató pozicionálása ($8A funkció).<br/>
+	Abszolút bájt ofszetre pozícionál a fájl elejétől.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::FileSeek(handle, 128); // Ugrás a 128. bájtra<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Seek file pointer position ($8A HW function).<br/>
+	Repositions to absolute byte offset from file start.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::FileSeek(handle, 128); // Seek to byte 128<br/>
+	**/
+procedure FileSeek(FileHandle, FilePos : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_FileHandle)
+			ld  A,D
+			or  E
+			jr  z,_fsk_keep_hnd       ;// Ha FileHandle=0, megtartjuk a $8000-en levo letezo handle-t!
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  (HL),0
+			jr  _fsk_set_pos
+	_fsk_keep_hnd:
+			inc HL
+			inc HL
+			inc HL
+			inc HL
+	_fsk_set_pos:
+			ld  DE,(TVC256K_FilePos)
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  (HL),0
+			ld  A,$8A
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Könyvtár megnyitása olvasásra ($85 funkció).<br/>
+	A 32-bites dir_handle-t az offset+0 címen adja vissza.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::OpenDir(#PathStr);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Open directory for reading entries ($85 HW function).<br/>
+	Returns 32-bit dir_handle at offset+0.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::OpenDir(#PathStr);<br/>
+	**/
+procedure OpenDir(PathPtr : global integer);
+begin
+	Asm("
+			ld   hl, (TVC256K_ParamPtr)
+			ld   de, (TVC256K_PathPtr)
+			ld   a, (de)
+			cp   32              ;// Pascal string hossz?
+			jr   c, _od_pascal_str
+
+			;// C string másolása
+			push hl
+			inc  hl
+			ld   b, 0
+	_od_c_cp:
+			ld   a, (de)
+			or   a
+			jr   z, _od_c_done
+			ld   (hl), a
+			inc  hl
+			inc  de
+			inc  b
+			ld   a, b
+			cp   31
+			jr   nz, _od_c_cp
+	_od_c_done:
+			pop  hl
+			ld   (hl), b
+			jr   _od_exec
+
+	_od_pascal_str:
+			ld   b, a
+			ld   (hl), a
+			inc  hl
+			inc  de
+			or   a
+			jr   z, _od_exec
+	_od_p_cp:
+			ld   a, (de)
+			ld   (hl), a
+			inc  de
+			inc  hl
+			djnz _od_p_cp
+
+	_od_exec:
+			ld   a, $85          ;// Open_dir ($85)
+			ld   (TVC256K_FuncCode), a
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Megnyitott könyvtár lezárása ($86 funkció).<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::CloseDir(dirHandle);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Close opened directory handle ($86 HW function).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::CloseDir(dirHandle);<br/>
+	**/
+procedure CloseDir(DirHandle : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_DirHandle)
+			ld  A,D
+			or  E
+			jr  z,_cd_keep_hnd
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  (HL),0
+	_cd_keep_hnd:
+			ld  A,$86
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Könyvtárbejegyzés olvasása ($87 funkció).<br/>
+	Kimenet összesen 278 bájt. Offset+4=fájlnév (256 bájt TVC string, 0 hossz=EOD), +260=típus (FatFS attrs), +261=méret(4), +265=rövid név(13). Visszatérési kód 0 még EOD esetén is!<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ReadDir(dirHandle);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Read next directory entry ($87 HW function).<br/>
+	Output is 278 bytes total. Offset+4=filename (256-byte TVC string, length=0 means EOD), +260=type (FatFS attrs), +261=size(4), +265=short_name(13). Return code 0 even for EOD!<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ReadDir(dirHandle);<br/>
+	**/
+procedure ReadDir(DirHandle : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_DirHandle)
+			ld  A,D
+			or  E
+			jr  z,_rd_keep_hnd
+			ld  (HL),E
+			inc HL
+			ld  (HL),D
+			inc HL
+			ld  (HL),0
+			inc HL
+			ld  (HL),0
+	_rd_keep_hnd:
+			ld  A,$87
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Aktuális munkakönyvtár lekérdezése ($8B funkció).<br/>
+	TVC stringet ad vissza. PSRAM esetén mindig '/'-t ad.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::GetCwd();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Get current working directory ($8B HW function).<br/>
+	Returns TVC string. PSRAM always returns '/'.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::GetCwd();<br/>
+	**/
+procedure GetCwd();
+begin
+	ExecFunction($8B);
+end;
+
+
+	/**
+	Munkakönyvtár váltása ($8C funkció).<br/>
+	Kezdő '/' = abszolút útvonal. Záró '*' = helyettesítő karakter (wildcard). PSRAM-on nem támogatott.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::ChDir(#NewPathStr);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Change current directory ($8C HW function).<br/>
+	Leading '/' = absolute. Trailing '*' = wildcard. Not supported on PSRAM.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::ChDir(#NewPathStr);<br/>
+	**/
+procedure ChDir(PathPtr : global integer);
+begin
+	Asm("
+			ld   HL,(TVC256K_ParamPtr)
+			ld   DE,(TVC256K_PathPtr)
+
+			push HL
+			push DE
+			ld   B,0
+	_cd_len_loop:
+			ld   A,(DE)
+			or   A
+			jr   z,_cd_len_done
+			inc  B
+			inc  DE
+			jr   _cd_len_loop
+	_cd_len_done:
+			pop  DE
+			pop  HL
+
+			ld   A,B
+			ld   (HL),A
+			inc  HL
+			or   A
+			jr   z,_cd_zero
+	_cd_cp_loop:
+			ld   A,(DE)
+			ld   (HL),A
+			inc  DE
+			inc  HL
+			djnz _cd_cp_loop
+	_cd_zero:
+			xor  A
+			ld   (HL),A
+
+			ld   A,$8C
+			ld   (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Új könyvtár létrehozása USB meghajtón ($8D funkció).<br/>
+	Csak USB meghajtón működik.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MkDir(#DirNameStr);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Create new directory on USB drive ($8D HW function).<br/>
+	USB drive only.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MkDir(#DirNameStr);<br/>
+	**/
+procedure MkDir(PathPtr : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_PathPtr)
+	mkdir_str_copy:
+			ld  A,(DE)
+			ld  (HL),A
+			or  A
+			jr  z,mkdir_str_done
+			inc DE
+			inc HL
+			jp  mkdir_str_copy
+	mkdir_str_done:
+			ld  A,$8D
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Fájl vagy üres könyvtár törlése USB meghajtóról ($8E funkció).<br/>
+	Csak USB meghajtón. A könyvtáraknak üresnek kell lenniük.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::DelFile(#FileNameStr);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Delete file or empty directory on USB drive ($8E HW function).<br/>
+	USB drive only. Dirs must be empty.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::DelFile(#FileNameStr);<br/>
+	**/
+procedure DelFile(PathPtr : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_PathPtr)
+	delfile_str_copy:
+			ld  A,(DE)
+			ld  (HL),A
+			or  A
+			jr  z,delfile_str_done
+			inc DE
+			inc HL
+			jp  delfile_str_copy
+	delfile_str_done:
+			ld  A,$8E
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Fájlrendszer szinkronizálása / gyorsítótár kiírása USB drive-ra ($91 funkció).<br/>
+	Csak USB meghajtón. A CloseFile automatikusan végrehajtja.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SyncFS();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Sync file system cache to USB drive ($91 HW function).<br/>
+	USB only. Auto-performed by CloseFile.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SyncFS();<br/>
+	**/
+procedure SyncFS();
+begin
+	ExecFunction($91);
+end;
+
+
+	/**
+	IO ROM lap beállítása ($B7 regiszter).<br/>
+	A kártya az IO ROM terület első 6kB-ját cseréli le a megadott lapra.<br/>
+	A másolás lassú művelet; a regiszter olvasásakor csak akkor adja vissza az új értéket,<br/>
+	ha a másolás befejeződött.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Page: 0 vagy 1 (érvényes ROM lap szám). 1-nél nagyobb érték figyelmen kívül lesz hagyva. A kártya 12kB IO ROM-mal rendelkezik, a TVC ablak 8kB (6kB ROM + 2kB work RAM a $D800-$DFFF címen).</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetRomPage(1); // 1. IO ROM lap belapozása<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set IO ROM page (0 or 1). The card copies the selected 6kB block into the TVC ROM area.<br/>
+	The copy is a slow operation; reading the register returns the new value only when done.<br/>
+	Card has 12kB IO ROM. TVC window is 8kB (6kB ROM + 2kB work RAM at $D800-$DFFF). Valid: 0 or 1. >1 ignored. Slow/async operation. Poll readback.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetRomPage(1); // Switch to ROM page 1<br/>
+	**/
+procedure SetRomPage(Page : global byte);
+begin
+	WriteReg(REG_MEMORY_ROM_PAGE, Page);
+end;
+
+
+	/**
+	DSK floppy lemezkép fájl csatolása meghajtóként ($92 funkció).<br/>
+	A .dsk fájl tartalma csak olvasható DSK meghajtóként lesz elérhető, és az aktív meghajtóvá válik.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: A .dsk fájlnév null-terminált string kezdőcíme</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::MountDSK(#DskFileName);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Mount a .dsk floppy disk image file as a read-only drive ($92 HW function).<br/>
+	The mounted image becomes the active drive.<br/>
+	Mounts .dsk floppy image as read-only DSK Drive. Image becomes active drive.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::MountDSK(#DskFileName);<br/>
+	**/
+procedure MountDSK(PathPtr : global integer);
+begin
+	Asm("
+			ld  HL,(TVC256K_ParamPtr)
+			ld  DE,(TVC256K_PathPtr)
+	mount_dsk_str_copy:
+			ld  A,(DE)
+			ld  (HL),A
+			or  A
+			jr  z,mount_dsk_str_done
+			inc DE
+			inc HL
+			jp  mount_dsk_str_copy
+	mount_dsk_str_done:
+			ld  A,$92
+			ld  (TVC256K_FuncCode),A
+			call TVC256K_ExecFunction
+			ret
+			");
+	call(TVC256K_ExecFunction);
+end;
+
+
+	/**
+	Csatolt DSK floppy lemezkép leválasztása ($93 funkció).<br/>
+	A leválasztás után az aktív meghajtó visszaáll arra, ahonnan a .dsk fájlt csatoltuk.<br/>
+	Visszaállítja a korábbi aktív meghajtót.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::UnmountDSK();<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Unmount the currently mounted DSK drive ($93 HW function).<br/>
+	Restores the active drive to the one from which the .dsk file was mounted.<br/>
+	Restores previous active drive.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::UnmountDSK();<br/>
+	**/
+procedure UnmountDSK();
+begin
+	ExecFunction($93);
+end;
+
+
+/*===============================================
+           v S I D   S O U N D   E X T
+===============================================*/
+
+
+
+	/**
+	Fő hangerő beállítása a vSID-en.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Volume: Hangerő 0-15 (a regiszter alsó 4 bitje)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSIDVolume(15); // Max hangerő<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set vSID master volume (0..15).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSIDVolume(15);<br/>
+	**/
+procedure SetSIDVolume(Val : global byte);
+begin
+	WriteSID(SID_MODE_VOL, Val & %00001111);
+end;
+
+
+	/**
+	vSID Csatorna frekvenciájának beállítása (16 bites érték).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Voice: Csatorna sorszáma (1, 2 vagy 3)</li>
+	<li>SidFreq: 16 bites C64 SID frekvencia érték ($0000 - $FFFF)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSIDVoiceFreq(1, $1163); // Voice 1 -> C-4 hang ($1163)<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set 16-bit frequency for specified vSID voice (1..3).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSIDVoiceFreq(1, $1163); // C-4 pitch<br/>
+	**/
+procedure SetSIDVoiceFreq(Voice : global byte; SidFreq : global integer);
+var
+	off : byte;
+begin
+	off := (Voice - 1) * 7;
+	WriteSID(SID_FRELO1 + off, lo(SidFreq));
+	WriteSID(SID_FREHI1 + off, hi(SidFreq));
+end;
+
+
+	/**
+	vSID Csatorna négyszöghullám kitöltési tényezőjének (Pulse Width) beállítása.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Voice: Csatorna sorszáma (1, 2 vagy 3)</li>
+	<li>SidPW: 12 bites kitöltési tényező ($0000 - $0FFF)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSIDVoicePW(1, $0800); // 50%-os szimmetrikus négyszöghullám<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set 12-bit pulse width for specified vSID voice (1..3).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSIDVoicePW(1, $0800); // 50% square wave<br/>
+	**/
+procedure SetSIDVoicePW(Voice : global byte; SidPW : global integer);
+var
+	off : byte;
+begin
+	off := (Voice - 1) * 7;
+	WriteSID(SID_PWLO1 + off, lo(SidPW));
+	WriteSID(SID_PWHI1 + off, hi(SidPW) & %00001111);
+end;
+
+
+	/**
+	vSID Csatorna vezérlő regiszterének (hullámalak, Gate, Sync, Ring) beállítása.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Voice: Csatorna sorszáma (1, 2 vagy 3)</li>
+	<li>SidCtrl: Bitenkénti maszk (SID_CTRL_GATE, SID_CTRL_SAW, SID_CTRL_TRIANGLE, SID_CTRL_PULSE, SID_CTRL_NOISE, stb.)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	// Voice 1 indítása fűrészfog hullámmal és Gate bittel:<br/>
+	TVC256K::SetSIDVoiceControl(1, TVC256K::SID_CTRL_SAW | TVC256K::SID_CTRL_GATE);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set control register (waveform, Gate, Sync, Ring, Test) for specified vSID voice (1..3).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSIDVoiceControl(1, TVC256K::SID_CTRL_SAW | TVC256K::SID_CTRL_GATE);<br/>
+	**/
+procedure SetSIDVoiceControl(Voice, SidCtrl : global byte);
+var
+	off : byte;
+begin
+	off := (Voice - 1) * 7;
+	WriteSID(SID_CR1 + off, SidCtrl);
+end;
+
+
+	/**
+	vSID Csatorna ADSR burkológörbéjének beállítása.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Voice: Csatorna sorszáma (1, 2 vagy 3)</li>
+	<li>SidAD: Attack (felső 4 bit) és Decay (alsó 4 bit)</li>
+	<li>SidSR: Sustain (felső 4 bit) és Release (alsó 4 bit)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	// Attack: 0, Decay: 9, Sustain: 15, Release: 0<br/>
+	TVC256K::SetSIDVoiceEnvelope(1, $09, $F0);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set ADSR envelope for specified vSID voice (1..3).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSIDVoiceEnvelope(1, $09, $F0);<br/>
+	**/
+procedure SetSIDVoiceEnvelope(Voice, SidAD, SidSR : global byte);
+var
+	off : byte;
+begin
+	off := (Voice - 1) * 7;
+	WriteSID(SID_AD1 + off, SidAD);
+	WriteSID(SID_SR1 + off, SidSR);
+end;
+
+
+/**
+	256x240 felbontású, 16 színű BMP kép közvetlen betöltése a VRAM memóriába ($8000..$F780).<br/>
+	1. Megnyitja a fájlt olvasásra (OpenFile $01)<br/>
+	2. Átugorja a 118 bájtos BMP fejlécet (FileSeek 118)<br/>
+	3. Átvált 256x240 16-színű Bitmap grafikus módba (SetVideoMode 3)<br/>
+	4. Alulról felfelé (y=239..0) soronként 128 bájtot olvas a VRAM $8000+(y*128) címre (ReadFileDest $89)<br/>
+	5. Lezárja a fájlt (CloseFile $82)<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: A megnyitandó .bmp fájlnév null-terminált string kezdőcíme (pl. #bmpFileName)</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték:<br/>
+	<ul>
+	<li>0: Sikeres betöltés és megjelenítés</li>
+	<li>$80 feletti érték: Kártya vagy fájlrendszer hibakód</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	res := TVC256K::LoadBMP(#imageName);<br/>
+	if (res <> 0) then ShowError(res);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Load and display a 256x240 16-color BMP image directly into TVC VRAM ($8000..$F780).<br/>
+	Streams bottom-to-top directly via HW ReadFileDest ($89).<br/>
+	<br/>
+	Example:<br/>
+	res := TVC256K::LoadBMP(#imageName);<br/>
+	**/
+	/**
+	Hardveres port-auto-increment (cím léptetés) lépésközének beállítása.<br/>
+	A kártya BasePort + 2 regiszterébe ír.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Step: Léptetés lépésköze bájtban (0 = nincs léptetés, 1 = +1 bájt, 2 = +2 bájt)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetAutoInc(1);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set hardware I/O port auto-increment step (writes to BasePort + 2).<br/>
+	Step: 0 = disabled, 1 = +1 byte, 2 = +2 bytes per data access.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetAutoInc(1);<br/>
+	**/
+procedure SetAutoInc(Val : global byte);
+begin
+	Asm("
+		ld   a, (TVC256K_BasePort)
+		add  a, 2
+		ld   c, a
+		ld   a, (TVC256K_Val)
+		out  (c), a
+	");
+end;
+
+
+	/**
+	Sprite-ok engedélyezési bitmaszkjának beállítása.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>LowMask: 0-7. sprite-ok maszkja ($90 regiszter, bit N = 1 ha engedélyezett)</li>
+	<li>HighMask: 8-15. sprite-ok maszkja ($91 regiszter, bit N = 1 ha engedélyezett)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpriteEnableMask($FF, $FF); // Mind a 16 sprite bekapcsolása<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set sprite enable bitmasks (LowMask=$90 for sprites 0..7, HighMask=$91 for sprites 8..15).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpriteEnableMask($FF, $FF);<br/>
+	**/
+procedure SetSpriteEnableMask(LowMask, HighMask : global byte);
+begin
+	WriteReg(REG_SPRITE_ENABLE_LOW, LowMask);
+	WriteReg(REG_SPRITE_ENABLE_HIGH, HighMask);
+end;
+
+
+	/**
+	Sprite-ok színmód bitmaszkjának beállítása (16 színű vs 2 színű).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>LowMask: 0-7. sprite-ok színmód maszkja ($94 regiszter, bit N = 1 ha 16-színű, 0 ha 2-színű)</li>
+	<li>HighMask: 8-15. sprite-ok színmód maszkja ($95 regiszter, bit N = 1 ha 16-színű, 0 ha 2-színű)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpriteColorModeMask($0F, $F0);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set sprite color mode bitmasks (LowMask=$94 for sprites 0..7, HighMask=$95 for sprites 8..15).<br/>
+	Bit=1: 16-color mode (252-256 byte phase), Bit=0: 2-color mode (64 byte phase).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpriteColorModeMask($0F, $F0);<br/>
+	**/
+procedure SetSpriteColorModeMask(LowMask, HighMask : global byte);
+begin
+	WriteReg(REG_SPRITE_COLORMODE_LOW, LowMask);
+	WriteReg(REG_SPRITE_COLORMODE_HIGH, HighMask);
+end;
+
+
+	/**
+	Egyedi 2-színű sprite rajzolási színének beállítása ($40..$4F regiszterek).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SpriteId: Sprite sorszáma (0 - 15)</li>
+	<li>Color: TVC256k paletta színsorszám (0 - 15)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetSpriteColor(4, 15);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set drawing color for a 2-color sprite (0..15).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetSpriteColor(4, 15);<br/>
+	**/
+procedure SetSpriteColor(SpriteId, Color : global byte);
+begin
+	WriteReg(REG_SPRITE_COLOR + SpriteId, Color);
+end;
+
+
+	/**
+	Mind a 16 sprite fázisának egyidejű beállítása hardveres auto-incrementtel ($50 regiszter).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Phase: Sprite fázis azonosító (pl. 64)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetAllSpritePhases(64);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set the phase of all 16 sprites in bulk using hardware auto-increment.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetAllSpritePhases(64);<br/>
+	**/
+procedure SetAllSpritePhases(Val : global byte);
+begin
+	Asm("
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		inc  c
+		inc  c
+		ld   a, 1
+		out  (c), a
+		dec  c
+		dec  c
+		ld   a, $50
+		out  (c), a
+		inc  c
+		ld   a, (TVC256K_Val)
+		ld   b, 16
+	_sasp:
+		out  (c), a
+		djnz _sasp
+		inc  c
+		xor  a
+		out  (c), a
+	");
+end;
+
+
+	/**
+	Horizontális finom scroll (görgetés) regiszter beállítása ($A5).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Val: Görgetési eltolás ($80..$87) vagy 0 ha nincs</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SetScrollX($88);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Set horizontal fine scroll register ($A5).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::SetScrollX($88);<br/>
+	**/
+procedure SetScrollX(Val : global byte);
+begin
+	WriteReg(REG_SCREEN_SCROLL_X, Val);
+end;
+
+
+	/**
+	Várakozás a megadott rasztersor (képpontsor) eléréséig ($A8 regiszter).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Line: Kívánt rasztersor sorszáma (0 - 255)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::WaitRasterLine(244);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Wait until the video beam reaches scanline 'Line' ($A8).<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::WaitRasterLine(244);<br/>
+	**/
+procedure WaitRasterLine(Val : global byte);
+begin
+	Asm("
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $A8
+		out  (c), a
+		inc  c
+		ld   a, (TVC256K_Val)
+		ld   b, a
+	_wrl:
+		in   a, (c)
+		cp   b
+		jr   nz, _wrl
+	");
+end;
+
+
+function LoadBMP(PathPtr : global integer) : byte;
+begin
+	Asm("
+			; 1. Parameterlap beallitasa $8000-ra
+			ld   a, (TVC256K_BasePort)
+			ld   c, a
+			ld   a, $C1          ; REG_FUNCTION_PARAM_START
+			out  (c), a
+			xor  a
+			inc  c
+			out  (c), a
+			dec  c
+
+			; 2. OpenFile elokeszitese: $8000=mode (1), $8001=type (0), $8002=TVC string
+			ld   hl, $8000
+			ld   a, 1
+			ld   (hl), a
+			inc  hl
+			xor  a
+			ld   (hl), a
+			inc  hl
+
+			; String masolasa es TVC string formalasa
+			ld   de, (TVC256K_PathPtr)
+			push hl
+			push de
+			ld   b, 0
+	_lb_cnt:
+			ld   a, (de)
+			or   a
+			jr   z, _lb_cnt_done
+			inc  b
+			inc  de
+			jr   _lb_cnt
+	_lb_cnt_done:
+			pop  de
+			pop  hl
+			ld   a, b
+			ld   (hl), a
+			inc  hl
+			or   a
+			jr   z, _lb_no_chars
+	_lb_cp:
+			ld   a, (de)
+			ld   (hl), a
+			inc  de
+			inc  hl
+			djnz _lb_cp
+	_lb_no_chars:
+			xor  a
+			ld   (hl), a
+
+			; OpenFile ($81) vegrehajtasa
+			ld   a, 192          ; REG_FUNCTION_EXECUTE
+			out  (c), a
+			inc  c
+			ld   a, $81
+			out  (c), a
+			call _lb_wait
+			jp   nz, _lb_fail
+
+			; 3. FileSeek (118 bajt) - a handle mar $8000..$8003-ban van!
+			ld   a, 118
+			ld   ($8004), a
+			xor  a
+			ld   ($8005), a
+			ld   ($8006), a
+			ld   ($8007), a
+
+			ld   a, (TVC256K_BasePort)
+			ld   c, a
+			ld   a, 192
+			out  (c), a
+			inc  c
+			ld   a, $8A          ; FileSeek
+			out  (c), a
+			call _lb_wait
+			jp   nz, _lb_fail_close
+
+			; 4. Video Mode 3 beallitasa
+			ld   a, (TVC256K_BasePort)
+			ld   c, a
+			ld   a, $A0          ; REG_SCREEN_VIDEOMODE
+			out  (c), a
+			ld   a, 3
+			inc  c
+			out  (c), a
+			dec  c
+
+			; 5. Soronkenti beolvasas ($89 Read_file_dest)
+			; Handle marad $8000..$8003-ban!
+			ld   a, 128
+			ld   ($8004), a
+			xor  a
+			ld   ($8005), a
+			ld   ($8006), a
+			ld   ($8009), a
+
+			ld   hl, $F780
+	_lb_loop:
+			push hl
+			ld   ($8007), hl
+
+			ld   a, (TVC256K_BasePort)
+			ld   c, a
+			ld   a, 192
+			out  (c), a
+			inc  c
+			ld   a, $89          ; Read_file_dest
+			out  (c), a
+			call _lb_wait
+			pop  hl
+			jp   nz, _lb_fail_close
+
+			xor  a
+			ld   de, 128
+			sbc  hl, de
+			ld   a, h
+			cp   $80
+			jr   nc, _lb_loop
+
+			; 6. CloseFile ($82)
+			ld   a, (TVC256K_BasePort)
+			ld   c, a
+			ld   a, 192
+			out  (c), a
+			inc  c
+			ld   a, $82          ; CloseFile
+			out  (c), a
+			call _lb_wait
+
+			xor  a               ; Siker = 0
+			ret
+
+	_lb_fail_close:
+			push af
+			ld   a, (TVC256K_BasePort)
+			ld   c, a
+			ld   a, 192
+			out  (c), a
+			inc  c
+			ld   a, $82
+			out  (c), a
+			call _lb_wait
+			pop  af
+	_lb_fail:
+			dec  c
+			ld   a, 194
+			out  (c), a
+			inc  c
+			in   a, (c)
+			ret
+
+	_lb_wait:
+			ld   b, 250
+	_lb_w_out:
+			ld   hl, 0
+	_lb_w_in:
+			in   a, (c)
+			cp   $FF
+			jr   z, _lb_w_done
+			dec  hl
+			ld   a, h
+			or   l
+			jr   nz, _lb_w_in
+			djnz _lb_w_out
+	_lb_w_done:
+			dec  c
+			ld   a, 194
+			out  (c), a
+			inc  c
+			in   a, (c)
+			or   a
+			ret
+	");
+end;
+
+
+	/**
+	256x240 16 színű BMP kép betöltése közvetlenül a beépített Flash (Drive 2) tárolóról.<br/>
+	Átvált Flash meghajtóra (SetDrive 2), belép a megadott könyvtárba (ChDir), betölti a BMP-t a VRAM-ba (LoadBMP).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>DirPathPtr: Flash könyvtár útvonal string kezdőcíme (pl. #dirStr vagy 0 ha nem kell)</li>
+	<li>FileNamePtr: BMP fájlnév string kezdőcíme (pl. #bmpStr)</li>
+	</ul><br/>
+	<br/>
+	Visszatérési érték: 0 = siker, hibakód egyébként.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::LoadFlashBMP(#dirPath, #bmpFile);<br/>
+	<br/>
+	ENGLISH:<br/>
+	-------------<br/>
+	Load 256x240 16-color BMP image directly from onboard Flash (Drive 2).<br/>
+	Switches to Flash drive, enters directory, and streams BMP to VRAM.<br/>
+	<br/>
+	Example:<br/>
+	TVC256K::LoadFlashBMP(#dirPath, #bmpFile);<br/>
+	**/
+function LoadFlashBMP(DirPathPtr, FileNamePtr : global integer) : byte;
+var
+	res : byte;
+begin
+	SetDrive(2);
+	if (DirPathPtr <> 0) then
+	begin
+		ChDir(DirPathPtr);
+	end;
+	res := LoadBMP(FileNamePtr);
+	LoadFlashBMP := res;
+end;
+
+
+
+	/**
+	Sprite adatok feltöltése memóriából a FastRAM sprite területére.<br/>
+	Kiszámolja a cél FastRAM lapot és memóriacímet a megadott fázis és színmód alapján,
+	belapozza a megfelelő lapot az U2-re ($8000), átmásolja a fázisokat, majd visszaállítja a lapozást.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>SrcAddr: Forrás adatterület memóriacíme (#spriteArray)</li>
+	<li>DestPhase: Cél kezdő fázis sorszáma (0 - 255)</li>
+	<li>PhaseCount: Feltöltendő fázisok száma</li>
+	<li>Is16Color: 0 = 2-színű sprite (64 bájt/fázis), 1 = 16-színű sprite (256 bájt/fázis)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::UploadSprite(#sp_VIDEOTON, 2, 8, 0); // 8 db 2-színű fázis a 2. fázistól<br/>
+	TVC256K::UploadSprite(#sp_SANTAS_HAT, 64, 1, 1); // 1 db 16-színű fázis a 64. fázisra<br/>
+	**/
+
+	/**
+	Várakozás a kártyán futó hardveres funkció befejeződésére.<br/>
+	Kiolvassa az állapotot, amíg $FF nem lesz, majd lekérdezi az eredménykódot.<br/>
+	Visszatérési érték: 0 = sikeres, egyéb = hibakód.<br/>
+	**/
+function WaitForFunction() : byte;
+begin
+	Asm("
+		ld   a, (TVC256K_BasePort)
+		inc  a               ;// C = BasePort + 1 (másodlagos port)
+		ld   c, a
+		push bc
+		ld   b, 5
+	_wff_status:
+		ld   hl, 0
+	_wff_loop:
+		in   a, (c)
+		cp   $FF
+		jr   z, _wff_res
+		dec  hl
+		ld   a, h
+		or   l
+		jr   nz, _wff_loop
+		djnz _wff_status
+		xor  a
+		dec  a               ;// Timeout: $FF
+		pop  bc
+		ret
+	_wff_res:
+		dec  c               ;// C = BasePort
+		ld   a, $C2          ;// REG_FUNCTION_RESULT
+		out  (c), a
+		inc  c               ;// C = BasePort + 1
+		in   a, (c)          ;// A = Eredménykód
+		pop  bc
+		ret
+	");
+end;
+
+
+procedure UploadSprite(SrcAddr : global integer; DestPhase, PhaseCount, Is16Color : global byte);
+begin
+	Asm("
+		;// Méret és cím kiszámítása
+		;// ByteSize = Is16Color ? 256 : 64
+		ld   a, (TVC256K_Is16Color)
+		or   a
+		jr   nz, _us_16c
+		
+		;// 2-színű sprite: 64 bájt / fázis
+		;// TotalLen = PhaseCount * 64
+		ld   a, (TVC256K_PhaseCount)
+		ld   l, a
+		ld   h, 0
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		ld   bc, hl          ;// BC = TotalLen
+		
+		;// Offset = DestPhase * 64
+		ld   a, (TVC256K_DestPhase)
+		ld   l, a
+		ld   h, 0
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl          ;// HL = Offset in FastRAM ($0000..$3FFF)
+		jr   _us_copy
+
+	_us_16c:
+		;// 16-színű sprite: 256 bájt / fázis
+		;// TotalLen = PhaseCount * 256
+		ld   a, (TVC256K_PhaseCount)
+		ld   h, a
+		ld   l, 0
+		ld   bc, hl          ;// BC = TotalLen
+		
+		;// Offset = DestPhase * 256
+		ld   a, (TVC256K_DestPhase)
+		ld   h, a
+		ld   l, 0            ;// HL = Offset (akár átnyúlhat a következő lapra)
+
+	_us_copy:
+		;// FastRAM lap kiszámítása: Lap = HL / 16384 (felső 2 bit)
+		;// DE célcím az U2 tartományban ($8000 + (HL % 16384))
+		ld   a, h
+		rrca
+		rrca
+		rrca
+		rrca
+		rrca
+		rrca
+		and  3               ;// A = FastRAM lap (0, 1, 2, 3)
+		ld   (TVC256K_Page), a
+
+		ld   a, h
+		and  $3F
+		or   $80
+		ld   d, a
+		ld   e, l            ;// DE = Célcím $8000-$BFFF
+
+		;// Lap belapozása U2-re
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $B0          ;// REG_MEMORY_P2
+		out  (c), a
+		inc  c
+		ld   a, (TVC256K_Page)
+		out  (c), a
+		dec  c
+
+		;// Memóriamásolás: HL=Src, DE=Dest, BC=Len
+		ld   hl, (TVC256K_SrcAddr)
+		ldir
+
+		;// Alapértelmezett lapozás visszaállítása (Lap 4 = VRAM)
+		ld   a, $B0
+		out  (c), a
+		inc  c
+		ld   a, 4
+		out  (c), a
+	");
+end;
+
+
+	/**
+	Sprite adatok betöltése fájlból közvetlenül a FastRAM sprite területére.<br/>
+	Megnyitja a megadott fájlt, kiszámolja a cél fázis FastRAM lapját és címét,
+	beolvassa a fázisokat a kártya DMA funkciójával, majd lezárja a fájlt.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: Fájlnév string pointer (#fileName)</li>
+	<li>DestPhase: Cél kezdő fázis sorszáma (0 - 255)</li>
+	<li>PhaseCount: Betöltendő fázisok száma</li>
+	<li>Is16Color: 0 = 2-színű sprite (64 bájt/fázis), 1 = 16-színű sprite (256 bájt/fázis)</li>
+	</ul><br/>
+	Visszatérési érték: 0 = sikeres, egyéb = hibakód.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	status := TVC256K::LoadSpriteFile(#fileName, 0, 16, 0);<br/>
+	**/
+function LoadSpriteFile(PathPtr : global integer; DestPhase, PhaseCount, Is16Color : global byte) : byte;
+begin
+	Asm("
+		;// 1. Fájlnév átmásolása a paraméterterületre ($8002)
+		ld   hl, (TVC256K_PathPtr)
+		ld   de, $8002
+		ld   a, (hl)
+		inc  a
+		ld   c, a
+		ld   b, 0
+		ldir
+
+		;// Fájl megnyitása olvasásra (Mode 1)
+		ld   a, 1
+		ld   ($8000), a
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C0
+		out  (c), a
+		inc  c
+		ld   a, $81          ;// Open_file
+		out  (c), a
+		call _lsf_wait
+		jp   nz, _lsf_fail
+
+		;// 2. Hossz és Cím kiszámítása
+		ld   a, (TVC256K_Is16Color)
+		or   a
+		jr   nz, _lsf_16c
+
+		;// 2-színű sprite: 64 bájt/fázis
+		ld   a, (TVC256K_PhaseCount)
+		ld   l, a
+		ld   h, 0
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		ld   (TVC256K_BlockLen), hl
+
+		ld   a, (TVC256K_DestPhase)
+		ld   l, a
+		ld   h, 0
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		add  hl, hl
+		jr   _lsf_calc_dest
+
+	_lsf_16c:
+		;// 16-színű sprite: 256 bájt/fázis
+		ld   a, (TVC256K_PhaseCount)
+		ld   h, a
+		ld   l, 0
+		ld   (TVC256K_BlockLen), hl
+
+		ld   a, (TVC256K_DestPhase)
+		ld   h, a
+		ld   l, 0
+
+	_lsf_calc_dest:
+		ld   a, h
+		and  $3F
+		or   $80
+		ld   d, a
+		ld   e, l
+		ld   (TVC256K_DestAddr), de
+
+		;// 3. Fájl tartalmának beolvasása közvetlenül a cél FastRAM címre ($89 Read_file_dest)
+		ld   de, (TVC256K_BlockLen)
+		ld   ($8004), de
+		xor  a
+		ld   ($8006), a
+		ld   de, (TVC256K_DestAddr)
+		ld   ($8007), de
+		ld   ($8009), a
+
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C0
+		out  (c), a
+		inc  c
+		ld   a, $89          ;// Read_file_dest
+		out  (c), a
+		call _lsf_wait
+
+		;// Fájl lezárása ($82 Close_file)
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C0
+		out  (c), a
+		inc  c
+		ld   a, $82
+		out  (c), a
+		call _lsf_wait
+
+		xor  a               ;// Siker: 0
+		ret
+
+	_lsf_fail:
+		ld   a, 1            ;// Hiba: 1
+		ret
+
+	_lsf_wait:
+		push bc
+		ld   b, 5
+	_lsf_w_st:
+		ld   hl, 0
+	_lsf_w_lp:
+		in   a, (c)
+		cp   $FF
+		jr   z, _lsf_w_ok
+		dec  hl
+		ld   a, h
+		or   l
+		jr   nz, _lsf_w_lp
+		djnz _lsf_w_st
+		xor  a
+		dec  a
+		pop  bc
+		ret
+	_lsf_w_ok:
+		dec  c
+		ld   a, $C2
+		out  (c), a
+		inc  c
+		in   a, (c)
+		pop  bc
+		or   a
+		ret
+	");
+end;
+
+
+	/**
+	30KB-os Mode 3 képernyő mentése a FastRAM egy háttérpufferébe ($0C DMA másolás).<br/>
+	Gyors hardveres DMA mentés (a 0. FastRAM lapról a megadott BufferBlock pufferbe).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>BufferBlock: Cél FastRAM 16KB blokkpár sorszáma (1 = 4. FastRAM lap, $010000)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::BackupBitmapScreen(1); // Mentés az 1. pufferbe (4. FastRAM lap)<br/>
+	**/
+procedure BackupBitmapScreen(BufferBlock : global byte);
+begin
+	Asm("
+		;// Dest: $8000, DestBlock: (TVC256K_BufferBlock)
+		;// Src:  $8000, SrcBlock:  0
+		;// Len:  $7800 (30720 bájt)
+		ld   hl, $8000
+		ld   ($8000), hl
+		ld   a, (TVC256K_BufferBlock)
+		ld   ($8002), a
+		ld   hl, $8000
+		ld   ($8003), hl
+		xor  a
+		ld   ($8005), a
+		ld   hl, $7800
+		ld   ($8006), hl
+		ld   ($8008), a
+
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C0
+		out  (c), a
+		inc  c
+		ld   a, $0C          ;// Memory_move_full
+		out  (c), a
+		call _bbs_wait
+		ret
+
+	_bbs_wait:
+		push bc
+		ld   b, 5
+	_bbs_w_st:
+		ld   hl, 0
+	_bbs_w_lp:
+		in   a, (c)
+		cp   $FF
+		jr   z, _bbs_w_ok
+		dec  hl
+		ld   a, h
+		or   l
+		jr   nz, _bbs_w_lp
+		djnz _bbs_w_st
+		xor  a
+		dec  a
+		pop  bc
+		ret
+	_bbs_w_ok:
+		dec  c
+		ld   a, $C2
+		out  (c), a
+		inc  c
+		in   a, (c)
+		pop  bc
+		or   a
+		ret
+	");
+end;
+
+
+	/**
+	30KB-os Mode 3 képernyő visszaállítása a FastRAM háttérpufferéből ($0C DMA másolás).<br/>
+	Gyors hardveres DMA visszaállítás (a megadott BufferBlock pufferből a 0. FastRAM lapra).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>BufferBlock: Forrás FastRAM 16KB blokkpár sorszáma (1 = 4. FastRAM lap, $010000)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::RestoreBitmapScreen(1); // Visszaállítás az 1. pufferből<br/>
+	**/
+procedure RestoreBitmapScreen(BufferBlock : global byte);
+begin
+	Asm("
+		;// Dest: $8000, DestBlock: 0
+		;// Src:  $8000, SrcBlock:  (TVC256K_BufferBlock)
+		;// Len:  $7800 (30720 bájt)
+		ld   hl, $8000
+		ld   ($8000), hl
+		xor  a
+		ld   ($8002), a
+		ld   hl, $8000
+		ld   ($8003), hl
+		ld   a, (TVC256K_BufferBlock)
+		ld   ($8005), a
+		ld   hl, $7800
+		ld   ($8006), hl
+		xor  a
+		ld   ($8008), a
+
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C0
+		out  (c), a
+		inc  c
+		ld   a, $0C          ;// Memory_move_full
+		out  (c), a
+		call _bbs_wait
+		ret
+
+	_bbs_wait:
+		push bc
+		ld   b, 5
+	_bbs_w_st:
+		ld   hl, 0
+	_bbs_w_lp:
+		in   a, (c)
+		cp   $FF
+		jr   z, _bbs_w_ok
+		dec  hl
+		ld   a, h
+		or   l
+		jr   nz, _bbs_w_lp
+		djnz _bbs_w_st
+		xor  a
+		dec  a
+		pop  bc
+		ret
+	_bbs_w_ok:
+		dec  c
+		ld   a, $C2
+		out  (c), a
+		inc  c
+		in   a, (c)
+		pop  bc
+		or   a
+		ret
+	");
+end;
+
+
+	
+
+
+	/**
+	Tetszőleges méretű 16-színű BMP képfájl beolvasása a FastRAM-ba.<br/>
+	Automatikusan kezeli a 118 bájtos BMP fejléc átugrását, a 4 bájtos sorigazítást (padding),
+	valamint a képsorok alulról felfelé történő elhelyezését a megadott sortávolsággal (LinePitch).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: Fájlnév string pointere (#fileName)</li>
+	<li>DestAddr: Cél kezdőmemóriacím a FastRAM-ban ($8000)</li>
+	<li>Width: Képszélesség képpontban (pl. 100, 256)</li>
+	<li>Height: Képmagasság sorokban (pl. 100, 240)</li>
+	<li>LinePitch: Két egymást követő sor közti távolság bájtokban (pl. 128 a képernyőn)</li>
+	</ul><br/>
+	Visszatérési érték: 0 = sikeres, egyéb = hibakód.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	res := TVC256K::LoadBMPCustom(#clownName, $8000, 100, 100, 128);<br/>
+	**/
+function LoadBMPCustom(PathPtr, DestAddr, Width, Height, LinePitch : global integer) : byte;
+begin
+	Asm("
+		;// 1. Fájlnév másolása a paraméterterületre ($8002)
+		ld   hl, (TVC256K_PathPtr)
+		ld   de, $8002
+		ld   a, (hl)
+		inc  a
+		ld   c, a
+		ld   b, 0
+		ldir
+
+		;// Fájl megnyitása olvasásra ($81 Open_file)
+		ld   a, 1
+		ld   ($8000), a
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C0
+		out  (c), a
+		inc  c
+		ld   a, $81
+		out  (c), a
+		call _lbc_wait
+		jp   nz, _lbc_fail
+
+		;// 2. 118 bájtos BMP fejléc átugrása ($8A File_seek)
+		ld   a, 118
+		ld   ($8004), a
+		xor  a
+		ld   ($8005), a
+		ld   ($8006), a
+		ld   ($8007), a
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C0
+		out  (c), a
+		inc  c
+		ld   a, $8A
+		out  (c), a
+		call _lbc_wait
+		jp   nz, _lbc_close
+
+		;// 3. Sorhossz számítása (4-bájtos paddinggel)
+		;// RawBytes = (Width + 1) / 2
+		;// Stride = ((RawBytes + 3) / 4) * 4
+		ld   hl, (TVC256K_Width)
+		inc  hl
+		srl  h
+		rr   l               ;// HL = RawBytes = (Width+1)/2
+		ld   a, l
+		add  a, 3
+		and  $FC
+		ld   (TVC256K_BlockLen), a ;// BlockLen = 4-bájtos igazított sorhossz
+
+		;// 4. Célcím kiszámítása a legalsó sorhoz:
+		;// StartTarget = DestAddr + (Height - 1) * LinePitch
+		ld   hl, (TVC256K_Height)
+		dec  hl
+		ld   b, h
+		ld   c, l            ;// BC = Height - 1
+		ld   de, (TVC256K_LinePitch)
+		;// HL = (Height - 1) * LinePitch (16-bites szorzás)
+		ld   hl, 0
+		ld   a, b
+		or   c
+		jr   z, _lbc_calc_done
+	_lbc_mul_lp:
+		add  hl, de
+		dec  bc
+		ld   a, b
+		or   c
+		jr   nz, _lbc_mul_lp
+	_lbc_calc_done:
+		ld   de, (TVC256K_DestAddr)
+		add  hl, de          ;// HL = Legalsó sor célcíme
+		ex   de, hl          ;// DE = Aktuális sor célcíme
+
+		;// 5. Sorok beolvasása alulról felfelé ($89 Read_file_dest)
+		ld   bc, (TVC256K_Height) ;// B-számláló = Sorok száma
+	_lbc_row_loop:
+		push bc
+		push de
+
+		ld   a, (TVC256K_BlockLen)
+		ld   ($8004), a
+		xor  a
+		ld   ($8005), a
+		ld   ($8006), a
+		ld   ($8009), a
+		ld   ($8007), de     ;// Célcím a FastRAM-ban
+
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C0
+		out  (c), a
+		inc  c
+		ld   a, $89          ;// Read_file_dest
+		out  (c), a
+		call _lbc_wait
+
+		pop  de
+		pop  bc
+		jp   nz, _lbc_close
+
+		;// Célcím léptetése egy sorral feljebb (-LinePitch)
+		ld   hl, (TVC256K_LinePitch)
+		ex   de, hl
+		xor  a
+		sbc  hl, de
+		ex   de, hl          ;// DE = Következő (felsőbb) sor célcíme
+
+		dec  bc
+		ld   a, b
+		or   c
+		jr   nz, _lbc_row_loop
+
+	_lbc_close:
+		;// Fájl lezárása ($82 Close_file)
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C0
+		out  (c), a
+		inc  c
+		ld   a, $82
+		out  (c), a
+		call _lbc_wait
+		xor  a               ;// Siker: 0
+		ret
+
+	_lbc_fail:
+		ld   a, 1            ;// Hiba: 1
+		ret
+
+	_lbc_wait:
+		push bc
+		ld   b, 5
+	_lbc_w_st:
+		ld   hl, 0
+	_lbc_w_lp:
+		in   a, (c)
+		cp   $FF
+		jr   z, _lbc_w_ok
+		dec  hl
+		ld   a, h
+		or   l
+		jr   nz, _lbc_w_lp
+		djnz _lbc_w_st
+		xor  a
+		dec  a
+		pop  bc
+		ret
+	_lbc_w_ok:
+		dec  c
+		ld   a, $C2
+		out  (c), a
+		inc  c
+		in   a, (c)
+		pop  bc
+		or   a
+		ret
+	");
+end;
+
+
+	/**
+	16x16-os 16-színű sprite-ok betöltése közvetlenül BMP képfájlból a FastRAM sprite memóriájába.<br/>
+	A fájlból a 16x16-os képadatot közvetlenül a megadott sprite fázis területére tölti.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: Fájlnév string pointer (#fileName)</li>
+	<li>DestPhase: Cél kezdő fázis sorszáma (0 - 255)</li>
+	<li>PhaseCount: Betöltendő fázisok száma</li>
+	</ul><br/>
+	Visszatérési érték: 0 = sikeres, egyéb = hibakód.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	status := TVC256K::LoadSpriteFromBMP(#sprBmpName, 64, 1);<br/>
+	**/
+function LoadSpriteFromBMP(PathPtr : global integer; DestPhase, PhaseCount : global byte) : byte;
+begin
+	Asm("
+		;// Célcím kiszámítása a FastRAM-ban: Offset = DestPhase * 256
+		ld   a, (TVC256K_DestPhase)
+		ld   h, a
+		ld   l, 0
+		ld   a, h
+		and  $3F
+		or   $80
+		ld   d, a
+		ld   e, l
+		ld   (TVC256K_DestAddr), de
+
+		;// 16x16-os BMP beolvasása: Width=16, Height=16, Pitch=8
+		ld   hl, 16
+		ld   (TVC256K_Width), hl
+		ld   (TVC256K_Height), hl
+		ld   hl, 8
+		ld   (TVC256K_LinePitch), hl
+
+		call TVC256K_LoadBMPCustom
+		ret
+	");
+end;
+
+
+	/**
+	Képsorok tömörítése/átrendezése a FastRAM-ban ($0C DMA másolással).<br/>
+	Hasznos, ha egy beolvasott képet (pl. 100x100 clown) összefüggő pufferré akarunk alakítani blokkmásoláshoz.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>DestAddr: Cél összefüggő kezdőcím ($4000, 1. blokk)</li>
+	<li>SrcAddr: Forrás ritkított kezdőcím ($8000, 0. blokk)</li>
+	<li>RowBytes: Egy sor hasznos bájtmérete (pl. 50 bájt)</li>
+	<li>Height: Sorok száma (pl. 100 sor)</li>
+	<li>SrcPitch: Forrás sortávolság bájtokban (pl. 128 bájt)</li>
+	</ul><br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::PackBitmapRows($4000, $8000, 50, 100, 128);<br/>
+	**/
+procedure PackBitmapRows(DestAddr, SrcAddr, BlockLen, Height, LinePitch : global integer);
+begin
+	Asm("
+		ld   hl, (TVC256K_DestAddr)
+		ld   ($8000), hl
+		ld   a, 1            ;// DestBlock = 1 (FastRAM page 4)
+		ld   ($8002), a
+		ld   hl, (TVC256K_SrcAddr)
+		ld   ($8003), hl
+		xor  a               ;// SrcBlock = 0 (FastRAM page 0)
+		ld   ($8005), a
+		ld   hl, (TVC256K_BlockLen)
+		ld   ($8006), hl     ;// RowBytes
+		ld   ($8008), a
+
+		ld   bc, (TVC256K_Height)
+	_pbr_loop:
+		push bc
+
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C0
+		out  (c), a
+		inc  c
+		ld   a, $0C          ;// Memory_move_full
+		out  (c), a
+		call _pbr_wait
+
+		pop  bc
+		ret  nz
+
+		;// DestAddr += RowBytes
+		ld   hl, ($8000)
+		ld   de, (TVC256K_BlockLen)
+		add  hl, de
+		ld   ($8000), hl
+
+		;// SrcAddr += LinePitch
+		ld   hl, ($8003)
+		ld   de, (TVC256K_LinePitch)
+		add  hl, de
+		ld   ($8003), hl
+
+		dec  bc
+		ld   a, b
+		or   c
+		jr   nz, _pbr_loop
+		ret
+
+	_pbr_wait:
+		push bc
+		ld   b, 5
+	_pbr_w_st:
+		ld   hl, 0
+	_pbr_w_lp:
+		in   a, (c)
+		cp   $FF
+		jr   z, _pbr_w_ok
+		dec  hl
+		ld   a, h
+		or   l
+		jr   nz, _pbr_w_lp
+		djnz _pbr_w_st
+		xor  a
+		dec  a
+		pop  bc
+		ret
+	_pbr_w_ok:
+		dec  c
+		ld   a, $C2
+		out  (c), a
+		inc  c
+		in   a, (c)
+		pop  bc
+		or   a
+		ret
+	");
+end;
+
+
+	/**
+	Mind a 25 SID regiszter lenullázása / némítása.<br/>
+	Azonnal elnémítja a kártyán lévő MOS 6581/8580 SID chip összes hangcsatornáját és szűrőjét.<br/>
+	<br/>
+	Példa a használatára:<br/>
+	TVC256K::SilenceSID();<br/>
+	**/
+procedure SilenceSID();
+begin
+	Asm("
+		ld   a, (TVC256K_BasePort)
+		add  a, 4            ;// BasePort + 4 = SID Index Port ($14)
+		ld   c, a
+		ld   b, 25           ;// 25 regiszter ($E0..$F8)
+		ld   d, $E0
+	_ssid_loop:
+		ld   a, d
+		out  (c), a
+		inc  c
+		xor  a
+		out  (c), a
+		dec  c
+		inc  d
+		djnz _ssid_loop
+	");
+end;
+
+
+/*==========================================================
+   V 0 . 2 2   Ú J   H A R D V E R   É S   R E N D S Z E R
+==========================================================*/
+
+	/**
+	Törtvonal / Poligon rajzolása a bitmap képernyőn ($1C funkció).<br/>
+	Összefüggő egyenesek sorozatát rajzolja ki az aktuális tollszínnel a REG_FUNCTION_BITMAP_BASE által kijelölt bitmapre.<br/>
+	Ha az első és utolsó pont azonos, zárt alakzatot (poligont) kapunk.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PointsPtr: Pointer a pontok tömbjére. Minden pont 2 db 16 bites előjeles egészből áll (X: int16, Y: int16).</li>
+	<li>PointCount: A pontok száma (legalább 2).</li>
+	</ul>
+	**/
+procedure DrawMultiLine(PointsPtr : global integer; PointCount : global byte);
+begin
+	Asm("
+		ld   de, (TVC256K_ParamPtr)
+		ld   a, (TVC256K_PointCount)
+		ld   (de), a
+		inc  de              ;// DE = ParamPtr + 1 (Cél puffer)
+		ld   b, 0
+		ld   c, a
+		sla  c
+		rl   b
+		sla  c
+		rl   b               ;// BC = PointCount * 4
+		ld   hl, (TVC256K_PointsPtr) ;// HL = Pontok tömbje (Forrás)
+		ldir
+		ld   a, $1C
+		ld   (TVC256K_FuncCode), a
+		call TVC256K_ExecFunction
+	");
+end;
+
+
+	/**
+	Fordított lengyel jelölésű (RPN) matematikai kifejezés kiértékelése ($25 funkció).<br/>
+	Az RP2350B MCU hardveres lebegőpontos/egész kiértékelőjét futtatja.<br/>
+	A kifejezésnek 0-val (MATH_OP_FINISH) lezárt bájtsorozatnak kell lennie.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>ExprPtr: Pointer a nullával zárt matematikai kifejezés token-sorozatára.</li>
+	</ul>
+	Visszatérési érték: 0 = sikeres kiértékelés, egyéb = hibakód.<br/>
+	**/
+function EvalMath(ExprPtr : global integer) : byte;
+begin
+	Asm("
+		ld   hl, (TVC256K_ParamPtr)
+		ld   de, (TVC256K_ExprPtr)
+	_em_token_lp:
+		ld   a, (de)
+		ld   (hl), a
+		inc  de
+		inc  hl
+		or   a
+		jr   z, _em_exec         ;// Token 0 = FINISH
+		cp   16
+		jr   c, _em_token_lp     ;// 1..15 = 1-bájtos műveleti operátor
+		cp   128
+		jr   nc, _em_token_lp    ;// 128.. = 1-bájtos beépített konstans
+		cp   16                  ;// UINT8 (16)?
+		jr   nz, _em_chk_17
+		ld   a, (de)             ;// 1 adatbájt másolása
+		ld   (hl), a
+		inc  de
+		inc  hl
+		jr   _em_token_lp
+	_em_chk_17:
+		cp   17                  ;// INT16 (17)?
+		jr   nz, _em_chk_19
+		ld   a, (de)             ;// 2 adatbájt másolása
+		ld   (hl), a
+		inc  de
+		inc  hl
+		ld   a, (de)
+		ld   (hl), a
+		inc  de
+		inc  hl
+		jr   _em_token_lp
+	_em_chk_19:
+		cp   19                  ;// TVC-FLOAT (19)?
+		jr   z, _em_c6
+		ld   bc, 4               ;// INT32 (18) vagy FLOAT (20): 4 adatbájt
+		ldir
+		jr   _em_token_lp
+	_em_c6:
+		ld   bc, 6               ;// TVC-FLOAT: 6 adatbájt
+		ldir
+		jr   _em_token_lp
+
+	_em_exec:
+		ld   a, $25
+		ld   (TVC256K_FuncCode), a
+		call TVC256K_ExecFunction
+	");
+	EvalMath := GetFunctionResult();
+end;
+
+
+	/**
+	A matematikai kiértékelő ($25) eredményének típusát adja vissza.<br/>
+	16 = UINT8, 17 = INT16, 18 = INT32, 20 = FLOAT.<br/>
+	**/
+function GetMathResultType() : byte;
+begin
+	Asm("
+		ld   hl, (TVC256K_ParamPtr)
+		ld   a, (hl)
+	");
+end;
+
+
+	/**
+	A matematikai kiértékelő ($25) 16 bites egész végeredményét olvassa ki.<br/>
+	**/
+function GetMathResultInt() : integer;
+begin
+	Asm("
+		ld   hl, (TVC256K_ParamPtr)
+		ld   a, (hl)         ;// Eredmény típuskódja
+		inc  hl              ;// Érték bájt(ok)
+		cp   16              ;// MATH_TYPE_UINT8 (1 bájt)?
+		jr   nz, _gmri_w
+		ld   l, (hl)         ;// 8 bites érték -> L
+		ld   h, 0            ;// Felső bájt törlése -> H = 0
+		ret
+	_gmri_w:
+		ld   e, (hl)
+		inc  hl
+		ld   d, (hl)
+		ex   de, hl
+	");
+end;
+
+
+	/**
+	Matematikai kifejezés kiértékelése és 16 bites egész eredmény közvetlen visszaadása.<br/>
+	**/
+function EvalMathInt(ExprPtr : global integer) : integer;
+begin
+	EvalMath(ExprPtr);
+	Asm("
+		ld   hl, (TVC256K_ParamPtr)
+		ld   a, (hl)         ;// Eredmény típuskódja
+		inc  hl              ;// Érték bájt(ok)
+		cp   16              ;// MATH_TYPE_UINT8 (1 bájt)?
+		jr   nz, _emi_w
+		ld   l, (hl)
+		ld   h, 0
+		ret
+	_emi_w:
+		ld   e, (hl)
+		inc  hl
+		ld   d, (hl)
+		ex   de, hl
+	");
+end;
+
+
+	/**
+	Fájl vagy könyvtár átnevezése ($8F HW funkció).<br/>
+	USB, PSRAM és DSK meghajtókon működik.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>OldPathPtr: A régi fájlnév/útvonal string címe (Pascal vagy C string).</li>
+	<li>NewPathPtr: Az új fájlnév/útvonal string címe (Pascal vagy C string).</li>
+	</ul>
+	Visszatérési érték: 0 = siker, >0 = hibakód ($80 feletti érték).<br/>
+	**/
+function RenameFile(OldPathPtr, NewPathPtr : global integer) : byte;
+begin
+	Asm("
+		ld   hl, (TVC256K_ParamPtr)
+
+		;// Első string (OldPath) másolása TVC Pascal stringként
+		ld   de, (TVC256K_OldPathPtr)
+		ld   a, (de)
+		cp   32
+		jr   c, _rn_p1
+		;// C string -> Pascal
+		push hl
+		inc  hl
+		ld   b, 0
+	_rn_c1_lp:
+		ld   a, (de)
+		or   a
+		jr   z, _rn_c1_done
+		ld   (hl), a
+		inc  hl
+		inc  de
+		inc  b
+		jr   _rn_c1_lp
+	_rn_c1_done:
+		pop  hl
+		ld   (hl), b
+		inc  hl
+		ld   a, b
+		ld   e, a
+		ld   d, 0
+		add  hl, de
+		jr   _rn_copy_s2
+
+	_rn_p1:
+		ld   b, a
+		ld   (hl), a
+		inc  hl
+		inc  de
+		or   a
+		jr   z, _rn_copy_s2
+	_rn_p1_lp:
+		ld   a, (de)
+		ld   (hl), a
+		inc  de
+		inc  hl
+		djnz _rn_p1_lp
+
+	_rn_copy_s2:
+		;// Második string (NewPath) másolása TVC Pascal stringként közvetlenül utána
+		ld   de, (TVC256K_NewPathPtr)
+		ld   a, (de)
+		cp   32
+		jr   c, _rn_p2
+		push hl
+		inc  hl
+		ld   b, 0
+	_rn_c2_lp:
+		ld   a, (de)
+		or   a
+		jr   z, _rn_c2_done
+		ld   (hl), a
+		inc  hl
+		inc  de
+		inc  b
+		jr   _rn_c2_lp
+	_rn_c2_done:
+		pop  hl
+		ld   (hl), b
+		jr   _rn_exec
+
+	_rn_p2:
+		ld   b, a
+		ld   (hl), a
+		inc  hl
+		inc  de
+		or   a
+		jr   z, _rn_exec
+	_rn_p2_lp:
+		ld   a, (de)
+		ld   (hl), a
+		inc  de
+		inc  hl
+		djnz _rn_p2_lp
+
+	_rn_exec:
+		ld   a, $8F
+		ld   (TVC256K_FuncCode), a
+		call TVC256K_ExecFunction
+	");
+	RenameFile := GetFunctionResult();
+end;
+
+
+	/**
+	Fájl vagy könyvtár státuszának, méretének lekérdezése ($90 HW funkció).<br/>
+	A fájl megnyitása nélkül ellenőrzi a létezést, lekérdezi a méretet és az attribútumokat.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>PathPtr: A fájl neve / útvonala.</li>
+	</ul>
+	Visszatérési érték: 0 = a fájl létezik, adatok kitöltve; >0 = hiba / nem létezik.<br/>
+	**/
+function GetStat(PathPtr : global integer) : byte;
+begin
+	Asm("
+		ld   hl, (TVC256K_ParamPtr)
+		ld   de, (TVC256K_PathPtr)
+		ld   a, (de)
+		cp   32
+		jr   c, _gs_p
+		push hl
+		inc  hl
+		ld   b, 0
+	_gs_c_lp:
+		ld   a, (de)
+		or   a
+		jr   z, _gs_c_done
+		ld   (hl), a
+		inc  hl
+		inc  de
+		inc  b
+		jr   _gs_c_lp
+	_gs_c_done:
+		pop  hl
+		ld   (hl), b
+		jr   _gs_exec
+	_gs_p:
+		ld   b, a
+		ld   (hl), a
+		inc  hl
+		inc  de
+		or   a
+		jr   z, _gs_exec
+	_gs_p_lp:
+		ld   a, (de)
+		ld   (hl), a
+		inc  de
+		inc  hl
+		djnz _gs_p_lp
+	_gs_exec:
+		ld   a, $90
+		ld   (TVC256K_FuncCode), a
+		call TVC256K_ExecFunction
+	");
+	GetStat := GetFunctionResult();
+end;
+
+
+	/**
+	Az utolsó GetStat() hívás által visszaadott fájl attribútumot adja vissza.<br/>
+	($01=RO, $02=HID, $04=SYS, $10=DIR, $20=ARC).<br/>
+	**/
+function GetStatAttrib() : byte;
+begin
+	Asm("
+		ld   hl, (TVC256K_ParamPtr)
+		ld   e, (hl)
+		ld   d, 0
+		inc  hl
+		add  hl, de
+		ld   a, (hl)
+	");
+end;
+
+
+	/**
+	Az utolsó GetStat() hívás által visszaadott fájlméret alsó 16 bitjét adja vissza.<br/>
+	**/
+function GetStatSize() : integer;
+begin
+	Asm("
+		ld   hl, (TVC256K_ParamPtr)
+		ld   e, (hl)
+		ld   d, 0
+		inc  hl
+		add  hl, de
+		inc  hl
+		ld   e, (hl)
+		inc  hl
+		ld   d, (hl)
+		ex   de, hl
+	");
+end;
+
+
+	/**
+	Kártya PSRAM meghajtó érvényességének ellenőrzése ($C8 regiszter).<br/>
+	Visszatérési érték: 0 = nincs érvényes/formázott PSRAM meghajtó, >0 = van.<br/>
+	**/
+function IsPsramDriveValid() : byte;
+begin
+	IsPsramDriveValid := ReadReg($C8);
+end;
+
+
+	/**
+	Kártya beépített Flash meghajtó érvényességének ellenőrzése ($C9 regiszter).<br/>
+	Visszatérési érték: 0 = nincs érvényes Flash meghajtó, >0 = van.<br/>
+	**/
+function IsFlashDriveValid() : byte;
+begin
+	IsFlashDriveValid := ReadReg($C9);
+end;
+
+
+	/**
+	Kártya felcsatolt DSK meghajtó érvényességének ellenőrzése ($CA regiszter).<br/>
+	Visszatérési érték: 0 = nincs felcsatolva DSK lemezkép, >0 = van érvényes DSK meghajtó.<br/>
+	**/
+function IsDskDriveValid() : byte;
+begin
+	IsDskDriveValid := ReadReg($CA);
+end;
+
+
+	/**
+	A kártya firmware fő verziószámának (Major) kiolvasása ($C3 regiszter).<br/>
+	**/
+function GetFwVersionMajor() : byte;
+begin
+	GetFwVersionMajor := ReadReg($C3);
+end;
+
+
+	/**
+	A kártya firmware al-verziószámának (Minor) kiolvasása ($C4 regiszter).<br/>
+	**/
+function GetFwVersionMinor() : byte;
+begin
+	GetFwVersionMinor := ReadReg($C4);
+end;
+
+
+	/**
+	A kártya firmware verziószámának egyidejű kiolvasása a globális FwMajor és FwMinor változókba.<br/>
+	**/
+procedure GetFwVersion();
+begin
+	FwMajor := ReadReg($C3);
+	FwMinor := ReadReg($C4);
+end;
+
+
+	/**
+	Több hardveres függvény láncolt végrehajtása egymás után ($C6 regiszter).<br/>
+	A függvények a ParamPtr memóriaterületen egymás után fűzött [FuncCode, Params...] blokkokból állnak.<br/>
+	A kártya csak addig hajtja végre a láncot, amíg mindegyik 0-val tér vissza.<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>Count: Az összefűzött függvényhívások száma.</li>
+	</ul>
+	Visszatérési érték: 0 = minden függvény sikeres volt, >0 = az első hibás függvény kódja/státusza.<br/>
+	**/
+function ExecMultiFunction(Count : global byte) : byte;
+begin
+	Asm("
+		ld   a, (TVC256K_BasePort)
+		ld   c, a
+		ld   a, $C6          ;// REG_FUNCTION_MULTI_EXECUTE
+		out  (c), a
+		ld   a, (TVC256K_Count)
+		inc  c
+		out  (c), a          ;// Funkciók száma beírása -> indítás
+	_emf_wait:
+		in   a, (c)
+		cp   $FF             ;// $FF jelzi a végrehajtás befejezését
+		jr   nz, _emf_wait
+		dec  c
+		ld   hl, (TVC256K_ParamPtr)
+		ld   a, (hl)
+	");
+end;
+
+
+	/**
+	Mind a 16 sprite előtér/háttér prioritásának beállítása maszkkal ($92, $93 regiszterek).<br/>
+	0: háttér (a grafika mögött halad), 1: előtér (a grafika előtt halad).<br/>
+	<br/>
+	Paraméterek:<br/>
+	<ul>
+	<li>LowMask: 0-7. sprite-ok maszkja ($92)</li>
+	<li>HighMask: 8-15. sprite-ok maszkja ($93)</li>
+	</ul>
+	**/
+procedure SetSpriteForegroundMask(LowMask, HighMask : global byte);
+begin
+	WriteReg($92, LowMask);
+	WriteReg($93, HighMask);
+end;
+
+
+	/**
+	Sprite-to-Sprite ütközési IRQ maszk beállítása ($9A, $9B regiszterek).<br/>
+	**/
+procedure SetSpriteSpIRQMask(LowMask, HighMask : global byte);
+begin
+	WriteReg($9A, LowMask);
+	WriteReg($9B, HighMask);
+end;
+
+
+	/**
+	Sprite-to-Background grafikai ütközési IRQ maszk beállítása ($9C, $9D regiszterek).<br/>
+	**/
+procedure SetSpriteBgIRQMask(LowMask, HighMask : global byte);
+begin
+	WriteReg($9C, LowMask);
+	WriteReg($9D, HighMask);
+end;
+
+
+	/**
+	A karakteres ScreenRAM báziscímének kijelölése a FastRAM első 128KB-ján ($A1 regiszter).<br/>
+	Értéke: 0..$7F (0x000000 + BaseVal * 0x000400). Alapértelmezett: 1 ($000400).<br/>
+	**/
+procedure SetScreenBaseAddr(BaseVal : global byte);
+begin
+	WriteReg($A1, BaseVal);
+end;
+
+
+	/**
+	A karakteres ColorRAM báziscímének kijelölése a FastRAM első 128KB-ján ($A2 regiszter).<br/>
+	Értéke: 0..$7F (0x000000 + BaseVal * 0x000400). Alapértelmezett: 2 ($000800).<br/>
+	**/
+procedure SetScreenColorBaseAddr(BaseVal : global byte);
+begin
+	WriteReg($A2, BaseVal);
+end;
+
+
+	/**
+	A karakterkészlet (Font) báziscímének kijelölése a FastRAM-ban ($A3 regiszter).<br/>
+	Értéke: 0..$3F (0x000000 + BaseVal * 0x000800). Alapértelmezett: 2 ($001000).<br/>
+	**/
+procedure SetFontBaseAddr(BaseVal : global byte);
+begin
+	WriteReg($A3, BaseVal);
+end;
+
+
+	/**
+	A bitmap terület báziscímének kijelölése a FastRAM első 64KB-ján ($A4 regiszter).<br/>
+	Értéke: 0..3 ($0000, $8000, $10000, $18000). Alapértelmezett: 1 ($8000).<br/>
+	**/
+procedure SetBitmapBaseAddr(BaseVal : global byte);
+begin
+	WriteReg($A4, BaseVal);
+end;
+
+
+	/**
+	Függőleges képernyő finomgörgetés (Y scroll) és keretszélesítés beállítása ($A6 regiszter).<br/>
+	Alsó 3 bit: eltolás lefelé (0-7 pixel). Bit 7: szélesített alsó-felső keret bekapcsolása (8-8 pixel levágás).<br/>
+	**/
+procedure SetScrollY(Val : global byte);
+begin
+	WriteReg($A6, Val);
+end;
+
+
+	/**
+	Az MCU által éppen feldolgozott belső rasztersor / képsor lekérdezése ($A8 regiszter).<br/>
+	Debugoláshoz és szinkronizációhoz használható (értéke 21..255 és 0..6).<br/>
+	**/
+function GetRasterLine() : byte;
+begin
+	GetRasterLine := ReadReg($A8);
+end;
+
+
+	/**
+	A megjelenítendő képernyőmagasság beállítása sorszámban ($A9 regiszter).<br/>
+	Alapértelmezett érték: 240. Minimum érték: 2, maximum: 240.<br/>
+	CRTC módosítások esetén szinkronban kell tartani.<br/>
+	**/
+procedure SetScreenMaxY(MaxY : global byte);
+begin
+	WriteReg($A9, MaxY);
+end;
+
+
+	/**
+	A kártyán lévő PSRAM / SlowRAM memória méretének kiolvasása megabájtban ($B6 regiszter).<br/>
+	Jellemzően 8 (8MB PSRAM).<br/>
+	**/
+function GetPsramSizeMB() : byte;
+begin
+	GetPsramSizeMB := ReadReg($B6);
+end;
+
+
+/*==========================================================
+   T V C   O S   R S T   $ 3 0   R E N D S Z E R H Í V Á S O K
+==========================================================*/
+
+	/**
+	TVC OS: Aktuális munkakönyvtár lekérdezése (RST $30, $D6).<br/>
+	A megadott legalább 256 bájtos pufferbe másolja a könyvtár nevét TVC stringként.<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $FE = nincs pendrive, $EE = I/O hiba.<br/>
+	**/
+function OS_GetPwd(BufferPtr : global integer) : byte;
+begin
+	Asm("
+		ld   de, (TVC256K_BufferPtr)
+		rst  $30
+		db   $D6
+	");
+end;
+
+
+	/**
+	TVC OS: Munkakönyvtár váltása (RST $30, $56).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $ED = sikertelen, $FE = nincs pendrive.<br/>
+	**/
+function OS_ChDir(PathPtr : global integer) : byte;
+begin
+	Asm("
+		ld   de, (TVC256K_PathPtr)
+		rst  $30
+		db   $56
+	");
+end;
+
+
+	/**
+	TVC OS: Aktuális könyvtár megnyitása listázásra (RST $30, $57).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $F0 = I/O hiba, $EF = nincs pendrive.<br/>
+	**/
+function OS_OpenDir() : byte;
+begin
+	Asm("
+		rst  $30
+		db   $57
+	");
+end;
+
+
+	/**
+	TVC OS: Könyvtárbejegyzés olvasása a megnyitott könyvtárból (RST $30, $D8).<br/>
+	A DE által címzett legalább 274 bájtos pufferbe írja az adatokat (név, attr, méret, short név).<br/>
+	A lista végét a 0 hosszúságú név jelzi.<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $F1 = hiba, $FE = nincs pendrive.<br/>
+	**/
+function OS_ReadDir(BufferPtr : global integer) : byte;
+begin
+	Asm("
+		ld   de, (TVC256K_BufferPtr)
+		rst  $30
+		db   $D8
+	");
+end;
+
+
+	/**
+	TVC OS: Könyvtár listázás lezárása (RST $30, $58).<br/>
+	Visszatérési érték (A regiszter): 0 = OK.<br/>
+	**/
+function OS_CloseDir() : byte;
+begin
+	Asm("
+		rst  $30
+		db   $58
+	");
+end;
+
+
+	/**
+	TVC OS: Új könyvtár létrehozása (RST $30, $59).<br/>
+	USB, PSRAM és DSK meghajtókon működik.<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $EF = hiba, $FE = nincs pendrive.<br/>
+	**/
+function OS_MkDir(PathPtr : global integer) : byte;
+begin
+	Asm("
+		ld   de, (TVC256K_PathPtr)
+		rst  $30
+		db   $59
+	");
+end;
+
+
+	/**
+	TVC OS: Fájl vagy üres könyvtár törlése (RST $30, $5A).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $EF = hiba, $FE = nincs pendrive.<br/>
+	**/
+function OS_Delete(PathPtr : global integer) : byte;
+begin
+	Asm("
+		ld   de, (TVC256K_PathPtr)
+		rst  $30
+		db   $5A
+	");
+end;
+
+
+	/**
+	TVC OS: Fájl vagy könyvtár átnevezése (RST $30, $5B).<br/>
+	A DE regiszternek két egymást követő TVC stringre kell mutatnia (forrás és cél név).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $EF = hiba, $FE = nincs pendrive.<br/>
+	**/
+function OS_Rename(FromPathPtr, ToPathPtr : global integer) : byte;
+begin
+	Asm("
+		ld   hl, (TVC256K_ParamPtr)
+		ld   de, (TVC256K_FromPathPtr)
+		ld   a, (de)
+		ld   b, a
+		ld   (hl), a
+		inc  hl
+		inc  de
+		or   a
+		jr   z, _os_rn_s2
+	_os_rn_s1_lp:
+		ld   a, (de)
+		ld   (hl), a
+		inc  de
+		inc  hl
+		djnz _os_rn_s1_lp
+	_os_rn_s2:
+		ld   de, (TVC256K_ToPathPtr)
+		ld   a, (de)
+		ld   b, a
+		ld   (hl), a
+		inc  hl
+		inc  de
+		or   a
+		jr   z, _os_rn_call
+	_os_rn_s2_lp:
+		ld   a, (de)
+		ld   (hl), a
+		inc  de
+		inc  hl
+		djnz _os_rn_s2_lp
+	_os_rn_call:
+		ld   de, (TVC256K_ParamPtr)
+		rst  $30
+		db   $5B
+	");
+end;
+
+
+	/**
+	TVC OS: Fájlpozíció beállítása a megnyitott fájlban (RST $30, $5C).<br/>
+	A DE egy 4 bájtos pozíció struktúrára mutat.<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $E0 = nincs megnyitott fájl, $E1 = hiba, $FE = nincs pendrive.<br/>
+	**/
+function OS_SeekFile(Pos4BytesPtr : global integer) : byte;
+begin
+	Asm("
+		ld   de, (TVC256K_Pos4BytesPtr)
+		rst  $30
+		db   $5C
+	");
+end;
+
+
+	/**
+	TVC OS: Kártya I/O alapcímének lekérdezése (RST $30, $5D).<br/>
+	Visszaadja a kártya slot alapcímét (C regiszter -> $10, $20, $30, $40).<br/>
+	**/
+function OS_GetIoBase() : byte;
+begin
+	Asm("
+		rst  $30
+		db   $5D
+		ld   a, c
+	");
+end;
+
+
+	/**
+	TVC OS: Kártya memória alapcímének alsó bájtját kérdezi le (RST $30, $5E).<br/>
+	Visszaadja a mem base címet (C regiszter -> $40, $70, stb.).<br/>
+	**/
+function OS_GetMemBase() : byte;
+begin
+	Asm("
+		rst  $30
+		db   $5E
+		ld   a, c
+	");
+end;
+
+
+	/**
+	TVC OS: DSK lemezkép felcsatolása a TVC rendszerbe (RST $30, $5F).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $EF = hiba.<br/>
+	**/
+function OS_MountDSK(PathPtr : global integer) : byte;
+begin
+	Asm("
+		ld   de, (TVC256K_PathPtr)
+		rst  $30
+		db   $5F
+	");
+end;
+
+
+	/**
+	TVC OS: DSK meghajtó lecsatolása a rendszerből (RST $30, $DF).<br/>
+	Visszatérési érték (A regiszter): 0 = OK, $EF = nincs felcsatolva DSK.<br/>
+	**/
+function OS_UnmountDSK() : byte;
+begin
+	Asm("
+		rst  $30
+		db   $DF
+	");
+end;
+
+
+end.

@@ -740,113 +740,18 @@ Uses the System ROM (firmware) function.
 **/
 procedure Write(Text : global ^byte);
 begin
+	len := 0;
+	while (Text[len] <> 0) do
+		inc (len);
 	Asm("
-			ld  hl, (TVC_Text)
-	_tvc_w_lp:
-			ld  a, (hl)
-			or  a
-			jr  z, _tvc_w_done
-			ld  c, a
-			push hl
-			rst $30
-			db  $21             ;// ED_CHOUT ($21) - standard TVC editor character output
-			pop  hl
-			inc  hl
-			jr   _tvc_w_lp
-	_tvc_w_done:
+			ld DE,[TVC_Text]	// text 
+			ld B,0
+			ld A,[TVC_len]
+			ld C,A
+			rst $30 				// TV-Computer ROM routine call
+			db $2 					// VID_BKOUT - write text
 	");
 end;
-
-/**
-Egyetlen karakter kiírása az aktuális kurzorpozícióba (RST $30, $21 BCHOUT).<br/>
-<br/>
-Paraméterek:<br/>
-<ul>
-<li>CharCode: Kiírandó karakter ASCII kódja (pl. 65 = 'A', 13 = Újsor)</li>
-</ul><br/>
-**/
-procedure PrintChar(CharCode : global byte);
-begin
-	Asm("
-		ld  a, [TVC_CharCode]
-		ld  c, a
-		rst $30
-		db  $21
-	");
-end;
-
-/**
-Sortörés (CR + LF) kiírása az aktuális kurzorpozícióba.<br/>
-**/
-procedure NewLine();
-begin
-	Asm("
-		ld   c, $0D
-		rst  $30
-		db   $21
-		ld   c, $0A
-		rst  $30
-		db   $21
-	");
-end;
-
-
-/**
-Szövegsor bekérése a billentyűzetről villogó kurzorral (RST $30, $A1 ED_CHIN).<br/>
-A beolvasott szöveget Pascal stringként (1. bájt = hossz) tárolja el a megadott pufferben.<br/>
-<br/>
-Paraméterek:<br/>
-<ul>
-<li>DestBufferPtr: Cél puffercím pointere (#buffer)</li>
-</ul><br/>
-Visszatérési érték: A beírt karakterek száma (0 ha csak Entert nyomtak, vagy $FF ha Esc-et).<br/>
-**/
-function InputString(DestPtr : global pointer) : byte;
-begin
-	Asm("
-		rst  $30
-		db   $24             ;// CFIX ($24) - Kurzorrögzítés
-		ld   hl, [TVC_DestPtr]
-		inc  hl              ;// Karakterek a buffer+1 címtől
-		ld   b, 0
-	_tvc_inp_lp:
-		push bc
-		rst  $30
-		db   $A1             ;// ED_CHIN ($A1) - Karakter beolvasás és szerkesztés
-		ld   a, c
-		cp   $0D             ;// Enter?
-		jr   z, _tvc_inp_enter
-		cp   $1B             ;// Esc?
-		jr   z, _tvc_inp_esc
-		ld   (hl), a
-		inc  hl
-		pop  bc
-		inc  b
-		ld   a, b
-		cp   31              ;// Max 31 karakter
-		jr   nz, _tvc_inp_lp
-		push bc
-	_tvc_inp_enter:
-		pop  bc
-		ld   hl, [TVC_DestPtr]
-		ld   (hl), b         ;// 0. bájt = hossz
-		inc  hl
-		ld   e, b
-		ld   d, 0
-		add  hl, de
-		ld   (hl), 0         ;// Null-terminátor a végére
-		ld   a, b            ;// Visszatérési érték az A regiszterben
-		ret
-	_tvc_inp_esc:
-		pop  bc
-		ld   hl, [TVC_DestPtr]
-		ld   (hl), 0
-		ld   a, $FF
-		ret
-	");
-end;
-
-
 
 
 /**
@@ -865,27 +770,24 @@ Uses the System ROM (firmware) function.
 **/
 procedure WriteAt(X, Y : global byte; Text : global ^byte);
 begin
+	len := 0;
+	while (Text[len] > 0) do
+		inc (len);
 	Asm("
-			ld   a, [TVC_X]
-			ld   b, a            ;// B = oszlop (1..64)
-			ld   a, [TVC_Y]
-			ld   c, a            ;// C = sor (1..24)
-			rst  $30
-			db   $23             ;// CPOS ($23) - Editor kurzorpozicionálás
-			
-			ld   hl, (TVC_Text)
-	_tvc_wa_lp:
-			ld   a, (hl)
-			or   a
-			jr   z, _tvc_wa_done
-			ld   c, a
-			push hl
-			rst  $30
-			db   $21             ;// ED_CHOUT ($21)
-			pop  hl
-			inc  hl
-			jr   _tvc_wa_lp
-	_tvc_wa_done:
+			// 
+			ld A,[TVC_X]
+			ld B,A
+			ld A,[TVC_Y]
+			ld C,A
+			rst $30 				// TV-Computer ROM routine call
+			db $3 					// BTEXT function - set position
+			// Write
+			ld DE,[TVC_Text]	// text 
+			ld B,0
+			ld A,[TVC_len]
+			ld C,A
+			rst $30 				// TV-Computer ROM routine call
+			db $2 					// VID_BKOUT function - write text
 	");
 end;
 
@@ -1864,13 +1766,14 @@ begin
 	any_key_is_pressed_loop:	
 			ld  A,(HL)		// A = a keyboard matrix row
 			or  A					// A = 0?
-			jp nz,any_key_is_pressed // if not then any key is pressed
+			jr  nz,any_key_is_pressed // if not then any key is pressed
 			inc HL				// HL -> next row in Keyboard matrix
 			djnz any_key_is_pressed_loop
 			xor A					// A = 0 -> result is FALSE
-			ret
+			jr  any_key_is_done
 	any_key_is_pressed:
 			ld  A,1				// result is TRUE
+	any_key_is_done:
 			");
 end;
 
@@ -1886,11 +1789,12 @@ begin
 	Asm("
 			ld A,($0B58) 	// Row #7 of keyboard matrix 
 			and 32				// bit #5 is set? 
-			jp nz,Space_is_pressed
+			jr  nz,Space_is_pressed
 			xor A					// A = 0 -> Result is FALSE
-			ret
+			jr  Space_is_done
 	Space_is_pressed:
 			ld  A,1				// result is TRUE
+	Space_is_done:
 			");
 end;
 
@@ -1906,11 +1810,12 @@ begin
 	Asm("
 			ld A,($0B56) 	// Row #5 of keyboard matrix 
 			and 16				// bit #4 is set? 
-			jp nz,Return_is_pressed
+			jr  nz,Return_is_pressed
 			xor A					// A = 0 -> Result is FALSE
-			ret
+			jr  Return_is_done
 	Return_is_pressed:
 			ld  A,1				// result is TRUE
+	Return_is_done:
 			");
 end;
 
@@ -1926,11 +1831,12 @@ begin
 	Asm("
 			ld A,($0B58) 	// Row #7 of keyboard matrix 
 			and 8					// bit #3 is set? 
-			jp nz,Esc_is_pressed
+			jr  nz,Esc_is_pressed
 			xor A					// A = 0 -> Result is FALSE
-			ret
+			jr  Esc_is_done
 	Esc_is_pressed:
 			ld  A,1				// result is TRUE
+	Esc_is_done:
 			");
 end;
 
@@ -1946,11 +1852,12 @@ begin
 	Asm("
 			ld A,($0B58) 	// Row #7 of keyboard matrix 
 			and 16				// bit #4 is set? 
-			jp nz,Ctrl_is_pressed
+			jr  nz,Ctrl_is_pressed
 			xor A					// A = 0 -> Result is FALSE
-			ret
+			jr  Ctrl_is_done
 	Ctrl_is_pressed:
 			ld  A,1				// result is TRUE
+	Ctrl_is_done:
 			");
 end;
 
@@ -1966,11 +1873,12 @@ begin
 	Asm("
 			ld A,($0B58) 	// Row #7 of keyboard matrix 
 			and 1 				// bit #0 is set? 
-			jp nz,Alt_is_pressed
+			jr  nz,Alt_is_pressed
 			xor A					// A = 0 -> Result is FALSE
-			ret
+			jr  Alt_is_done
 	Alt_is_pressed:
 			ld  A,1				// result is TRUE
+	Alt_is_done:
 			");
 end;
 
@@ -1986,11 +1894,12 @@ begin
 	Asm("
 			ld A,($0B57) 	// Row #6 of keyboard matrix 
 			and 8					// bit #3 is set? 
-			jp nz,Shift_is_pressed
+			jr  nz,Shift_is_pressed
 			xor A					// A = 0 -> Result is FALSE
-			ret
+			jr  Shift_is_done
 	Shift_is_pressed:
 			ld  A,1				// result is TRUE
+	Shift_is_done:
 			");
 end;
 
@@ -2028,10 +1937,14 @@ begin
 		Asm("
 				ld  A,[TVC_KeyCode]
 				ld  C,A				// C = KeyCode
-				ld	A,($0B59)	// A = Line #8 of Keyboard Matrix -> Joystick #2
+				ld	A,($0B59)	// A = Line #8 of Keyboard Matrix -> Joystick #1
 				and	C
-				ret z					// if A = 0 then return with 0 (FALSE)
-				ld  A,1				// set return value to 1 (TRUE)
+				jr  nz,Joy1_is_pressed
+				xor A
+				jr  Joy1_is_done
+		Joy1_is_pressed:
+				ld  A,1
+		Joy1_is_done:
 				");
 	end
 	else
@@ -2043,8 +1956,12 @@ begin
 				ld  C,A				// C = KeyCode
 				ld	A,($0B5A)	// A = Line #9 of Keyboard Matrix -> Joystick #2
 				and	C
-				ret z					// if A = 0 then return with 0 (FALSE)
-				ld  A,1				// set return value to 1 (TRUE)
+				jr  nz,Joy2_is_pressed
+				xor A
+				jr  Joy2_is_done
+		Joy2_is_pressed:
+				ld  A,1
+		Joy2_is_done:
 				");
 	end;
 end;
@@ -2089,7 +2006,6 @@ Params:
 Example: TVC::Out(0, 130);<br/>
 <br/>
 **/
-
 procedure Out(PortNr, Value : global byte);
 begin
 	Asm("

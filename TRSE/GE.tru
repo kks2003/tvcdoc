@@ -2,7 +2,7 @@
 	Game Engine (GE) for VIDEOTON TV-Computer
   TRSE Rascal unit
 	Author:  BerySoft - Zsolt Bertok, 2023-2026
-	Version: January 31, 2026
+	Version: August 18, 2026
 	
 	Memory use (decimal addresses):
 	 255 - 2815 (2560 bytes) backgrounds of sprites (free to use if any sprite.Init does not allocate a background buffer)
@@ -2800,6 +2800,14 @@ var
 		end; /* Animation */
 		
 		
+		/**
+		A sprite animációt beállítja a paraméterben átadott AnimSet-re.<br/> 
+		<br/> 		
+    Célszerű akkor használni, ha például egy sprite eddig jobbra ment, és a jobbra lépés animációs fázisait tartalmazó AnimSet volt beállítva, de most a balra irányhoz az balra lépések animációs fázisait kell beállítani annak AnimSet-jével.<br/>
+    <br/>
+		Példa a használatára:<br/>
+		PlayerSprite.ResetAnimation(#PlayerLeftAnim+3); // a +3 a sprite technikai adatainak átlépése
+		**/
 		procedure ResetAnimation(GE::ImageSet : global pointer);
 		begin
 			Asm("
@@ -3920,6 +3928,8 @@ begin
 	    ");
 	// So that the optimizer keeps the SetPosition procedure for the Init method of the Sprite class.
 	call(GE_Sprite_SetPosition);
+	Joy3State := 0;
+	Joy4State := 0;
 end; /* Init */
 
 
@@ -5911,19 +5921,18 @@ begin
       ld  HL,(GE_SpriteListPtr)     ;// HL -> 1st sprite in the sprite list
       ld  BC,7
 			ld  A,(GE_SpriteCount)
-	upd_spr_scroll_all:			
+	upd_spr_scroll_:			
 			ld  E,(HL)
 			inc HL
 			ld  D,(HL)							      ;// DE -> sprite class
 			inc HL									      ;// HL -> next sprite
 	    ex  DE,HL                     ;// HL -> sprite class; DE -> next sprite
       add HL,BC                     ;// HL = HL + 7 => HL -> high byte of the sprite.Position		      
-			// dec (HL)                      ;// sprite.Position -= 256 -> -4 lines on the VIDEORAM
 			set 7,(HL)                    ;// if bit 7 is 0, the addressing is under 32K (under the VIDEORAM), so bit 7 is set. This means that HL will always over 32K, i.e. in the VIDEORAM range.
 			res 6,(HL)            			  ;// if bit 6 is 1, the addressing is above 48K (over the VIDEORAM), so bit 6 is cleared. This means that HL will always be between 32K and 48K, i.e. in the VIDEORAM range.			
 			ex  DE,HL                     ;// HL -> next sprite
 			dec A                         ;// decrement the remaining sprite count
-			jp  nz,upd_spr_scroll_all
+			jp  nz,upd_spr_scroll_
 		  ");		  
 end; /* Scroll */
 
@@ -7036,7 +7045,7 @@ begin
 			ld  D,A                     ;// D = graphics mode in bits 0-1
 			ld  E,0                     ;// sound IT counter = 0 (register E' will be the counter)
 			ld	HL,GE_NoDigiSoundIsPlaying ;// HL' -> NoDigiSoundIsPlaying - bit #6 is set to indicate that no digi sound FX need to be playing
-			ld	C,GE_SOUND_VOLUME_PORT	;//  C' = SOUND_VOLUME_PORT
+			ld	C,GE_SOUND_VOLUME_PORT	;//  C' = SOUND_VOLUME_PORT			
 			exx													;// switch to back to normal registers (HL, DE, BC)
 			ei													;// enable interrupts
 			ret
@@ -7188,7 +7197,7 @@ begin
 	    ;// halt                      ;// waiting for a sound interrupt	
       di												;// disable interrupts because will use shadow registers
 			exx												;// switch to shadow registers (HL', DE', BC')
-			ld  B,1                   ;// lo/hi 4-bit flag (1/255) if digi sound stored by 2x4-bit/byte
+			ld  B,1                   ;// lo/hi 4-bit flag (1/255 switched by NEG) if digi sound stored by 2x4-bit/byte (1st playing the lower 4 bit sample, then upper 4 bit sample)
 			ld	HL,[GE_SoundEffect]		;// HL' -> SoundEffect
 			exx												;// switch back to normal registers (HL, DE, BC)
 			ex	AF,AF'							  ;// switch to AF'
