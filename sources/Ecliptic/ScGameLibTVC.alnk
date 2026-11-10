@@ -1,0 +1,5024 @@
+;ver: ScGameLib (v:1.0.0)
+;colb: 141,184,170 				
+				
+;callb: ScSceneColDecodeCallback(char *scnColBfr, char bfrLen) SC_SCENE_COL_DECODE_CALLB
+;callb: ScAfterSceneColumnCallback(char *columnBfr, char *tileColumn, char colBfrSize) SC_AFTER_SCENE_COLUMN_CALLB
+;callb: ScBeforeDrawSceneTileCallback(unsigned char tileInd) SC_BEFORE_DRAW_SCN_TILE_CALLB
+				
+	;{	EQUS			
+;alnk: EQUS				
+	GFX_BLACK		equ	0			; fekete paletta szín
+	GFX_DARKBLUE		equ	1			; sötét lila paletta szín
+	GFX_DARKRED		equ	4			; sötét piros paletta szín
+	GFX_DARKPURPLE		equ	5			; sötét lila paletta szín
+	GFX_DARKGREEN		equ	16			; sötét zöld paletta szín
+	GFX_DARKCYAN		equ	17			; sötét cián paletta szín
+	GFX_DARKYELLOW		equ	20			; sötét sárga paletta szín
+	GFX_GRAY		equ	21			; szürke paletta szín
+	GFX_BLACK2		equ	64			; fekete2 paletta szín
+	GFX_BLUE		equ	65			; kék paletta szín
+	GFX_RED			equ	68			; piros paletta szín
+	GFX_PURPLE		equ	69			; lila paletta szín
+	GFX_GREEN		equ	80			; zöld paletta szín
+	GFX_CYAN		equ	81			; cián paletta szín
+	GFX_YELLOW		equ	84			; sárga paletta szín
+	GFX_WHITE		equ	85			; fehér paletta szín
+				
+	PAL_BLACK		equ	0			; fekete paletta szín
+	PAL_DARKBLUE		equ	1			; sötét lila paletta szín
+	PAL_DARKRED		equ	4			; sötét piros paletta szín
+	PAL_DARKPURPLE		equ	5			; sötét lila paletta szín
+	PAL_DARKGREEN		equ	16			; sötét zöld paletta szín
+	PAL_DARKCYAN		equ	17			; sötét cián paletta szín
+	PAL_DARKYELLOW		equ	20			; sötét sárga paletta szín
+	PAL_GRAY		equ	21			; szürke paletta szín
+	PAL_BLACK2		equ	64			; fekete2 paletta szín
+	PAL_BLUE		equ	65			; kék paletta szín
+	PAL_RED			equ	68			; piros paletta szín
+	PAL_PURPLE		equ	69			; lila paletta szín
+	PAL_GREEN		equ	80			; zöld paletta szín
+	PAL_CYAN		equ	81			; cián paletta szín
+	PAL_YELLOW		equ	84			; sárga paletta szín
+	PAL_WHITE		equ	85			; fehér paletta szín
+;#end
+	;}				
+				
+;doc: ScGameLib
+;hun: `A render elméleti felépítése:||A render folyamat felelős az adott fázisban a mozgó elemek (GameObject-ek) megjelenítéséért.
+;hun: A megjelenítési fázis első lépésben letörli az előző képfázisban kirakott sprite-okat. (Ha mentett háttér be volt kapcsolva, akkor a mentett hátteret visszamásolja).
+;hun: Ezután kirajzolja az új pozícióba az immár elmozgatott sprite-okat - előtte ha szükséges lementi alattuk a hátteret.
+;hun: Rendernek ez a kirajzolási folyamata sebesség kritikus: ahhoz, hogy az egyes elemek lehetőség szerint ne villogjanak, a rajzolási ciklusnak bele kell férnie
+;hun: egy tényleges video kép megjelenítési idejébe (egy frame-be).
+;hun: A render szerkezetileg úgy van struktúrálva, hogy a folyamatból azokat a feladatokat amit csak lehet az másik frame-re időzítse, mint magát a fizikai kirajzolást.
+;hun: Ez okozza, hogy nem lehet tetszőlegesen nagy sprite-okat használni. Ebben a lib-ben A SPRITE-OK MAXIMÁLIS SZÉLESSÉGE 12 byte-ra van korlátozva. (24/48 pixel 16/4 színű módban).|
+;hun: A render szerkezete megkívánja, hogy lefoglaljunk neki két db munka buffert (renderDrawBfr, renderSaveBfr).|Ezek mérete kritikus. Ha túl kicsik, akkor az a rendszer összeomlásához vezet. De mégis hogyan becsüljük meg ezek méretét?|
+;hun: A 'renderDrawBfr' számára lefoglalandó memória mérete:|Ez az éppen kirajzolandó sprite-ok forrás oldali összes méretétől függ. Tehát próbáljuk megbecsülni, hogy a legkritikusabb helyzetben hány sprite van a képernyőn.
+;hun: A továbbiakban számoljunk úgy, mintha az összes sprite a legnagyobb sprite lenne, és a legnagyobb sprite forrás oldali méretével számoljunk!|(A sprite-atlaszban a legnagyobb sprite-ot kijelölve a '?' gombot megnyomva a 'tényleges méret' kell nekünk!)
+;hun: Ezek után a buffer méretét a következő ajánlott formula alapján számíthatjuk:||  'renderDrawBfr' mérete = maximum kirakott sprite-ok száma * (6 + legnagyobb sprite tényleges mérete)|
+;hun: A 'renderSaveBfr' méretét hasonlóan számoljuk, de itt a legnagyobb sprite 'A kijelölt sprite memória foglalása' értéket vegyük alapnak. Tehát az ajánlott formula erre így néz ki:|
+;hun:    'renderDrawBfr' mérete = maximum kirakott sprite-ok száma * (8 + legnagyobb sprite memória foglalása).
+;eng: Theoretical structure of rendering:||The rendering process is responsible for displaying the moving elements (GameObjects) in a given phase.
+;eng: The display phase first deletes the sprites placed in the previous image phase. (If saved background was enabled, it copies the saved background back.)
+;eng: Then it draws the moved sprites in their new positions, saving the background underneath them if necessary.
+;eng: For rendering, this drawing process is speed-critical: in order to prevent individual elements from flickering as much as possible, the drawing cycle must fit within the actual
+;eng: video frame display time (one frame).
+;eng: The render is structured in such a way that it schedules as many tasks as possible from the process to the next frame, such as the physical rendering itself.
+;eng: This means that you cannot use arbitrarily large sprites. In this library, the MAXIMUM WIDTH OF SPRITES is limited to 12 bytes. (24/48 pixels in 16/4 color mode).|
+;eng: The structure of the render requires us to reserve two work buffers for it (renderDrawBfr, renderSaveBfr).|Their size is critical. If they are too small, it will lead to a system crash. But how do we estimate their size?|
+;eng: The amount of memory to reserve for 'renderDrawBfr':|This depends on the total size of the sprites to be drawn on the source side. So let's try to estimate how many sprites are on the screen in the most critical situation.				
+;eng: Let's continue as if all sprites were the largest sprite, and calculate using the source size of the largest sprite!|(In the sprite atlas, select the largest sprite and press the '?' button to get the 'actual size'!)				
+;eng: After that, we can calculate the buffer size using the following recommended formula:||  'renderDrawBfr' size = maximum number of sprites displayed * (6 + largest actual sprite size)|				
+;eng: We calculate the size of 'renderSaveBfr' in a similar way, but here we take the value of 'Memory occupied by the selected sprite' as a basis. So the recommended formula looks like this:|
+;eng:     'renderDrawBfr' size = maximum number of sprites displayed * (8 + largest sprite memory usage).
+				
+;doc: ScGobjStruct
+;hun:	A játékunk kódja és a játék motor között a GameObject-eken keresztül valósul meg a kapcsolat.
+;hun:	A GameObject-ek lényegében a játékunk mozgó elemei. Ez egy megadott struktúrával - ám azon felül tetszőleges elemekkel bővíthető - struktúra tömb.
+;hun:	Általában 1-1 sprite van egy GameObject-hez rendelve.
+;hun: 	Ezen elemek mindegyike később módosítható, ki- és bekapcsolható a Flag 0. bitjének megfelelően.
+;hun:	Célszerű a GameObjects tömböt úgy lefoglalni, hogy a játék során maximálisan a kepernyőn levő mozgó elemek számáva egyezzen ezen tömb elemeinek száma.				
+;hun:
+;hun:	A játék motornak a következő struktúrákat kell definiálni:
+;eng:	The connection between our game code and the game engine is done through GameObjects.
+;eng:	GameObjects are essentially the moving parts of our game. It is an array of structures with a given structure, but which can be extended with arbitrary elements.
+;eng:	There is usually 1-1 sprite associated with a GameObject.
+;eng:	Each of these elements can be modified later, toggled on and off according to Flag bit 0.
+;eng:	It is advisable to map the array of GameObjects so that the maximum number of moving elements on the screen during the game equals the number of elements in this array.				
+;eng:
+;eng: The game engine should define the following structures:
+;rem:	<<ScGameLibStruct>>
+;rem:
+;rem:	struct RECT
+;rem:	{
+;rem:		unsigned char X,Y,Width,Height;	// [h:Egy téglalapot jelöl:  bal-felső X,Y,  szélesség és magasság][e:Indicates a rectangle: left-top X,Y, width and height]
+;rem:	};
+;rem:
+;rem:	struct GOBJ
+;rem:	{
+;rem:		int X,Y;			// [h:A sprite 16 bites előjeles koordinátái.][e:16-bit signed coordinates of the sprite]
+;rem:		unsigned char SprWidth;		// [h:A sprite szélessége (*)][e:Width of the sprite. (*)]
+;rem:		unsigned char SprHeight;	// [h:A sprite magassága (*)][e:Height of the sprite. (*)]
+;rem:		unsigned char Flag;		// [h:A 0. bit, ha kell háttér mentés, 1. bit jelzi, ha maszkolt kirakást alkalmazunk, 2. bit jelzi, ha maszkolt sprite-ot felülírósan teszünk ki. (Ebben az esetben 1-es bit 0!!)][e:Bit 0 indicates if a background save is required, bit 1 indicates if masked display is used, bit 2 indicates if masked sprites are overwritten. (In this case, bit 1 is 0!!)]
+;rem:		char *SprRawAddr;		// [h:Az adott sprite forrás adatai (*)][e:Data for the given sprite source (*)]
+;rem:		int SprInd;			// [h:A sprite indexe az exportált munkamenetben][e:Index of the sprite in the exported session]
+;rem:		unsigned char Stage;		// [h:Ezzel a változóval lehet befolyásolni a kirakás sorrendjét. Szigorúan kihagyásmentesen kell beállítani][e:This variable can be used to influence the unloading sequence. It must be set strictly without omissions.]
+;rem:		char *SprBackAddr;		// [h:A sprite háttér mentése számára lefoglalt mem. blokk kezdőcíme. Ha nem kell menteni a hátteret akkor az értéke 0!][e:Start address of the mem. block reserved for saving the sprite background. If you do not need to save the background then its value is 0.]
+;rem:	};
+;rem:	<<\ScGameLibStruct>>
+;hun:	Ez a struktúra természetesen tovább is bővíthető, de ezeknek az elemeknek KÖTELEZŐ szerepelnie benne.
+;hun:	Az X koordináták ill. a szélesség adatok byte-ban értendők nem pedig pixelben!!|
+;hun:	(*): 	Ezeket a változókat a játékmotor saját működéséhez számolja. Lekérdezhető, de nem szabad módosítani!
+;eng:	This structure can of course be extended, but these elements MUST be included.
+;eng:	X coordinates and width data are in bytes, not pixels!!!
+;eng:	(*): These variables are calculated by the game engine for its own operation. They can be queried, but must not be modified!
+				
+				
+
+	;{	qScInitGameLib
+;alnk: qScInitGameLib @ qScResetGameObj,EQUS !
+;hun: Inicializálja a GameLib-et.||A video RAM-ban a HUD előre kerül, alá közvetlenül a kihagyott sorok és a scroll terület.|Paraméterek:|`gameObjects:``Az SGOBJ elemekből álló tömb kezdőcíme.|`gameObjectCount:`A GameObject-ek száma
+;hun: `renderDrawBfr:``A render-queue buffere. A renderelés tölti fel a GameObject-ek tartalmának megfelelően, majd a kirajzolás ezen buffer tartalma alapján történik.
+;hun: `renderSaveBfr:``A render munka buffere. Ide kerül a sprite-ok hátterének tartalma.||
+;lst: ScGameLib
+;hun: |
+;lst: ScGobjStruct
+;use: ScInitGameLib(struct GOBJ *gameObjects, unsigned char gameObjectCount, char *renderDrawBfr, char *renderSaveBfr);
+				
+;alnk: qScResetAllGameObjs @ qScResetGameObj,EQUS !			
+;hun: Az összes GameObject-et alap helyzetbe állítja.||
+;use: ScResetAllGameObjs();
+
+	FAST_LDIR_SIZE		equ	64
+	SP_PREFIX_IRQ		equ	10			; Megadja, hogy a render-bufferek esetében hány byte-ot kell ráhagyni az esetleges megszakítások miatt. 
+				
+								; Értéke attól függ, hogy a megszakítási rutinok hány regisztert mentenek
+				
+				#define FLG_DRAW_MSK_OVERW_BIT	2	
+				#define	FLG_MASKED_BIT 		1
+				#define	FLG_BCKSAVE_BIT 	0
+				
+	RenderSaveBuffer	.dw	0
+	RenderDrawBuffer	.dw	0
+	GameObjectCount		.db	0
+	GameObjects		.dw	0
+				
+				#ifdef	SMALL_C
+	qScInitGameLib		
+				pop	bc
+				ld	hl,0
+				add	hl,sp
+				push	bc
+				
+				ld	e,(hl)			; 'DE' = renderSaveBfr
+				inc	hl
+				ld	d,(hl)
+				inc	hl
+				ld	(RenderSaveBuffer),de
+				
+				ld	e,(hl)			; 'DE' = renderDrawBfr
+				inc	hl
+				ld	d,(hl)
+				inc	hl
+				ld	(RenderDrawBuffer),de
+				
+				ld	a,(hl)
+				inc	hl
+				inc	hl			; 'A' = gameObjectCount
+				ld	(GameObjectCount),a
+				
+				ld	e,(hl)			; 'DE' = gameObjects
+				inc	hl
+				ld	d,(hl)
+				ld	(GameObjects),de
+				#endif
+				
+				#ifdef	FAST_C
+	qScInitGameLib		
+				ld	(RenderSaveBuffer),hl
+				#endif
+				
+				ld	a,(3)
+				ld	(MemPageSave),a
+				
+				ld	a,$b0			; U0, U1, U2, U3
+				ld	(3),a
+				out	(2),a
+				
+				ld	a,($b13)
+				ld	(Port6_Mask),a
+				
+				ld	a,($38)			; Az alap irq vektor elmentése
+				ld	(IrqSave),a
+				ld	hl,($39)
+				ld	(IrqSave2),hl
+				
+				ld	b,FAST_LDIR_SIZE	; A FastLdir rutin előállítása.  Init!!
+				ld	hl,FastLdir
+	@InnerFastLdi		
+				ld	(hl),$ed
+				inc	hl
+				ld	(hl),$a0
+				inc	hl
+				djnz	@InnerFastLdi
+				ld	(hl),$c9
+				
+				ld	hl,GfxBaseAddr
+				
+				ld	(qGfxBaseAddress),hl
+				
+				call	qScResetAllGameObjs
+				
+				ld	bc,SP_PREFIX_IRQ
+				
+				ld	hl,(RenderDrawBuffer)
+				ld	a,h
+				or	l
+				jr	z,@NoDrawBfr
+				add	hl,bc
+				ld	(RenderDrawBuffer),hl
+	@NoDrawBfr		
+				ld	hl,(RenderSaveBuffer)
+				ld	a,h
+				or	l
+				jr	z,@NoSaveBfr
+				add	hl,bc
+				ld	(RenderSaveBuffer),hl
+	@NoSaveBfr		
+				ret
+				
+	qScResetAllGameObjs	
+				ld	a,(GameObjectCount)
+				or	a
+				ret	z
+				
+				ld	d,a			;'D' = gameObjCnt
+				ld	ix,(GameObjects)
+	@InnerResGobj		
+				call	ResetGobj
+				ld	bc,sizeof(SGOBJ)
+				add	ix,bc
+				dec	d
+				jr	nz,@InnerResGobj
+				ret
+				endp
+				
+	Port6_Mask		db	0
+				
+	IrqSave			db	0
+	IrqSave2		dw	0
+				
+	MemPageSave		db	0
+				
+	qGfxBaseAddress		dw	0
+				
+	ColorTable		dw	0
+				
+	qColorTable4		db	0,$f0,$0f,$ff
+	qPaletteTable16		
+	qColorTable16		db	0, PAL_DARKBLUE*3, PAL_DARKRED*3, PAL_DARKPURPLE*3, PAL_DARKGREEN*3, PAL_DARKCYAN*3, PAL_DARKYELLOW*3, PAL_GRAY*3
+				db	PAL_BLACK2*3, PAL_BLUE*3, PAL_RED*3, PAL_PURPLE*3, PAL_GREEN*3, PAL_CYAN*3, PAL_YELLOW*3, PAL_WHITE*3
+				
+	qScreenMode		db	0
+				
+				mblock	$100
+	FastLdir		ds	(FAST_LDIR_SIZE*2)+1
+				endmb
+				
+				mblock	$200
+	ColumnBuffer		ds	256
+				endmb
+				
+				mblock	$300
+	save_parms_bfr		ds	384
+				endmb
+				
+	save_parms		equ	save_parms_bfr + SP_PREFIX_IRQ
+;#end
+	;}				
+				
+	;{	qScCloseGameLib			
+;alnk: qScCloseGameLib @ CRTC_Reset
+;hun: Lezárja a GameLib-et.||
+;eng: Close the GameLib.||
+;use: ScCloseGameLib();
+;aut: Doberdo Brothers
+
+	qScCloseGameLib		
+				di
+				
+				call	CRTC_Reset
+				
+				ld	a,(IrqSave)
+				ld	($38),a
+				ld	hl,(IrqSave2)
+				ld	($39),hl
+				
+				ld	a,(Port6_Mask)
+				out	(6),a
+				
+				ld	a,(MemPageSave)
+				out	(2),a
+				ld	(3),a
+				
+				ei
+				ret
+				endp
+;#end
+	;}
+				
+	;{	CRTC_Reset		
+;alnk: CRTC_Reset				
+	CRTC_Reset		ld	hl,@data		; A CRTC-t alap állapotba hozza: az R4-től alap adatokkal tölti fel a regisztereit
+				ld	bc,0c71h
+				ld	a,003h
+	@Inner			inc	a
+				out	(70h),a
+				outi
+				jr	nz,@Inner
+				ret
+				
+	@data			db	04dh,002h,03ch,042h,000h,003h,003h,003h,000h,000h,00eh,0ffh
+				endp
+;#end
+	;}
+				
+				
+;alnk: qScResetScroll @ SCROLL_ENGINE !				
+;hun: A CRTC scroll beállításait alap állapotba hozza.||A video RAM-ban a HUD előre kerül, alá közvetlenül a kihagyott sorok és a scroll terület.
+;eng: The CRTC scroll settings are reset to their default values.||In the video RAM, the HUD is moved forward, directly below the skipped lines and the scroll area.
+;use: ScResetScroll();
+;aut: Persa Noel
+				
+	;{	qScResetScroll		
+	qScResetScroll		
+	reset_scroll		
+				call	scroll_speed
+				ld	hl,(hudold+1)
+				push	hl
+				ld	a,(sv_skiphgt)
+				ld	bc,(HudHeight)
+				call	set_up_vars
+				call	cursor_video_00
+				pop	hl
+				ld	de,scraddr
+				ld	a,d
+				cp	h
+				call	nz,copy_HUD
+				ret
+;#end
+	;}
+				
+				
+				
+;alnk: qScLoadScrollEngine @ SCROLL_ENGINE !				
+;hun: Belinkeli a scroll engine-t.				
+;eng: Link to scroll engine-t.
+;use: ScLoadScrollEngine();
+				
+;aut: Doberdo Brothers
+				
+				
+;eng: Checks if a given point and rectangle (RECT) collide ||X,Y is the coordinate of the point to be tested. X = 0..64/72, Y = 0..239|In case of collision: result = 1 otherwise: result = 0
+				
+;alnk: qScOpenSplitScreen @ SCROLL_ENGINE
+;hun: Megnyit egy osztott, scroll-ozható képernyőt.||Az osztott képernyő felső fele áll. Ez használható rész eredmény kijelzésre. (HUD).|Alapértelmezésban 16 színű képernyőt nyit, de a Flag segítségével ez változtatható.|
+;hun: Paraméterek:|   screenHeight: A teljes kép magassága karakterekben. Értéke: 0..27  (Egy karakter 8 sor magas)|   HudHeight:    A felső eredmény kijelző magassága karakterekben. Értéke: 0..3|   Flag:         Egyéb beállítások. Egyes bitjeinek jelentését lásdd alább!|
+;hun: Flag bitjeinek jelentése:|  Az alsó 3 bit megadja, hogy mekkora sortávolság legyen a HUD és a scroll terület között a video RAM-ban.|     A köztes sorok száma négyszerese a beállított értéknek.|  A 3. bit 1-be állítva a HUD-ot 4 színűre váltja.|  A 4. bit 1-be állítta a scroll területet 4 színűre váltja.
+;use: ScOpenSplitScreen(unsigned char screenHeight, unsigned char HudHeight, unsigned char Flag);
+;aut: Persa Noel
+				
+;alnk: qScScrollLeft @ SCROLL_ENGINE
+;hun: Balra tolja a képernyőt.||Egy byte-al balra görgeti a képernyöt.|A fizikai képgörgetés után a 'ColumnBuffer' tartalmát a képernyő (video RAM) jobb oldalára másolja,|tehát meghívás előtt érdemes a 'ColumnBuffer'-t feltülteni.|Lásd: ScGetColumnBuffer
+;use: ScScrollLeft();
+;aut: Persa Noel
+				
+;alnk: qScSyncronize @ SCROLL_ENGINE
+;hun: A split-screen-t belső változóit frissíti és vezérli az ezt megvalósító megszakítás rendszert.||Akkor kell meghívni, ha a játék főciklusában megállítjuk a render-t!!!|A render automatikusan meghívja.
+;eng: The split-screen's internal variables are updated and controlled by the interrupt system that implements it.||It must be called when we stop rendering in the game's main cycle!!!|Rendering calls it automatically.
+;use: ScSyncronize();
+				
+;alnk: qScSetScrollSpeed @ SCROLL_ENGINE
+;hun: Beállítja a scroll - és ezzel együtt a játék főciklus - sebességét.||Alap értéke: 2
+;use: ScSetScrollSpeed(char speed);
+				
+;alnk: qScSetScrollCtrlFlag @ SCROLL_ENGINE
+;hun: Beállítja a scroll vezérlő flag-jét||Alap értéke: 1
+;use: ScSetScrollCtrlFlag(char value);
+		
+;def: SPLSCR_HUD_GFX4 8		// Split képernyő nyitásakor a felső rész (HUD) legyen 4 színű
+;def: SPLSCR_HUD_GFX16 0	// Split képernyő nyitásakor a felső rész (HUD) legyen 16 színű
+;def: SPLSCR_SPLIT_GFX4 16	// Split képernyő nyitásakor a alsó rész (Scroll terület) legyen 4 színű
+;def: SPLSCR_SPLIT_GFX16 0	// Split képernyő nyitásakor a alsó rész (Scroll terület) legyen 16 színű
+				
+;alnk: SCROLL_ENGINE !
+				
+	scraddr			equ	8000h			;képernyő kezdőcíme
+				
+	#define	SCROLL_ENGINE_PRESENT
+				
+	;{	qScOpenSplitScreen
+				
+	; A változók sorrendje fontos!
+	sv_skiphgt		.db	0
+	HudHeight		.db	0			; [sv_hudhgt]	qScOpenSplitScreen lokális paraméter változói
+	screenHeight		.db	0			; [sv_scrhgt]
+				
+	qScOpenSplitScreen	
+				#ifdef	SMALL_C
+				pop	ix
+				pop	bc			; 'BC' = Flag
+				pop	de			; 'DE' = HudHeight
+				pop	hl			; 'HL' = screenHeight
+				push	hl
+				push	de
+				push	bc
+				push	ix
+				
+				ld	a,e
+				ld	(HudHeight),a
+				ld	a,l
+				ld	(screenHeight),a
+				
+				ld	a,c			; 'A' = flag
+				ld	c,e
+				ld	b,l
+				ld	(HudHeight),bc
+				#endif
+				
+				
+	; Belépő pont: @screenHeight és @HudHeight feltöltve, 'A' = flag
+				
+				ld	l,a			; 'L' = flag
+				and	7
+				ld	(sv_skiphgt),a
+				
+	init_split		
+				ld	a,1
+				ld	(qScreenMode),a
+			
+				ld	(scroll_left_scr+1),a	; A scroll master vezérlés beállítása
+
+				ld	a,(Port6_Mask)
+				and	$fc
+				ld	h,a
+				
+				bit	3,l
+				jr	z,@NoHudGfx4
+				
+				ld	bc,qColorTable4
+				or	1
+				jr	@HudGfxModeSet
+	@NoHudGfx4		
+				ld	bc,qColorTable16
+				or	2
+	@HudGfxModeSet		
+				out	(6),a
+				ld	(HudGfxMode+1),a
+				ld	(ColorTable),bc
+				
+				ld	a,h
+				bit	4,l
+				jr	z,@NoSplitGfx4
+				or	1
+				jr	@SplitGfxModeSet
+	@NoSplitGfx4		
+				or	2
+	@SplitGfxModeSet	
+				ld	(ScrollGfxMode+1),a
+				
+				ld	a,2			; Scroll szinkron + időzítés
+				call	init_scroll_speed
+				
+				ld	bc,(HudHeight)
+				ld	a,(sv_skiphgt)
+				call	set_up_vars
+				
+				di
+;*				ld	a,(0038h)		;TVC rendszer megszakítás mentése
+;*				ld	(irqSave1),a
+;*				ld	hl,(0039h)
+;*				ld	(irqSave2),hl
+				
+				ld	a,0c3h			; IRQ0 -> "üres" megszakítás kezelő betöltése
+				ld	(0038h),a
+				ld	hl,irq0
+				ld	(0039h),hl
+				
+				ei				; NEM MÓDOSTANDÓ A  SORREND!!! IDŐZTÉS ÉRZÉKENY
+				nop
+				halt				; képernyő alján vagyunk
+				di
+				
+				ld	a,0c3h			;a program saját megszakításának beállítása
+				ld	(0038h),a
+				ld	hl,irq1
+				ld	(0039h),hl
+				
+				call	cursor_video_00
+				
+				xor	a
+				ld	(frames+1),a		;VSYNC változó törlése
+				
+				ei
+				
+				halt
+				
+				ret
+				
+	set_up_vars		
+				ld	e,00h
+				srl	a
+				rr	e
+				rra
+				rr	e
+				ld	d,a			;de: skiphgt*40h
+				ld	l,00h
+				ld	h,l
+				ld	(vidpos1+1),hl		;0000h                      ;videó memória átállítása a HUD terület kezdetére
+				srl	b
+				rr	l
+				ld	h,b			;hl: scrhgt*80h
+				ld	b,c
+				ld	c,00h
+				srl	b
+				rr	c			;bc: hudhgt*80h
+				ex	de,hl
+				push	hl
+				add	hl,bc
+				ld	(vid_pos),hl		;hudhgt*80h+skiphgt*40h     ;videó memória átállítása a scroll terület kezdetére
+;				ld	hl,10000h-06h
+				ld	hl,10000h-06h-28	;-24h-22h   ;ez került bele
+				add	hl,bc
+				ld	(cur_pos),hl		;hudhgt*80h-6               ; cursor pozíció, IRQ2 pozícionálása
+				ld	(irq2add+1),hl		;hudhgt*80h-06h
+				pop	hl
+				ex	de,hl
+				push	hl
+				add	hl,de
+				dec	hl
+				ld	(cur_ps2),hl		;scrhgt*80h-01h+skiphgt*40h ; cursor pozíció, IRQ3 pozícionálása
+				pop	hl
+				sbc	hl,bc			;bc: hudhgt*80h
+				dec	hl
+				ld	(cps2add+1),hl		;scrlhgt*80h-01h
+				
+				ld	a,(screenHeight)	; [sv_scrhgt]
+				ld	b,a			;scrhgt
+				ld	de,(sv_skiphgt)
+				ld	a,d			;hudhgt
+				ld	(vhidhgt+02h),a		;ixl,hudhgt
+				add	a,a
+				add	a,scraddr/256
+				add	a,e			;skiphgt
+				ld	h,a
+				add	a,08h
+				ld	(chkHUD+1),a		;scraddr/256+(hudhgt*2+skiphgt*1)+08h
+				ld	l,00h
+				ld	(vidadrl+1),hl		;a képernyő bal széle
+				ld	l,3fh
+				ld	(vidadrr+1),hl		;scraddr+hudhgt*200h+skiphgt*40h*4+3fh    ;a képernyő jobb széle
+				ld	a,l
+				ld	(split_x+1),a
+				ld	a,b			;scrhgt
+				sub	d			;hudhgt
+				ld	c,a			;scrlhgt
+				add	a,24h
+				sub	d			;hudhgt
+				ld	(r7val2),a		;24h+scrlhgt-hudhgt         ; R7: kép függőleges pozícionálása
+				ld	a,c
+				ld	(vscrlhg+2),a		;ixl,scrlhgt              ;scroll terület magassága
+				add	a,a			;scrlhgt*2
+				ld	(r6val1),a		;scrlhgt*2                  ; R6: HUD megjelenített magassága
+;        ld      (r6val2),a      ;scrlhgt*2                  ; R6: Sroll megjelenített magassága
+;				ld	(vscrlhg+2),a		;ixl,scrlhgt*2              ;scroll terület magassága
+				
+;*				add	a,a
+;*				add	a,a
+;*				ld	(vscrlh1+2),a		;ixl,scrlhgt*2*4
+				
+				ld	a,d			;hudhgt
+				add	a,a
+				ld	d,a
+				dec	a
+				ld	(r4val1),a		;hudhgt*2-01h               ; R4: HUD teljes magassága-1
+				ld	a,4eh
+				sub	d
+				dec	a
+				ld	(r4val2),a		;4eh-hudhgt*2-01h           ; R4: teljes képmagasság
+				ld	hl,scraddr		;HUD aktuális címe
+				ld	(hudold+1),hl
+;*				xor	a
+;*				ld	(scrlend),a
+				
+				ld	a,(HudHeight)
+				ld	b,a
+				ld	a,(screenHeight)
+				sub	b
+				add	a,a
+				add	a,a
+				add	a,a
+				dec	a
+				ld	(ClipYLimit),a
+				
+	qScLoadScrollEngine	ret
+				
+	cursor_video_00		
+				ld	bc,0071h
+				ld	a,0fh			; kovetkezo megszakitas cim a 6845-be
+				out	(70h),a			; CURSOR LOW address
+				out	(c),b			; cursor cim also
+				dec	a
+				out	(70h),a			; CURSOR HIGH address
+				out	(c),b			; cursor cim felso
+				
+				dec	a			; video address low
+				out	(70h),a
+				out	(c),b			; cursor cim also
+				dec	a			; video address high
+				out	(70h),a
+				out	(c),b
+				ret
+				
+	ClipYLimit		dw	0
+				
+	CRTC_Table1						; [crtc1]
+	r6val1			db	00h			;scrhgt*2               ; R6: HUD megjelenített magassága
+	r4val1			db	00h			;hudhgt*2-01h           ; R4: HUD teljes magassága-1
+				db	00h			;                       ; R5: nincs kiegészítő scanline
+	vid_pos			dw	0000h			;hudhgt*80h+skiphgt*40h ;videó memória átállítása a scroll terület kezdetére
+	cur_pos			dw	0000h			;hudhgt*80h-6           ; cursor pozíció, IRQ2 pozícionálása
+				db	07fh			;                       ; R7: 255   -> disable VSYNC
+				
+	CRTC_Table2						; [crtc2]
+	r4val2			db	00h			;4eh-hudhgt*2-01h       ; R4: teljes képmagasság
+				db	02h			;                       ; R5: 2 kiegészítő scanline
+	vid_ps1			dw	0000h			;0000h                  ;videó memória átállítása a HUD terület kezdetére
+	cur_ps2			dw	0000h			;scrhgt*80h-01h+skiphgt*40h ; cursor pozíció, IRQ3 pozícionálása
+	r7val2			db	00h			;24h+scrlhgt-hudhgt     ; R7: kép függőleges pozícionálása
+				
+				
+	irq0			out	(7),a			; csak a SPLIT konfiguráció inicializáláshoz használjuk az első VSYNC-hez
+				ei
+				ret
+				
+	irq1			push	af			;HUD terület CRTC , a Scroll terület videó címének, és a következő megszakítás helyének beállítása
+				push	bc
+				push	hl
+				
+				ld	hl,CRTC_Table1
+				ld	c,71h
+				ld	a,06h			;R6 Vert disp chr number
+				out	(70h),a
+				outi
+				ld	a,04h			;R4 Vert total Line chr No
+				out	(70h),a
+				outi
+				inc	a			;R5 Vert raster adjust
+				out	(70h),a
+				outi
+				
+				ld	a,0dh			; video memória kezdőcím low byte
+				out	(70h),a
+				outi
+				dec	a			; video memória kezdőcím high byte
+				out	(70h),a
+				outi
+				
+        ; Beállítjuk a táblázat első word-jéből a cursor pozíciót a kovetkező raster megszakítás pozícionálásához
+				ld	a,0fh			; kovetkezo megszakitas cim a 6845-be
+				out	(70h),a			; CURSOR LOW address
+				outi				; cursor cim also
+				dec	a
+				out	(70h),a			; CURSOR HI address
+				outi				; cursor cim felső
+				
+				ld	a,07h
+				out	(70h),a			;R7 disable vsync
+				outi
+				
+	vidpos1			ld	hl,0000h		;a HUD terület aktuális videócíme
+				ld	(vid_ps1),hl		;a CRTC frissítő táblában eltároljuk
+				
+				ld	hl,irq2			;következő megszakításkor IRQ2 lesz végrehajtva
+	endirq			ld	(0039h),hl
+				pop	hl
+				pop	bc
+				pop	af
+				out	(07h),a			;interrupt torlese
+				ei
+				ret
+				
+	irq2			push	af			;16 szín módra váltás, Scroll terület CRTC, és HUD videócím beállítása, és megszakítás a képvégére helyezése
+				push	bc
+				push	hl
+	ScrollGfxMode		ld	a,02h			; [hud1end]
+				out	(06h),a
+				
+	scrcol1			ld	a,04h			;ez került bele scrcolx-eket kell kívülről majd beállítani
+				out	(61h),a			;ez került bele
+	scrcol2			ld	a,05h			;ez került bele
+				out	(62h),a			;ez került bele
+	scrcol3			ld	a,14h			;ez került bele
+				out	(63h),a			;ez került bele
+				
+				ld	hl,CRTC_Table2
+				ld	c,71h
+				ld	a,04h			;R4 Vert total Line chr No
+				out	(70h),a
+				outi
+				inc	a			;R5 Vert raster adjust
+				out	(70h),a
+				outi
+				
+				ld	a,0dh			; video memória kezdőcím low byte
+				out	(70h),a
+				outi
+				dec	a			; video memória kezdőcím high byte
+				out	(70h),a
+				outi
+				
+        ; Beállítjuk a táblázat első word-jéből a cursor pozíciót a kovetkező raster megszakítás pozícionálásához
+				ld	a,0fh			; kovetkezo megszakitas cim a 6845-be
+				out	(70h),a			; CURSOR LOW address
+				outi				; cursor cim also
+				dec	a
+				out	(70h),a			; CURSOR HI address
+				outi				; cursor cim felső
+				
+				ld	a,07h
+				out	(70h),a			;R7 disable vsync
+				outi
+				
+				ld	hl,irq3
+				jr	endirq
+				
+	irq3			push	af			;4 szín módra váltás, és a megszakítás HUD elejére helyezése
+				push	bc
+				push	hl
+				
+	frames			ld	a,0
+				inc	a
+				ld	(frames+1),a		;VSYNC változó növelése
+				
+				ld	hl,(vid_ps1)		;IRQ1 cursor pozíciójának beállítása
+				ld	c,71h
+				ld	a,0fh			; kovetkezo megszakitas cim a 6845-be
+				out	(70h),a			; CURSOR LOW address
+				out	(c),l
+				dec	a
+				out	(70h),a			; CURSOR high address
+				out	(c),h
+	irq2add			ld	bc,0000h		;hudhgt*80h-06h
+				add	hl,bc
+				ld	(cur_pos),hl		;IRQ2 cursor pozíciójának kiszámolása
+	HudGfxMode		ld	a,01h
+				out	(06h),a			;4 szín mód
+				
+	hudcol1			ld	a,15h			;ez került bele hudcolx-eket kell kívülről majd beállítani
+				out	(61h),a			;ez került bele
+	hudcol2			ld	a,15h			;ez került bele
+				out	(62h),a			;ez került bele
+	hudcol3			ld	a,01h			;ez került bele
+				out	(63h),a			;ez került bele
+				
+				
+				#ifdef	INTINC
+				ld	HL,(INTINC)		; Timer léptetése
+				inc	HL
+				ld	(INTINC),HL
+				#else
+				ld	HL,($0b1d)		; Timer léptetése
+				inc	HL
+				ld	($0b1d),HL
+				#endif
+				
+				ld	hl,irq1
+				jp	endirq
+				
+				endp
+				
+				
+;------------------------------------------------------------		
+	qScSetScrollCtrlFlag	
+				ld	(scroll_left_scr+1),a
+				ret
+		
+	qScScrollLeft		
+				call	@LeftScrollProc
+				ld	a,$90
+				ld	(3),a
+				out	(2),a			; U0,U1,VID,U3
+				call	DrawColumnBuffer	;scroll buffer videómemóriába másolása
+				call	check_hud_relocate	;HUD relokáció ellenőrzés, és relokáció, ha elértük a meghatározott videócímet
+				ld	a,$b0
+				ld	(3),a
+				out	(2),a			; U0,U1,U2,U3
+				ret
+	scroll_left_scr		
+				ld	a,1			; scroll vezérlő flag. A legalsó bit törlésével teljesen ki lehet kapcsolni a scroll-t. Az 1. bitet az ScUpdateScrollLeft állítja, és a render végén törlődik
+				and	3
+				cp	3
+				ret	nz
+	
+				call	@LeftScrollProc
+				call	DrawColumnBuffer	;scroll buffer videómemóriába másolása
+				;call	check_hud_relocate	;HUD relokáció ellenőrzés, és relokáció, ha elértük a meghatározott videócímet
+				
+				ld	a,(scroll_left_scr+1)
+				and	1
+				ld	(scroll_left_scr+1),a
+
+				ret
+	@LeftScrollProc		
+				ld	hl,(vid_pos)		;scroll CRTC display address
+				inc	hl			;növeljük a scroll CRTC display address-t
+				res	4,h			;0000h-0fffh között mozoghat
+				ld	(vid_pos),hl
+;        ld      (cur_pos),hl
+	cps2add			ld	bc,0000h		;scrlhgt*80h-01h
+				add	hl,bc			;az IRQ2 cursor pozíciójának számítása (scroll terület vége)
+;        res     4,h
+				ld	(cur_ps2),hl
+				
+				call	CalcLeftScroll
+				ld	(split_x+1),a
+				ld	(vidadrl+1),de		;eltároljuk a scroll új videócímét
+				ld	(vidadrr+1),hl		;eltároljuk a scroll új videócímét
+				ret
+				
+				; Visszaadja 'A'-ban az új split_x értékét, 'DE'-ben az új VidAddrL-t, 'HL'-ben a pedig a VidAddrR-t
+	CalcLeftScroll		
+	split_x			ld	a,00h
+	vidadrl			ld	hl,0000h
+				dec	a
+				and	3fh
+				inc	l
+				bit	6,l
+				jr	z,vadrlok
+				ld	l,00h
+				inc	h
+				res	6,h			;a cím 8000h-0bfffh tartományon belül tartása
+				set	7,h
+	vadrlok			
+				ex	de,hl
+				
+	vidadrr			ld	hl,0000h		;scraddr+hudhgt*200h+skiphgt*40h*4+3fh    ;a képernyő jobb széle
+				inc	l			;növeljük az értéket, ide kerül majd a bescrollozandó oszlop
+				bit	6,l
+				jr	z,vaddrok
+				ld	l,00h			;ha elértük a pixelsor szélét, akkor új CRTC karaktersorra ugrás
+				inc	h
+				res	6,h			;a cím 8000h-0bfffh tartományon belül tartása
+				set	7,h
+	vaddrok			
+				ret
+				endp
+				
+;    if scroll = 1
+				
+	DrawColumnBuffer	
+;*	vscrlhg			ld	iyl,000h		;scrlhgt*2   ;scroll terület magassága
+;*				
+;*				ld	bc,0040h		; A képernyő sor mérete byte-okban
+;*				ld	de,ColumnBuffer		;scroll buffer címe [colbuff]
+;*				
+;*	@loop1			
+;*				ld	a,(de)			;scroll buffer
+;*				inc	de
+;*				ld	(hl),a			;videó memória
+;*				add	hl,bc
+;*				ld	a,(de)
+;*				inc	de
+;*				ld	(hl),a
+;*				add	hl,bc
+;*				ld	a,(de)
+;*				inc	de
+;*				ld	(hl),a
+;*				add	hl,bc
+;*				ld	a,(de)
+;*				inc	de
+;*				ld	(hl),a
+;*				add	hl,bc
+;*				
+;*				res	6,h			;videó cím 8000h-0bfffh között tartása
+;*				set	7,h
+;*				dec	iyl
+;*				jr	nz,@loop1
+;*				
+;*				ret
+				
+	vscrlhg			ld	bc,0040h		;scrlhgt*2   ;scroll terület magassága; A képernyő sor mérete byte-okban
+				ld	(spsave+1),sp
+				ld	sp,ColumnBuffer		;scroll buffer címe [colbuff]
+				ld	a,l
+	@loop1			pop	de
+				ld	(hl),e
+				add	a,c
+				ld	l,a
+				ld	(hl),d
+				add	a,c
+				ld	l,a
+				pop	de
+				ld	(hl),e
+				add	a,c
+				ld	l,a
+				ld	(hl),d
+				add	a,c
+				ld	l,a
+				inc	h
+				res	6,h
+				pop	de
+				ld	(hl),e
+				add	a,c
+				ld	l,a
+				ld	(hl),d
+				add	a,c
+				ld	l,a
+				pop	de
+				ld	(hl),e
+				add	a,c
+				ld	l,a
+				ld	(hl),d
+				add	a,c
+				ld	l,a
+				inc	h
+				res	6,h
+				djnz	@loop1
+	spsave			ld	sp,0000h
+				
+				ret
+				endp
+				
+	check_hud_relocate	
+				ld	hl,(vidadrr+1)		;a képernyő jobb széle
+;        ld      bc,10000h-40h
+;        add     hl,bc
+				ld	a,l
+				cp	03fh			;elértük a pixelsor szélét?
+				ret	nz			;visszatérés, ha nem
+				ld	a,h			;elértük a scroll cím +800h-t
+	chkHUD			cp	000h			;scraddr/256+(hudhgt*2+skiphgt*1)+08h
+				ret	nz			;visszatérés, ha nem
+				ld	a,(chkHUD+1)		;az ellenőrzési érték növelése 8-cal (0800h)
+				add	a,08h
+				and	3fh
+				or	scraddr/100h		;biztosítjuk, hogy 8000h-0bfffh között maradjon a cím
+				ld	(chkHUD+1),a
+;        ld      a,h
+;        sub     hudhgt*2+skiphgt*1
+;        ld      d,a
+;        set     7,d
+;        res     4,d
+;        ld      e,00h
+	hudold			ld	hl,scraddr		;HUD aktuális címe
+				ld	a,h
+				add	a,08h
+				and	3fh
+				or	scraddr/100h		;biztosítjuk, hogy 8000h-0bfffh között maradjon a cím
+				ld	(hudold+2),a		;HUD cél címe
+				ld	d,a
+				ld	e,l
+				call	copy_HUD
+				
+				ld	a,(vidpos1+2)
+				add	a,02h
+				and	0fh
+				ld	(vidpos1+2),a
+				ret
+				
+	copy_HUD		
+;*				ld	a,$90
+;*				out	(2),a
+				
+				ld	a,$90
+				ld	(3),a
+				out	(2),a
+
+	vhidhgt			ld	ixl,00h			;hudhgt
+	cophudf			ld	bc,200h			;HUD átmásolása
+	copyhud			
+;;    rept 64
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;				ldi
+;;    endm
+				call	FastLdir		;ez került bele
+				jp	pe,copyhud
+				ld	a,d
+				and	03fh
+				or	scraddr/100h
+				ld	d,a
+				ld	a,h
+				and	03fh
+				or	scraddr/100h
+				ld	h,a
+				dec	ixl
+				jp	nz,cophudf
+				
+;*				ld	a,$b0
+;*				out	(2),a
+				ret
+				
+	qScSetScrollSpeed		
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl			; speed
+				push	hl
+				push	bc
+				
+				ld	a,l
+				#endif
+
+	init_scroll_speed	
+				ld	(waitval+1),a
+				ret
+				
+	qScSyncronize		
+	scroll_speed		
+	waitval			ld	l,00h
+				ld	a,(frames+1)
+				cp	l
+				jr	c,scrspd1
+				ld	a,l
+				dec	a
+				ld	(frames+1),a
+	scrspd1			ld	a,(frames+1)
+				cp	l
+				jr	c,scrspd1		;scrspd1
+				xor	a
+				ld	(frames+1),a
+				ret
+				
+				
+;				jp	scroll_speed
+				
+				
+				
+	clearHUD						;a: color
+				ld	(@fillcol+1),a
+				ld	a,$90			; U0,U1,VID,U3
+				out	(2),a
+				ld	e,00h
+				ld	hl,(hudold+1)
+				ld	a,(HudHeight)
+				jr	@clrscr
+	clearScroll						;a: color
+				ld	(@fillcol+1),a
+				ld	a,$90			; U0,U1,VID,U3
+				out	(2),a
+				ld	e,01h
+				ld	hl,(vidadrl+1)
+				ld	l,00h
+				ld	a,(screenHeight)
+	@clrscr			or	a
+				ret	z
+				add	a,a
+				add	a,e
+	@fillcol		ld	(hl),00h
+				ld	e,l
+				ld	d,h
+				inc	de
+				ld	bc,00ffh
+				ldir
+				inc	hl
+				res	6,h
+				dec	a
+				jr	nz,@fillcol
+				ld	a,$B0			; U0,U1,U2,U3
+				out	(2),a
+				ret
+				endp
+;#end				
+	;}
+				
+;alnk: qScGetColumnBuffer				
+;hun: Visszaadja a 'ColumnBuffer' kezdőcímét.|A 'ColumnBuffer' egy 256 elemű byte tömb. Fizikai kép - video RAM specifikus - adatokat tartalmaz, ez a tömb lesz a képernyő jobb oldalára másolva.
+;use: {char *} columbBuffer = ScGetColumnBuffer();
+;aut: Doberdo Brothers
+				
+	qScGetColumnBuffer	
+				ld	hl,ColumnBuffer
+				ret
+;#end				
+		
+;alnk: qScSetSplitGfxMode @ SCROLL_ENGINE
+;hun: Megnyitott split-screen-en beállítja a megadott split régió grafikus módját.||Paraméterek:|`splitRegio:`Meghatározza, hogy melyik régióra vonatkozik a beállítás. 0: HUD, 1: scroll terület|`gfxMode:``1: 4 színű mód, 2: 16 színű mód.
+;use: ScSetSplitGfxMode(char splitRegio, char gfxMode);
+;aut: Doberdo Brothers
+	;{	qScSetSplitGfxMode
+				#ifdef	SMALL_C
+	qScSetSplitGfxMode	
+				pop	bc
+				pop	de			; GfxMode
+				pop	hl			; scrollRegio
+				push	hl
+				push	de
+				push	bc
+				
+				ld	a,l			; 'A' = regio
+				#endif
+				#ifdef	FAST_C
+	@Regio			.db	0
+	qScSetSplitGfxMode	
+				ld	e,a			; 'E' = gfx mode
+				ld	a,(@Regio)
+				#endif
+				
+				; 'A' = regio (0..1), 'E' = gfxMode
+				ld	hl,HudGfxMode+1
+				or	a
+				jr	z,@SetMode
+				ld	hl,ScrollGfxMode+1
+	@SetMode		ld	(hl),e
+				ret
+				endp
+;#end				
+	;}
+				
+				
+;alnk: qScSetSplitPalette @ SCROLL_ENGINE
+;hun: Megnyitott split-screen-en beállítja a megadott split régió palettaszíneit.||A 0. paletta színe nem állítható külön.|Paraméterek:|`splitRegio:`Meghatározza, hogy melyik régióra vonatkozik a beállítás. 0: HUD, 1: scroll terület|`color1:``1-es palettaszín
+;hun: `color2:``2-es palettaszín|`color3:``3-es palettaszín
+;use: ScSetSplitPalette(char splitRegio, char color1, char color2, char color3);
+;aut: Doberdo Brothers
+	;{	qScSetSplitPalette
+				#ifdef	SMALL_C
+	qScSetSplitPalette	
+				pop	bc
+				ld	hl,0
+				add	hl,sp
+				push	bc
+				
+				ld	e,(hl)			; color3
+				inc	hl
+				inc	hl
+
+				ld	c,(hl)			; color2
+				inc	hl
+				inc	hl
+
+				ld	b,(hl)			; color1
+				inc	hl
+				inc	hl
+				
+				ld	a,(hl)			; regio
+				
+				ld	hl,hudcol1+1
+				or	a
+				jr	z,@SetColors
+				ld	hl,scrcol1+1
+	@SetColors		
+				ld	(hl),b
+				inc	hl
+				inc	hl
+				inc	hl
+				inc	hl
+				
+				ld	(hl),c
+				inc	hl
+				inc	hl
+				inc	hl
+				inc	hl
+
+				ld	(hl),e
+				
+				ret
+				endp
+				#endif
+				
+				#ifdef	FAST_C
+	@color2			.db	0
+	@color1			.db	0
+	@Regio			.db	0
+	qScSetSplitPalette	
+				ld	e,a			; 'E' = color3
+				ld	a,(@Regio)
+				ld	hl,hudcol1+1
+				or	a
+				jr	z,@SetColors
+				ld	hl,scrcol1+1
+	@SetColors		
+				ld	bc,(@color2)		; 'B' = color1, 'C' = color2
+				
+				ld	(hl),b
+				inc	hl
+				inc	hl
+				inc	hl
+				inc	hl
+				
+				ld	(hl),c
+				inc	hl
+				inc	hl
+				inc	hl
+				inc	hl
+
+				ld	(hl),e
+				ret
+				endp
+				#endif
+;#end				
+	;}
+
+				
+;alnk: qScCloseScreen @ SCROLL_ENGINE
+;hun: Lezárja a már megnyitott képernyőt.||Az ScOpenSplitScreen vagy az ScOpenNormalScreen által megnyitott megszakítás rendszert és a CRTC-t reseteli.|A képernyőt nem törli.
+;use: ScCloseScreen();
+;aut: Doberdo Brothers
+				
+	;{	qScCloseScreen
+	qScCloseScreen		
+				di
+				
+				call	CRTC_Reset
+				
+				ld	a,(IrqSave)
+				ld	($38),a
+				ld	hl,(IrqSave2)
+				ld	($39),hl
+				ei
+				ret
+;#end				
+	;}
+				
+				
+;alnk: qScOpenNormalScreen @ SCROLL_ENGINE
+;hun: Megnyit egy normál álló képernyőt.||
+;hun: `Paraméterek:|``gfxMode:``Értéke 1 ha 4 színű képernyőt szeretnénk nyitni, 2, ha 16 színűt.|``screenHeight:`A teljes kép magassága karakterekben. Értéke: 0..27  (Egy karakter 8 sor magas)
+;use: ScOpenNormalScreen(unsigned char gfxMode, unsigned char screenHeight);
+;aut: Doberdo Brothers
+				
+	;{	qScOpenNormalScreen			
+	@gfxMode		db	0
+	qScOpenNormalScreen	
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl			; 'HL' = screenHeight
+				pop	de			; 'DE' = gfxMode
+				push	de
+				push	hl
+				push	bc
+				
+				ld	d,e			; 'D' = gfxMode
+				#else
+				ld	l,a			; 'L' = screenHeight
+				ld	a,(@gfxMode)
+				ld	d,a
+				#endif
+				
+				xor	a
+				ld	(qScreenMode),a
+				
+				halt
+				ld	bc,1000
+	@sleep			
+				dec	bc
+				ld	a,b
+				or	c
+				jr	nz,@sleep
+
+
+				di				
+				ld	a,(Port6_Mask)		; Grafikus mód beállítása
+				and	$fc
+				or	d
+				out	(6),a
+				
+				push	hl
+				call	CRTC_Reset
+				pop	hl
+				
+				ld	a,6
+				out	($70),a
+				
+				ld	a,l			; 'A' = magasság (karakterben!)
+				add	a,a			; 'A' = magasság * 8 / 4
+				out	($71),a
+				
+				ld	b,a			; 'B' = magasság * 8 / 4
+				
+				ld	a,7
+				out	($70),a
+				
+				ld	a,60			; CRTC_6_DEFAULT
+				sub	b
+				sra	a
+				ld	b,a
+				ld	a,66			; CRTC_7_DEFAULT
+				sub	b
+				out	($71),a
+				
+				ld	l,b
+				ld	h,0
+				
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				
+				ld	bc,63
+				add	hl,bc
+				
+				ld	a,14
+				out	($70),a
+				
+				ld	a,h
+				out	($71),a
+				
+				ld	a,15
+				out	($70),a
+				
+				ld	a,l
+				out	($71),a
+				
+				ld	a,d
+				ld	bc,qColorTable4
+				cp	1
+				jr	z,@ColTableOk
+				ld	bc,qColorTable16
+	@ColTableOk		ld	(ColorTable),bc
+				ei
+				ret
+				endp
+;#end				
+		;}
+				
+
+				
+;alnk: qScClearHUD @ SCROLL_ENGINE !				
+;hun: A HUD területet az adott színre festi.||
+;eng: The HUD area is painted in the specified color.||
+;use: ScClearHUD(unsigned char color);
+;aut: Persa Noel
+				
+	;{	qScClearHUD
+	qScClearHUD		
+				#ifdef	SMALL_C
+				pop	hl
+				pop	bc			; 'BC' = color
+				
+				push	bc
+				push	hl
+				ld	a,c
+				#endif
+				jp	clearHUD
+				
+;#end
+	;}
+				
+;alnk: qScClearScroll @ SCROLL_ENGINE !				
+;hun: A scroll területet az adott színre festi.||
+;eng: The scroll area is painted in the specified color.||
+;use: ScClearScroll(unsigned char color);
+;aut: Persa Noel
+				
+	;{	qScClearScroll
+	qScClearScroll		
+				#ifdef	SMALL_C
+				pop	hl
+				pop	bc			; 'BC' = color
+				
+				push	bc
+				push	hl
+				ld	a,c
+				#endif
+				jp	clearScroll
+				
+;#end
+	;}
+				
+				
+				
+				
+	;{	qScResetGameObj				
+;alnk: qScResetGameObj @ SCROLL_ENGINE
+;hun: Alap állapotba hozza a megadott GameObject-et.||
+;use: ScResetGameObj(struct SGOBJ *sgObj);
+				
+	qScResetGameObj		
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl			; 'HL' = GameObject
+				
+				push	hl
+				push	bc
+				#endif
+				
+				push	hl
+				pop	ix
+	ResetGobj		
+				push	ix
+				pop	hl
+				
+				xor	a
+				ld	b,sizeof(SGOBJ)
+	@Inner			
+				ld	(hl),a
+				inc	hl
+				djnz	@Inner
+				
+				ld	a,127
+				ld	(ix+SGOBJ.X),a
+				ret
+				endp
+	;}				
+				
+				
+				
+;alnk: qScGetSpriteAddr alias SC_GET_SPRITE_ADDR	
+;hun: Visszaadja a kiválasztott sprite fizikai címét||Paraméterben a sprite atlasz beli indexét kell megadni.|A legelső sprite indexe 0.
+;eng: Returns the physical address of the selected sprite||Parameter must be the atlas index of the sprite.|The index of the first sprite is 0.
+;use: {char *}spriteAddr = ScGetSpriteAddr(int sprIndex);
+;aut: Doberdo Brothers				
+				
+;alnk: GetSpriteDim alias SC_GET_SPRITE_ADDR
+				
+;alnk: SC_GET_SPRITE_ADDR
+		;{	GetSpriteDim
+		;	Input:
+		;		'HL' = sprite index
+		;	Output:
+		;		'A' = szélesség (byte-okban)
+		;		'B' = magasság
+		;		'HL' = a sprite RAW címe (A sprite adatok legelejére mutat!)
+				
+	qScGetSpriteAddr	
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl			; 'HL' = SprInd
+				push	hl
+				push	bc
+				#endif
+				
+	GetSpriteAddr		
+				ld	(@SprInd+1),hl
+				ld	hl,(qGfxBaseAddress)	; Ez változó hivatkozás lesz!
+				ld	e,(hl)
+				inc	hl
+				ld	d,(hl)
+				dec	hl
+				add	hl,de			; 'HL' most a SpriteCount címkére mutat
+				
+				ld	e,(hl)			; 'DE' = Sprite-ok száma
+				inc	hl
+				ld	d,(hl)
+				inc	hl			; 'HL' a SpriteIndexArray-ra mutat
+				ld	b,h			; A SpriteIndexArray elmentése 'BC'-be
+				ld	c,l
+				add	hl,de			; 'DE'-t kétszer adjuk hozzá a bázis címhez, mert a sprite index array 2 byte-os adatokból áll
+				add	hl,de			; 'HL' = SpriteBaseAddr
+				push	hl			; SpriteBaseAddr elmentése
+				
+				ld	e,c			; 'DE' = SpriteIndexArray
+				ld	d,b
+	@SprInd			ld	hl,0			; 'HL' = sprite index
+				add	hl,hl			; Mivel az offset tábla 2 byte-os, ezért 'HL'-t szorozzuk kettővel
+				add	hl,de			; 'HL' = (sprite index * 2) + offset tábla eleje
+				ld	e,(hl)			; 'DE'-be beolvassuk a 'HL' által mutatott dupla byte-ot
+				inc	hl
+				ld	d,(hl)
+				pop	hl			; 'HL' = SpriteBaseAddr
+				add	hl,de			; 'HL' = sprite atlasz eleje + offset, azaz 'HL' most már az adott sprite első byte-jára mutat
+				ret
+				
+	GetSpriteDim		
+				call	GetSpriteAddr
+				ld	a,(hl)			; Most már csak be kell tenni a spriteterület első 2 byte-ját (szélesség,magasság) a megfelelő regiszterekbe
+				inc	hl
+				ld	b,(hl)
+				dec	hl
+				ret
+				
+		;	Input:
+		;		'HL' = sprite index
+		;	Output:
+		;		'A' = szélesség (byte-okban)
+		;		'B' = magasság
+		;		'HL' = a sprite grafika RAW címe
+	GetSpriteDimData	
+				call	GetSpriteAddr
+				ld	a,(hl)			; Most már csak be kell tenni a spriteterület első 2 byte-ját (szélesség,magasság) a megfelelő regiszterekbe
+				inc	hl
+				ld	b,(hl)
+				inc	hl
+				ret
+				endp
+;#end		
+		;}
+				
+				
+;alnk: qScGetSpriteNumber
+;hun: Visszaadja a hány sprite-ot tartalmaz a sprite atlasz.||
+;eng: Returns how many sprites are contained in the sprite atlas.||
+;use: {int} spriteAddr = ScGetSpriteNumber();
+;aut: Doberdo Brothers				
+				
+	;{	qScGetSpriteNumber
+qScGetSpriteNumber				
+				ld	hl,(qGfxBaseAddress)	; Ez változó hivatkozás lesz!
+				ld	e,(hl)
+				inc	hl
+				ld	d,(hl)
+				dec	hl
+				add	hl,de			; 'HL' most a SpriteCount címkére mutat
+				ld	e,(hl)
+				inc	hl
+				ld	d,(hl)			; 'DE' a sprite-ok száma
+				ex	de,hl
+				ret
+;#end		
+	;}
+				
+;alnk: qScIsSpriteDataMasked
+;hun: Visszaadja, hogy a megadott sprite a sprite atlaszban maszkolással van-e tárolva?||ScInitGameLib után hívandó!
+;eng: Returns whether the specified sprite is stored in the sprite atlas with masking.||Must be called after ScInitGameLib!
+;use: {int} masked = ScIsSpriteDataMasked(int sprIndex);
+;aut: Doberdo Brothers				
+				
+	;{	qScIsSpriteDataMasked			
+	qScIsSpriteDataMasked	
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl			; 'HL' = SprInd
+				push	hl
+				push	bc
+				#endif
+	IsSpriteDataMasked	
+				ld	(@sprInd+1),hl
+
+				ld	hl,(qGfxBaseAddress)	; Ez változó hivatkozás lesz!
+				ld	e,(hl)
+				inc	hl
+				ld	d,(hl)			; 'DE' az eltolás az 'SpriteCount'-ig
+				inc	hl
+				
+				ld	c,(hl)
+				inc	hl
+				ld	b,(hl)			; 'BC' az eltolás a 'SceneCount'-ig. Az utolsó sprite.nak ez lesz a végcíme
+				dec	hl
+				dec	hl
+				dec	hl			; 'HL' a bázis cím
+
+				add	hl,de			; 'HL' most a 'SpriteCount'-ra mutat
+				ld	e,(hl)
+				inc	hl
+				ld	d,(hl)			; 'DE' a sprite-ok száma
+				inc	hl			; 'HL' a 'SpriteIndexArray'-ra mutat
+				
+				dec	de
+				ld	(@sprNum+1),de		; 'DE' az utcsó sprite indexe
+				inc	de
+				
+				push	hl
+				add	hl,de
+				add	hl,de
+				ld	(@sprBaseAddr+1),hl
+				pop	hl
+				
+	@sprInd			ld	de,0
+				add	hl,de
+				add	hl,de			; 'HL' a kiválasztott sprite címe a 'SpriteIndexArray' táblában
+				
+				ld	e,(hl)
+				inc	hl
+				ld	d,(hl)			; 'DE' az lekérdezendő sprite offset értéke
+				inc	hl
+				
+				ld	(@offset1+1),de
+				
+				ld	e,(hl)
+				inc	hl
+				ld	d,(hl)			; 'DE' az lekérdezendőt követő sprite offset értéke
+				
+				ld	(@offset2+1),de
+				
+	@sprNum			ld	hl,0			; 'HL' az utolsó sprite indexe
+				ld	de,(@sprInd+1)		; 'DE' a lekérdezendő sprite indexe
+				or	a
+				sbc	hl,de
+				jr	nz,@offsetsOk
+				
+				; 'BC' = eltolás a scene count-ig
+				ld	hl,(qGfxBaseAddress)
+				add	hl,bc			; 'HL' most a 'SceneCount'-ra mutat
+				ex	de,hl			; 'DE' -> 'SceneCount'
+				
+				ld	hl,(@offset1+1)
+				ld	bc,(@sprBaseAddr+1)
+				add	hl,bc
+				ex	de,hl
+				or	a
+				sbc	hl,de
+				jr	@Ok
+
+	@offsetsOk		
+	@offset2		ld	hl,0
+	@offset1		ld	de,0
+				or	a
+				sbc	hl,de
+				dec	hl
+				dec	hl			; 'HL' = a kiválasztott sprite RAW adatblokkjának hossza
+	@Ok			ex	de,hl			; 'DE' = a kiválasztott sprite RAW adatblokkjának hossza
+				push	de
+				
+	@sprBaseAddr		ld	hl,0
+				ld	bc,(@offset1+1)
+				add	hl,bc			; 'HL' a kiválasztott sprite RAW adatából a szélesség érték-re mutat
+				ld	e,(hl)			; 'E' = szélesség
+				inc	hl
+				ld	h,(hl)			; 'H' = magasság
+				
+				; 'HL' = 'H' * 'E'				
+				ld	d,0
+				ld	l,d
+				ld	b,8
+	@loop			add	hl,hl
+				jr	nc,$+3
+				add	hl,de
+				djnz	@loop
+				
+				pop	de			; 'DE' = RAW adat hossz
+				or	a
+				sbc	hl,de
+				
+				ld	hl,0
+				ret	z
+				inc	l
+				ret
+				endp
+;#end
+	;}				
+				
+				
+;alnk: qScBuildIsSpriteMaskedArray @ qScIsSpriteDataMasked,qScGetSpriteNumber
+;hun: Visszaadja, hogy a megadott sprite a sprite atlaszban maszkolással van-e tárolva?||ScInitGameLib után hívandó!
+;eng: Returns whether the specified sprite is stored in the sprite atlas with masking.||Must be called after ScInitGameLib!
+;use: ScBuildIsSpriteMaskedArray(char *array);
+;aut: Doberdo Brothers				
+				
+	;{	qScBuildIsSpriteMaskedArray
+	qScBuildIsSpriteMaskedArray	
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl			; 'HL' = SprInd
+				push	hl
+				push	bc
+				#endif
+				
+				push	hl
+				call	qScGetSpriteNumber
+				ld	(@sprNum+1),hl
+				pop	de			; 'DE' = array
+				ld	hl,0
+	@loop			
+				push	de
+				push	hl
+				call	IsSpriteDataMasked
+				ld	a,l
+				pop	hl
+				pop	de
+				ld	(de),a
+				inc	de
+				inc	hl
+	@sprNum			ld	bc,0
+				ld	a,l
+				cp	c
+				jr	nz,@loop
+				ld	a,h
+				cp	b
+				jr	nz,@loop
+				ret
+				endp
+;#end
+	;}				
+
+				
+		;{	qScSetSprite				
+;alnk: qScSetSprite @ SC_GET_SPRITE_ADDR
+;hun: Beállítja a megadott SGOBJ elemben a sprite indexét, és inicializálja a sprite-ot||Paraméterek:|`gObj:``Ennek GameObject-nek állítjuk be a sprite paramétereit.|`sprInd:`A sprite sprite-atlaszban értelmezett indexe.
+;hun: `flag:``Egyes bitjei a sprite megjelenítését vezérlik:||````0. bit beállításával lehet bekapcsolni a sprite hátterének mentését.|````1. bit '1'-be állításával maszkolva lehet kirakni a sprite-ot. (Ehhez a sprite-atlaszban úgy kell beállítani, hogy generálódjon maszk is!).
+;hun: ````2. bit '1'-be kapcsolásával az egyébként az atlaszban maszkosra állított sprite felülírósan fog megjelenni. (Ehhez az 1. és 2. bitnek is '1'-nek kell lennie!).
+;eng: Sets the sprite index in the specified SGOBJ element and initializes the sprite||Parameters:|`gObj:``We set the sprite parameters for this GameObject.|`sprInd:`The index of the sprite as interpreted in the sprite atlas.
+;eng: `flag:``Some bits control the display of the sprite:||````Setting bit 0 enables saving the sprite background.|````Setting bit 1 to '1' allows the sprite to be masked. (To do this, the sprite atlas must be set up to generate a mask as well!).
+;eng: ````Setting bit 2 to '1', the sprite, which is otherwise set to masked in the atlas, will appear overriding. (For this, both bits 1 and 2 must be '1'!).		
+;use: ScSetSprite(struct SGOBJ *gObj, int sprInd, char flag);
+;aut: Doberdo Brothers				
+				
+				#ifdef	SMALL_C
+	qScSetSprite		
+				pop	de
+				pop	bc			; 'BC' = masked
+				pop	hl			; 'HL' = sprInd 
+				pop	ix			; 'IX' = SGOBJ
+				push	ix
+				push	hl
+				push	bc
+				push	de
+				
+				ld	a,c			; 'A' = masked
+				#endif
+				
+				#ifdef	FAST_C
+	@sprInd			dw	0
+	@gobj			dw	0
+				
+	qScSetSprite		
+				ld	ix,(@gobj)
+				ld	hl,(@sprInd)
+				#endif
+
+				ld	(ix+SGOBJ.SprInd.l),l
+				ld	(ix+SGOBJ.SprInd.h),h
+				
+				ld	(ix+SGOBJ.Flag),a
+				call	GetSpriteDimData
+				ld	(ix+SGOBJ.SprRawAddr.l),l
+				ld	(ix+SGOBJ.SprRawAddr.h),h
+				ld	(ix+SGOBJ.SprWidth),a
+				ld	(ix+SGOBJ.SprHeight),b
+				
+				ret
+				endp
+		;}
+				
+;alnk: qScInitScene @ SCROLL_ENGINE,qDecompressZx7	
+;hun: Inicializálja a pálya kirajzolást.||
+;eng: Returns the physical address of the selected sprite||Parameter must be the atlas index of the sprite.|The index of the first sprite is 0.
+;use: ScInitScene(unsigned char sceneInd, char *rowIndexTable, char *decompBfr);
+;aut: Doberdo Brothers				
+				
+	TileMapW		dw	0			; TileMap szélessége
+	TileMapH		dw	0			; TileMap magassága
+	TileW			db	0			; Egy tile szélessége (byte)
+	TileH			db	0			; Egy tile magassága
+	TileMapRAW		dw	0			; A pálya adatterületének kezdőcíme. Ebből az adathalmazból lesz a pálya oszloponként kirajzolva
+	SceneEndPtr		dw	0			; Pálya végét jelzi. Akkor van vége a pályának, amikor a qRowCursor eléri
+	qRowCursor		dw	0			; Az aktuálisan kirajzolandó oszlopot mutatja
+				
+	;{	qScInitScene
+				
+				#ifdef	SMALL_C
+	RowIndexTable		.dw	0			; Az oszlop-index tábla eleje. Az egyes oszlopok kezdőcímeit tartalmazza a TileMapRAW bufferben
+				
+	qScInitScene		
+				pop	ix
+				pop	de			; 'DE' = decompBfr
+				pop	hl			; 'HL' = rowIndexTable
+				pop	bc			; 'BC' = sceneInd
+				push	bc
+				push	hl
+				push	de
+				push	ix
+				
+				ld	a,c			; 'A' = sceneInd
+				ld	(RowIndexTable),hl
+				#endif
+				
+				#ifdef	FAST_C
+	@DecompBfr		.dw	0
+	RowIndexTable		.dw	0			; Az oszlop-index tábla eleje. Az egyes oszlopok kezdőcímeit tartalmazza a TileMapRAW bufferben
+	@SceneInd		.db	0
+				
+	qScInitScene		
+				
+				ld	a,(@SceneInd)
+				ld	de,(RowIndexTable)
+				ex	de,hl
+				#endif
+				
+		; 'A' = Scene index
+		; 'DE' ha nem 0, akkor zx7-tel tömörítve
+		; 'HL' az oszlop index tábla kezdete				
+	InitScene		
+				push	hl			; oszlop-index tábla mentése
+				
+				ld	hl,(qGfxBaseAddress)	; Ez változó hivatkozás lesz!
+				push	hl
+				inc	hl
+				inc	hl
+				ld	c,(hl)
+				inc	hl
+				ld	b,(hl)
+				pop	hl
+				add	hl,bc
+				push	de			; A decompBfr mentése
+				ld	e,(hl)			; Scene count
+				inc	hl			; 'HL' most a SceneIndexArray-ra mutat
+				
+				push	hl
+				
+;*				ld	hl,SceneIndexArray
+				add	a,a			; 'A'-t szorozzuk 2-vel, mert az index táblázat egy eleme 2 byte
+				ld	c,a
+				ld	b,0
+				add	hl,bc			; 'HL' most az adott szoba kezdetét mutató táblázat címe
+				
+				ld	c,(hl)			; 'BC'-be tesszük a szoba kezdo címét
+				inc	hl
+				ld	b,(hl)
+				
+;				ld	hl,SceneBaseAddr	; 'HL' a Scene báziscím
+				pop	hl
+				ld	d,0
+				add	hl,de
+				add	hl,de
+				pop	de			; 'DE' most már a decompBfr
+				
+				add	hl,bc			; hozzá adjuk a táblázatból vett eltolás értéket, így 'HL' már a szoba elejére mutat
+				
+				; 'HL' most már az adott scene RAW adataira mutat
+				ld	c,(hl)			; 'DE' a tileMapWidth
+				inc	hl
+				ld	b,(hl)
+				inc	hl
+				ld	(TileMapW),bc
+				
+				
+				ld	c,(hl)			; 'DE' a tileMapHeight
+				inc	hl
+				ld	b,(hl)
+				inc	hl
+				ld	(TileMapH),bc
+				
+				ld	a,(hl)			; 'A' = tile szélesség
+				inc	hl
+				ld	(TileW),a
+				
+				ld	a,(hl)			; 'A' = tile magasság
+				inc	hl
+				ld	(TileH),a
+				
+				ld	(TileMapRAW),hl
+				
+				ld	a,d
+				or	e
+				jr	z,@NoDecompress
+				
+				ld	(TileMapRAW),de
+				
+				call	DecompressZx7
+	@NoDecompress		
+				; Ide érve elkészült az alap paraméterek beállítása akár zx7 tömörített scene adatokból is
+				
+				; Oszlop-index tábla legenerálása				
+				ld	de,(TileMapRAW)
+				pop	iy			; 'DE' a RAW adatok elejére mutat, 'IY' pedig az oszlop-index tábla elejére
+				
+				ld	a,(TileMapH)
+				inc	a
+				neg				; 'A' most a hasonlítási érték a sor dekompresszorhoz
+				ld	(@FlagByteCmp+1),a
+				
+				ld	bc,(TileMapW)
+				
+	@DecompLoop		
+				push	bc			; 'BC' a pálya oszlopainak számo
+				
+				ld	(iy+0),e
+				inc	iy
+				ld	(iy+0),d
+				inc	iy
+				
+				ld	hl,(TileMapH)
+	@DecompLoopRow		
+				ld	a,(de)
+				inc	de
+				ld	bc,1
+				
+	@FlagByteCmp		cp	0
+				jr	c,@t1
+				
+				inc	de
+				neg
+				ld	c,a
+				
+	@t1			or	a
+				sbc	hl,bc
+				ld	a,l
+				or	h
+				jr	nz,@DecompLoopRow
+				
+				pop	bc
+				dec	bc
+				ld	a,b
+				or	c
+				jr	nz,@DecompLoop
+				
+				ld	a,(TileW)
+				ld	hl,DivideByTileW
+				call	GenerateDivRoutine
+				
+				ld	a,(TileH)
+				ld	hl,MulByTileH
+				call	GenerateMulRoutine
+				
+				; Beálljtjuk a számlálót, ami a pálya végéig számol vissza
+				ld	hl,(TileMapW)
+				ld	a,(TileW)
+				srl	a
+	@Inner1			jr	c,@t2
+				add	hl,hl
+				srl	a
+				jr	@Inner1
+	@t2			ld	(SceneEndPtr),hl
+				
+				ld	hl,0
+				ld	(qRowCursor),hl
+				
+				
+				ret
+				endp
+				
+				; Legenerál egy 2 hatványával osztó rutint (bit eltolásokkal)
+				
+				; 'A' az osztó (mindig 2 hatványa!!)
+				; 'HL' egy ilyen rutin vázára mutat, ami a használt maximális hatvány számára készült teljes szubrutin
+				
+	GenerateDivRoutine	
+				ld	bc,$cbc9
+				srl	a
+				jr	c,@Exit
+	@Inner			
+				ld	(hl),b
+				inc	hl
+				inc	hl
+				inc	hl
+				inc	hl
+				srl	a
+				jr	nc,@Inner
+	@Exit			ld	(hl),c
+				ret
+				endp
+				
+								; 'HL' / TileW				
+	DivideByTileW		
+				srl	h
+				rr	l
+				srl	h
+				rr	l
+				srl	h
+				rr	l
+				srl	h
+				rr	l
+				srl	h
+				rr	l
+				srl	h
+				rr	l
+				srl	h
+				rr	l
+				ret
+				
+				
+				
+				
+				; Legenerál egy 2 hatványával szorzó rutint (bit eltolásokkal)
+				
+				; 'A' a szorzó (mindig 2 hatványa!!)
+				; 'HL' egy ilyen rutin vázára mutat, ami a használt maximális hatvány számára készült teljes szubrutin
+	GenerateMulRoutine	
+				ld	bc,$29c9
+				srl	a
+				jr	c,@Exit
+	@Inner			
+				ld	(hl),b
+				inc	hl
+				srl	a
+				jr	nc,@Inner
+	@Exit			ld	(hl),c
+				ret
+				endp
+				
+	MulByTileH		
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				ret
+;#end		
+	;}				
+				
+				
+	;{	qScUpdateScrollLeft, qScSetSceneRow				
+;alnk: qScUpdateScrollLeft @ SC_GET_SPRITE_ADDR
+;hun: A pályaszerkesztőben (scene editor-ban) megtervezett tile-map adott oszlopának adatait átadja a render következő kirajzolásához.||A tile-map egy elemének mérete csak 2 hatványa lehet!!
+;hun: Ha a feldolgozásban a pálya végére értünk, akkor 'true' értéket ad vissza.
+;eng: The data for a given column of the tile map designed in the scene editor is transferred to the renderer for the next rendering.||The size of an element in the tile map can only be a power of 2!
+;eng: If we have reached the end of the scene in processing, it returns a 'true' value.
+;use:	{int} sceneEnd = ScUpdateScrollLeft();
+				
+;alnk: qScSetSceneScrollPos @ SC_GET_SPRITE_ADDR
+;hun: Beállítja a scroll kezdő pozícióját.||
+;use: ScSetSceneScrollPos(int sceneScrollPos);
+
+	SubRow			db	0
+	@ActTile		db	0
+				
+	mblock	$300
+	RowTileMap		ds	27
+	endmb
+				
+	qScUpdateScrollLeft	
+				ld	hl,scroll_left_scr+1
+				set	1,(hl)
+
+				ld	hl,(qRowCursor)		; Aktuális a pálya mutatót
+				
+				ld	a,(TileW)		;'A'-ban kiszámolkuk, hogy a 
+				dec	a
+				and	l
+				ld	(SubRow),a
+				jr	nz,@NoRowMapDecode
+				
+				; Kibontjuk a tileMap sort
+				call	DivideByTileW		; 'HL'-be megkapjuk melyik oszlopot kell dekódolni a pályáról
+				add	hl,hl			; Mert a RowIndexTable egy eleme 2 byte-os
+				
+				ld	de,(RowIndexTable)
+				add	hl,de			; 'HL' most már a RowIndexTable megfelelő elemére mutat
+				
+				ld	e,(hl)
+				inc	hl
+				ld	h,(hl)
+				ld	l,e			; 'HL' az adott dekódolandó sorra mutat!
+				
+				ld	de,RowTileMap
+				ld	a,(TileMapH)
+				ld	c,a
+				
+				inc	a
+				neg				; 'A' most a hasonlítási érték a sor dekompresszorhoz
+				ld	(@FlagByteCmp+1),a
+	@DecodeLoop		
+				ld	a,(hl)
+				inc	hl
+				
+	@FlagByteCmp		cp	0
+				jr	c,@SimpleByte
+				; tömörített tile sor
+				
+				neg
+				ld	b,a
+				
+				ld	a,(hl)
+				inc	hl
+	@Loop			
+				ld	(de),a
+				inc	de
+				dec	c
+				djnz	@Loop
+				jr	@ChkDecompEnd
+	@SimpleByte		
+				ld	(de),a
+				inc	de
+				dec	c
+	@ChkDecompEnd		
+				ld	a,c
+				or	a
+				jr	nz,@DecodeLoop
+				; A tileMap oszlop dekódolás vége
+				
+				; ---- Ide lehet illeszteni az esetlegesen ütözés ellenőrzéshez tartozó munka tileMap felépítését ----
+				#ifdef	SC_SCENE_COL_DECODE_CALLB
+				#ifdef	SMALL_C
+				ld	hl,RowTileMap
+				push	hl
+				ld	hl,(TileMapH)
+				ld	h,0
+				push	hl
+				call	qScSceneColDecodeCallback
+				pop	bc
+				pop	bc
+				#endif
+
+				#ifdef	FAST_C
+				ld	a,(TileMapH)
+				ld	hl,RowTileMap
+				ld	(qScSceneColDecodeCallback-2),hl
+				call	qScSceneColDecodeCallback
+				#endif
+				#endif
+				
+				
+				; RowTileMap érvényes és aktuális adatokat tartalmaz				
+	@NoRowMapDecode		
+				ld	de,RowTileMap
+				ld	hl,ColumnBuffer		; A Scroll-hoz tartozó buffer
+				ld	a,(TileMapH)
+				ld	b,a
+	@DrawLoop		
+				push	bc			; A RowTile számláló
+				
+				ld	a,(de)			; 'A' az adott páyla tile
+				inc	de
+				push	de			; RowTileMap pointer mentése
+				
+				#ifdef	SC_BEFORE_DRAW_SCN_TILE_CALLB
+				push	hl
+				
+				#ifdef	SMALL_C
+				ld	h,0
+				ld	l,a
+				push	hl
+				call	qScBeforeDrawSceneTileCallback
+				ld	a,l
+				pop	hl
+				#endif
+				
+				#ifdef	FAST_C
+				call	qScBeforeDrawSceneTileCallback
+				ld	a,l
+				#endif
+				
+				pop	hl
+				#endif				
+
+				or	a
+				jr	nz,@SpriteDraw
+				
+				ld	a,(TileH)
+				ld	b,a
+				xor	a
+	@EmptyTileLoop		
+				ld	(hl),a
+				inc	hl
+				djnz	@EmptyTileLoop
+				jr	@CheckRowEnd
+	@SpriteDraw		
+				dec	a			; 'A'-t csökkenteni kell 1-el, mert a map-ban sprInd + 1 van tárolva
+				ld	(@ActTile),a
+				
+				push	hl
+				
+				ld	h,0			; 'HL' a sprite indexe
+				ld	l,a
+				call	GetSpriteAddr
+				ld	a,(hl)
+				inc	hl
+				inc	hl
+				
+				ld	(@SprWidth+1),a		; A sprite szélesség mentése
+				ex	de,hl			; 'DE' a kiválasztott sprite RAW címe
+				
+				ld	a,(SubRow)		; A RAW címhez hozzá adjuk azt eltolást, amit a 'SubRow' határoz meg
+				ld	l,a
+				ld	h,0
+;				call	MulByTileH
+				add	hl,de
+				ex	de,hl
+				
+				pop	hl
+				ld	a,(TileH)
+				ld	iyl,a
+	@SprWidth		ld	bc,0
+	@LoopSprDraw		
+				ld	a,(de)			; Átfestés???
+				ld	(hl),a
+				inc	hl
+				
+				ex	de,hl
+				add	hl,bc
+				ex	de,hl
+				
+				dec	iyl
+				jr	nz,@LoopSprDraw
+	@CheckRowEnd		
+				pop	de
+				pop	bc
+				djnz	@DrawLoop
+				
+				
+				#ifdef	SC_AFTER_SCENE_COLUMN_CALLB
+				
+				ld	bc,ColumnBuffer
+				or	a
+				sbc	hl,bc
+				ld	a,l
+				
+				#ifdef	SMALL_C
+				ld	hl,ColumnBuffer
+				push	hl
+				ld	hl,RowTileMap
+				push	hl
+				ld	l,a
+				ld	h,0
+				push	hl
+				call	qScAfterSceneColumnCallback
+				pop	hl
+				pop	hl
+				pop	hl
+				#endif
+				#ifdef	FAST_C
+				ld	hl,ColumnBuffer
+				ld	(qScAfterSceneColumnCallback-2),hl
+				ld	hl,RowTileMap
+				ld	(qScAfterSceneColumnCallback-4),hl
+				call	qScAfterSceneColumnCallback
+				#endif
+				
+				#endif
+				
+				; Léptetjük a scroll cursor-t				
+				ld	hl,(qRowCursor)		; Elmozgatjuk a pálya mutatót
+				inc	hl
+				ld	(qRowCursor),hl
+				
+				ld	de,(SceneEndPtr)
+				ld	a,l
+				cp	e
+				jr	nz,@ExitFalse
+				ld	a,h
+				cp	d
+				jr	nz,@ExitFalse
+				
+				; Kilépés true (vége a pályának) jelzéssel
+				ld	hl,1
+				ret
+	@ExitFalse		
+				ld	hl,0
+				ret
+				endp
+				
+	qScSetSceneScrollPos	
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl
+				push	hl
+				push	bc
+				#endif
+				
+				ld	(qRowCursor),hl
+				ret
+
+;#end
+	;}
+				
+				
+;alnk: qScRender @ SC_SPRITE_CLIPPER,qScScrollLeft
+;hun: A GameObject tömb alapján kirajzolja a képernyőn mozgó sprite-okat.||A játék főciklusának végén kell meghívni.
+;eng: It draws the sprites moving on the screen based on the GameObject array.||You must call them at the end of the main cycle of the game.
+;use: ScRender();
+;aut: Doberdo Brothers				
+				
+	;{	qScRender
+	qScRender		
+				; Először megkeressük mekkora a legnagyobb stage
+				ld	a,(GameObjectCount)
+				or	a
+				ret	z
+				
+				ld	b,a
+				ld	de,sizeof(SGOBJ)
+				ld	(@SizeGobj+1),de
+				ld	ix,(GameObjects)
+				
+				xor	a			; Stage = 0
+	@InnerFindStage		
+				cp	(ix+SGOBJ.Stage)
+				jr	nc,@NoChgStage
+				ld	a,(ix+SGOBJ.Stage)
+	@NoChgStage		
+				add	ix,de
+				djnz	@InnerFindStage
+				
+				; 'A' a legnagyobb stage
+				ld	(@MaxStage+1),a
+				
+				; A clipper inicializálása				
+				call	CalcLeftScroll
+				ld	(split_x_1+1),a
+				ld	(vidadrl_1+1),de
+				; A buffer pointerek inicializálása
+				ld	hl,(RenderDrawBuffer)
+				ld	(draw_bufferPtr),hl
+				ld	hl,save_parms
+				ld	(save_parmsPtr),hl
+				
+				ld	a,(GameObjectCount)
+				ld	c,a			; 'C' = GameObjectCnt
+				xor	a			; 'A' = aktuális Stage
+	@Inner2			
+				ld	ix,(GameObjects)
+				ld	b,c			; 'B' = GameObjectCnt
+	@Inner1			
+				push	bc
+				push	af
+				cp	(ix+SGOBJ.Stage)
+				
+				call	z,DrawBfrSprite
+				
+	@SizeGobj		ld	bc,0
+				add	ix,bc
+				pop	af
+				pop	bc
+				djnz	@Inner1
+				
+	@MaxStage		cp	0
+				jr	z,@EndLoopCycle
+				
+				inc	a
+				jr	@Inner2
+	@EndLoopCycle		
+				ld	a,$90
+				out	(2),a
+				ld	(3),a
+				
+				call	scroll_speed
+;*				ld	a,65*2
+;*				out	(0),a
+				call	render_restore
+;*				ld	a,68*2
+;*				out	(0),a
+				call	scroll_left_scr
+;*				ld	a,80*2
+;*				out	(0),a
+				call	render_save
+;*				ld	a,81*2
+;*				out	(0),a
+				call	render_draw
+				call	check_hud_relocate	;HUD relokáció ellenőrzés, és relokáció, ha elértük a meghatározott videócímet
+				
+				ld	a,$b0
+				out	(2),a
+				ld	(3),a
+				
+				ret
+				endp
+				
+	save_parmsPtr		dw	0
+	draw_bufferPtr		dw	0
+				
+				struct	SPARMS,
+					RutinAddr.w,
+					Height,
+					Width,
+					VidAddr.w
+				
+				struct	DRWBFR,
+					RutinAddr.w,
+					Height,
+					Width,
+					VidAddr.w,
+					SprAddr.w
+	DrawBfrSprite		
+				; Ellenőrizzük engedélyezve van-e a GameObject. Ha nem, akkor azonnal kilépünk
+;*				ld	a,(ix+SGOBJ.NewX)
+;*				cp	127
+;*				ld	(ix+SGOBJ.X),a
+;*				ret	z
+				
+				ld	a,(ix+SGOBJ.X)
+				cp	127
+				
+				; Y vágás
+				call	ClipY_Sprite
+;				cp	255								;módosított
+;				ret	z                               ;módosított
+;				or	a                               ;módosított
+;				ret	z                               ;módosított
+				inc	a			;módosított
+				ret	z			;módosított
+				dec	a			;módosított
+				ret	z			;módosított
+				
+				ld	(@Height+1),a
+				
+				ld	a,(ix+SGOBJ.Flag)	; A 'Flag' mentése
+				ld	(@FlgSave+1),a
+				
+				bit	1,e
+				jr	z,@NotDrawLeftSide
+				
+				; Bal oldal vágása, rajzolása				
+				ld	c,0			; Bal vágáshatár = 0
+				ld	a,(split_x_1+1)		; Jobb vágáshatár = split_x
+				ld	b,a
+				
+				push	de
+				xor	a
+				call	@DrwSpr
+				pop	de
+	@NotDrawLeftSide	
+				bit	0,e
+;				jr	z,@NotDrawRightSide				;módósított
+				ret	z			;módosított
+				
+				ld	a,(split_x_1+1)		; bal vágáshatár = split_x
+				ld	c,a			; Bal vágáshatár = 0
+				inc	c
+				ld	b,$3f
+				
+				ld	a,192
+;				call	@DrwSpr						;módosított
+;	@NotDrawRightSide								;módosított
+;				ret									;módosított
+	@DrwSpr			
+				call	ClipX
+				cp	255
+				ret	z
+				
+				bit	FLG_MASKED_BIT,(ix+SGOBJ.Flag)
+				jr	z,@Masked1
+				sla	d
+				sla	e
+	@Masked1		
+				ld	iy,(save_parmsPtr)
+				push	ix
+				ld	ix,(draw_bufferPtr)
+				
+	@Height			ld	c,0
+				ld	(iy+SPARMS.Height),c	; A rajzolt szélesség letárolása
+				ld	(ix+DRWBFR.Height),c
+				ld	(iy+SPARMS.Width),b	; A rajzolt szélesség letárolása
+				ld	(ix+DRWBFR.Width),b
+				
+				ld	(iy+SPARMS.VidAddr.l),l	; video cím feltöltése
+				ld	(iy+SPARMS.VidAddr.h),h
+				ld	(ix+DRWBFR.VidAddr.l),l
+				ld	(ix+DRWBFR.VidAddr.h),h
+				
+	@FlgSave		ld	c,0			; 'C' = flag
+				ld	hl,no_background_save
+				bit	FLG_BCKSAVE_BIT,c
+				jr	z,@SetRutins2
+				ld	hl,save_background
+	@SetRutins2		
+				ld	(iy+SPARMS.RutinAddr.l),l
+				ld	(iy+SPARMS.RutinAddr.h),h
+				
+				bit	FLG_MASKED_BIT,c
+				jr	z,@Masked2
+				sla	b			; 'B' = szélesség * 2 (Ha maszkolt a sprite)
+	@Masked2		
+				or	a			; 'Z'-flag beáll, ha vágatlan a sprite
+				push	af
+				
+				ex	af,af'
+				ld	a,b
+				ld	(@Width+1),a
+				ex	af,af'
+				
+				res	FLG_BCKSAVE_BIT,c
+				or	c
+				add	a,a
+				ld	c,a
+				ld	b,0
+				ld	hl,@jmpTable
+				add	hl,bc
+				ld	c,(hl)
+				inc	hl
+				ld	b,(hl)
+				ld	(ix+DRWBFR.RutinAddr.l),c
+				ld	(ix+DRWBFR.RutinAddr.h),b
+				
+				ld	bc,sizeof(SPARMS)	; 'save_parmsPtr' léptetése
+				add	iy,bc
+				ld	(save_parmsPtr),iy
+;				ld	(iy+1),0						;módosított
+				ld	(iy+1),b		;módosított b mindig 0 (size of save parms 6)
+				
+				ld	c,d
+;				ld	b,0			; 'BC' a kihagyandó byte-ok forrás oldalon	;módosított b mindig 0
+				ld	hl,(SrcBase)
+				add	hl,bc			; 'HL' = forrás pointer
+				
+				ld	a,e
+				ld	(@SrcMod+1),a
+				
+				pop	af
+				jr	nz,@ClippedSpr		; normál vagy 'clipped' típusú sprite-ok
+;				jr	@ClippedSpr		; előkészített 'clipped' típusú sprite-ok
+				
+				; Nem vágott sprite
+				ld	(ix+DRWBFR.SprAddr.l),l
+				ld	(ix+DRWBFR.SprAddr.h),h
+				
+				ld	bc,sizeof(DRWBFR)	; 'draw_bufferPtr' mentése nem vágott sprite-nál
+				add	ix,bc
+				ld	(draw_bufferPtr),ix
+				
+;				push	ix			;módosított
+;				pop	de			;módosított
+				ld	d,ixh			;módosított
+				ld	e,ixl			;módosított
+				
+				jr	@Exit
+	@ClippedSpr		
+;*				; Vágott sprite
+;*				push	ix			;módosított
+;*				pop	de			;módosított
+;*				ld	bc,sizeof(DRWBFR)-2			;módosított
+;*				ex	de,hl			;módosított
+;*				add	hl,bc			;módosított
+;*				ex	de,hl			;módosított
+				
+				ld	d,ixh			;módosított
+				ld	a,ixl			; 'DE' draw_bufferPtr végére mutat  			;módosított
+				add	a,sizeof(DRWBFR)-2	;módosított
+				ld	e,a			;módosított
+				jr	nc,@nocarry		;módosított
+				inc	d			;módosított
+	@nocarry						;módosított
+				
+				ld	a,(ix+DRWBFR.Height)
+				ld	iyl,a
+	@Loop2			
+	@Width			ld	a,0
+	@Loop1			
+				ldi
+				dec	a
+				jr	nz,@Loop1
+	@SrcMod			ld	bc,0
+				add	hl,bc
+				dec	iyl
+				jr	nz,@Loop2
+				
+				ld	(draw_bufferPtr),de	; 'draw_bufferPtr' mentése vágott sprite-nál
+				
+	@Exit			
+				xor	a
+				inc	de
+				ld	(de),a			; A buffer zárását jelző 0
+				
+				pop	ix
+				ret
+				
+	@jmpTable		
+				dw	draw_nomask_full, draw_nomask_clipped, draw_mask_full, draw_mask_clipped; normál ugrótábla
+				dw	draw_masked_nomask_full, draw_masked_nomask_clipped, draw_masked_nomask_full, draw_masked_nomask_clipped; normál ugrótábla
+;				dw	draw_nomask_full, draw_nomask_clipped, draw_masked_nomask_full, draw_masked_nomask_clipped; normál ugrótábla
+				endp
+	;}				
+;---------------------------------------------------------------------------------------------------
+;		A RENDER scroll-ciklusban futó része
+;		Persa Noel 
+;---------------------------------------------------------------------------------------------------
+	;{	qScResetRender				
+				
+;alnk: qScResetRender
+;hun: Reseteli a render-t.||
+;eng: Resets the render.||
+;use: ScResetRender();
+;aut: Doberdo Brothers				
+	qScResetRender		
+				ld	hl,save_parms
+				xor	a
+				ld	(hl),a
+				ld	hl,(RenderSaveBuffer)
+				ld	(hl),a
+				ld	hl,(RenderDrawBuffer)
+				ld	(hl),a
+				ret
+
+
+				
+	;{	Render draw
+;test case
+;        di
+;        call    render_save
+;        call    render_restore
+;        call    render_draw
+;xxx     jr      xxx
+;max_sprwdth equ 10h
+				
+; save_parms buffer felépítése	(ezt a game loop tölti fel):
+;; rutin címe, magasság,szélesség, videócím
+				
+;save_parms  dw  no_background_save,0702h,0c000h,save_background,0702h,0d000h,0000h
+;;magasság,szélesség, videócím, rutin címe,    mentett adat, ha van mentés, majd újra magasság... (ezt a render save tölti fel a save_parms alapján)
+				
+;save_buffer ds  0400h
+;;rutin címe, magasság,szélesség, videócím     sprite cím, vagy sprite adat, attól függ, hogy vágott-e a sprite,vagy nem, majd újra rutin címe...(ezt a game loop tölti fel)
+;draw_buffer dw      draw_nomask_full,0702h,0c000h,4000h
+;            dw      draw_nomask_clipped,0702h,0d000h
+;            ds      14
+;            dw      draw_mask_full,0702h,0c800h,4000h
+;            dw      draw_mask_clipped,0702h,0d800h
+;            ds      14*2
+;            dw      0000h
+				
+;töltendő adatok game loopból:
+;visszaállítás, mentés, törlés
+;    nem maszkolt nem vágott sprite kirakás, és törlés
+;        save_parms:  save_background    , magasság,szélesség, videó cím
+;        draw_buffer: draw_nomask_full   , magasság,szélesség, videó cím, sprite cím
+;    nem maszkolt nem vágott sprite kirakás, és fillezés
+;        save_parms:  no_background_save , magasság,szélesség, videó cím
+;        draw_buffer: draw_nomask_full   , magasság,szélesség, videó cím, sprite cím
+;    nem maszkolt vágott sprite kirakás, és törlés
+;        save_parms:  save_background    , magasság,szélesség, videó cím
+;        draw_buffer: draw_nomask_clipped, magasság,szélesség, videó cím, sprite adat
+;    nem maszkolt vágott sprite kirakás, és fillezés
+;        save_parms:  no_background_save , magasság,szélesség, videó cím
+;        draw_buffer: draw_nomask_clipped, magasság,szélesség, videó cím, sprite adat
+;    maszkolt nem vágott sprite kirakás, és törlés
+;        save_parms:  save_background    , magasság,szélesség, videó cím
+;        draw_buffer: draw_mask_full     , magasság,szélesség, videó cím, sprite cím
+;    maszkolt nem vágott sprite kirakás, és fillezés
+;        save_parms:  no_background_save , magasság,szélesség, videó cím
+;        draw_buffer: draw_mask_full     , magasság,szélesség, videó cím, sprite cím
+;    maszkolt vágott sprite kirakás, és törlés
+;        save_parms:  save_background    , magasság,szélesség, videó cím
+;        draw_buffer: draw_mask_clipped  , magasság,szélesség, videó cím, sprite adat
+;    maszkolt vágott sprite kirakás, és fillezés
+;        save_parms:  no_background_save , magasság,szélesség, videó cím
+;        draw_buffer: draw_mask_clipped  , magasság,szélesség, videó cím, sprite adat
+;
+;Ha az adott sprite-ot el akarjuk tüntetni, akkor nem kell megadni többet egyik helyen sem, mert a következő fázisban a visszaállítás letörli
+;Egyébként meg ha meg ha le akarjuk menteni a hátteret, kirajzolni, és következő fázis elején visszaállítani a hátteret, akkor mind a save_parms-ba,
+;mind a draw bufferbe be kell tenni a megfelelő paramétereket
+				
+				
+	;---------------------------------------------------------------------------------------------------
+    ;render rutinok
+	max_sprwdth		equ	0ch			;10h
+;rutin címe, magasság,szélesség, videócím   (ezt a game loop tölti fel)
+;save_parms  ds  12*6            ;sprite-ok száma * 6 byte
+;magasság,szélesség, videócím, rutin címe,    mentett adat, ha van mentés, majd újra magasság... (ezt a render save tölti fel a save_parms alapján)
+;save_buffer ds  0400h
+;rutin címe, magasság,szélesség, videócím     sprite cím, vagy sprite adat, attól függ, hogy vágott-e a sprite,vagy nem, majd újra rutin címe...(ezt a game loop tölti fel)
+;draw_buffer ds  0400h
+				
+	;---------------------------------------------------------------------------------------------------
+    ;render_save háttér mentése loop
+	render_save		
+				ld	(rendsp+1),sp
+				ld	sp,save_parms
+				ld	hl,(RenderSaveBuffer)	; save_buffer
+	save_loop		
+				pop	ix			;mentő rutin címe
+				ld	a,ixh
+				or	a
+				jr	z,render_save_end	;kilépünk, ha nincs több meló
+				pop	bc			;c: magasság, B: szélesség
+				pop	de			;videó cím
+				ld	(hl),c
+				inc	hl
+				ld	(hl),b
+				inc	hl
+				ld	(hl),e
+				inc	hl
+				ld	(hl),d
+				inc	hl
+				jp	(ix)			;ugrunk a mentő rutin címére
+				
+	render_save_end		
+				ld	(hl),a			;lezáró bájt (00h) , ez jelzi a restore-nak a végét
+	render_restore_end	
+	rendsp			ld	sp,0000h
+				ret
+				
+	;---------------------------------------------------------------------------------------------------
+    ;render_restore háttér visszaállítása loop
+	render_restore		
+				ld	hl,rest_loop
+				ld	(return_loop1+1),hl
+				ld	(return_loop2+1),hl
+				ld	(rendsp+1),sp		;elmentjük a stack pointert
+				ld	sp,(RenderSaveBuffer)	; save_buffer
+	rest_loop		
+				pop	bc			;c magasság, b szélesség
+				inc	c
+				dec	c
+				jr	z,render_restore_end
+				pop	de			;videó address
+				ret				;ugrás restore rutinra
+				
+	;---------------------------------------------------------------------------------------------------
+    ;render_draw sprite megjelenítő loop
+	render_draw		
+				ld	hl,draw_loop
+				ld	(return_loop1+1),hl
+				ld	(return_loop2+1),hl
+				ld	(rendsp+1),sp		;elmentjük a stack pointert
+				ld	sp,(RenderDrawBuffer)	; draw_buffer
+	draw_loop		
+				pop	hl			;rutin címe
+				inc	h
+				dec	h
+				jr	z,render_restore_end
+				pop	bc			;c magasság, b szélesség
+				pop	de			;videó address
+				jp	(hl)			;ugrás restore rutinra
+				
+	;---------------------------------------------------------------------------------------------------
+    ;háttér mentő rutinok
+	no_background_save					;nincs háttér mentés
+				ld	(hl),restore_fill
+				inc	hl
+				ld	(hl),restore_fill/256
+				inc	hl
+				jp	save_loop
+				
+	save_background						;van háttér mentés
+				ld	(hl),restore_background
+				inc	hl
+				ld	(hl),restore_background/256
+				inc	hl
+				ex	de,hl
+				ld	a,b			;szélesség (max 12 byte)
+				cpl
+				add	a,max_sprwdth+01h
+				add	a,a
+				
+				add	a,skipsv1		;51
+				ld	(save_bck_loop+1),a
+				ld	a,skipsv1/256
+				adc	a,00h
+				ld	(save_bck_loop+2),a
+				ld	a,c			;magasság
+				
+				or	a			;elérjük, hogy NZ legyen
+				ld	b,00h
+				jp	save_start
+				
+				
+	skipsv1			ldi				;LDI-k száma max_spr_wdth
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+;        ldi
+;        ldi
+;        ldi
+;        ldi
+				add	hl,bc
+				res	6,h			; @@@ 
+				dec	a
+	save_start		
+				ld	c,40h			;képernyő szélessége
+	save_bck_loop		
+				jp	nz,skipsv1
+				ex	de,hl
+				jp	save_loop
+				
+	;---------------------------------------------------------------------------------------------------
+    ;háttér visszállító rutinok, itt van a sprite kirakó nem maszkolt vágott is, megegyezik a restore rutinnal
+	restore_fill						;színező rutin
+				ld	a,40h+01h
+				sub	b
+				ld	(fill_scradd+1),a	;új sor hozzáadási érték
+				ld	a,b			;szélesség (max 16 byte)
+				cpl
+				add	a,max_sprwdth+01h
+				add	a,a
+				ld	l,a
+				ld	a,c			;magasság
+				ld	c,l
+				ld	b,00h
+				ld	hl,skiprst
+				add	hl,bc
+				ld	(rest_loop_fill+1),hl
+				or	a			;elérjük, hogy NZ legyen
+				ex	de,hl
+	fill_color		
+				ld	e,00h
+	fill_scradd		
+				ld	c,00h
+				jp	rest_loop_fill
+				
+	skiprst			ld	(hl),e
+				inc	l
+				ld	(hl),e
+				inc	l
+				ld	(hl),e
+				inc	l
+				ld	(hl),e
+				inc	l
+				ld	(hl),e
+				inc	l
+				ld	(hl),e
+				inc	l
+				ld	(hl),e
+				inc	l
+				ld	(hl),e
+				inc	l
+				ld	(hl),e
+				inc	l
+				ld	(hl),e
+				inc	l
+				ld	(hl),e
+				inc	l
+				ld	(hl),e
+;        inc     l
+;        ld      (hl),e
+;        inc     l
+;        ld      (hl),e
+;        inc     l
+;        ld      (hl),e
+;        inc     l
+;        ld      (hl),e
+				add	hl,bc
+				res	6,h			; @@@				
+				dec	a
+	rest_loop_fill		
+				jp	nz,skiprst
+				jp	rest_loop
+				
+	draw_nomask_clipped					;sprite rajzoló nem maszkolt, vágott sprite-ra
+	restore_background					;háttér visszaállító rutin
+				ld	a,40h+01h
+				sub	b
+				ld	(back_scraddr+1),a	;új sor hozzáadási érték
+				ld	a,b			;szélesség (max 16 byte)
+				rra				;nincs carry
+				ld	hl,skiprsteven
+				jr	nc,rsteven
+				inc	a
+				ld	hl,skiprstodd
+	rsteven			cpl
+				add	a,(max_sprwdth/2)+01h
+				ld	b,a
+				add	a,a
+				add	a,a
+				add	a,b
+				ld	b,a			;x5
+				ld	a,c			;magasság
+				ld	c,b
+				ld	b,00h
+				add	hl,bc
+				ld	(rest_loop_back_even+1),hl
+				ld	(rest_loop_back_odd+1),hl
+				or	a			;elérjük, hogy NZ legyen
+				ex	de,hl
+	back_scraddr		
+				ld	c,40h			;képernyő szélessége
+				jp	rest_loop_back_even
+				
+	skiprsteven		
+				pop	de
+				ld	(hl),e
+				inc	l
+				ld	(hl),d
+				inc	l
+				pop	de
+				ld	(hl),e
+				inc	l
+				ld	(hl),d
+				inc	l
+				pop	de
+				ld	(hl),e
+				inc	l
+				ld	(hl),d
+				inc	l
+				pop	de
+				ld	(hl),e
+				inc	l
+				ld	(hl),d
+				inc	l
+				pop	de
+				ld	(hl),e
+				inc	l
+				ld	(hl),d
+				inc	l
+				pop	de
+				ld	(hl),e
+				inc	l
+				ld	(hl),d
+;        inc     l
+;        pop     de
+;        ld      (hl),e
+;        inc     l
+;        ld      (hl),d
+;        inc     l
+;        pop     de
+;        ld      (hl),e
+;        inc     l
+;        ld      (hl),d
+				add	hl,bc
+				res	6,h			; @@@				
+				dec	a
+	rest_loop_back_even	
+				jp	nz,skiprsteven
+	return_loop1		
+				jp	rest_loop
+				
+	skiprstodd		
+				pop	de
+				ld	(hl),e
+				inc	l
+				ld	(hl),d
+				inc	l
+				pop	de
+				ld	(hl),e
+				inc	l
+				ld	(hl),d
+				inc	l
+				pop	de
+				ld	(hl),e
+				inc	l
+				ld	(hl),d
+				inc	l
+				pop	de
+				ld	(hl),e
+				inc	l
+				ld	(hl),d
+				inc	l
+				pop	de
+				ld	(hl),e
+				inc	l
+				ld	(hl),d
+				inc	l
+;        pop     de
+;        ld      (hl),e
+;        inc     l
+;        ld      (hl),d
+;        inc     l
+;        pop     de
+;        ld      (hl),e
+;        inc     l
+;        ld      (hl),d
+;        inc     l
+				pop	de
+				ld	(hl),e
+				dec	sp
+				add	hl,bc
+				res	6,h			; @@@				
+				dec	a
+	rest_loop_back_odd	
+				jp	nz,skiprstodd
+	return_loop2		
+				jp	rest_loop
+				
+				
+	;---------------------------------------------------------------------------------------------------
+    ;sprite rajzoló rutinok
+	draw_nomask_full					;nem maszkolt nem vágott sprite
+				ld	a,b			;szélesség (max 16 byte)
+				cpl
+				add	a,max_sprwdth+01h
+				add	a,a
+				ld	l,a
+				ld	a,c			;magasság
+				ld	c,l
+				ld	b,00h
+				ld	hl,draw_nmf
+				add	hl,bc
+				ld	(draw_nmf_loop+1),hl
+				pop	hl			;sprite data address
+				or	a			;elérjük, hogy NZ legyen
+				jp	draw_nmf_full
+				
+	draw_nmf		
+				ldi				;LDI-k száma max_spr_wdth
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+				ldi
+;        ldi
+;        ldi
+;        ldi
+;        ldi
+				ex	de,hl
+				add	hl,bc
+				res	6,h			; @@@				
+				ex	de,hl
+				dec	a
+	draw_nmf_full		
+				ld	c,40h			;képernyő szélessége
+	draw_nmf_loop		
+				jp	nz,draw_nmf
+				jp	draw_loop
+				
+	draw_mask_full		
+				ld	ixl,c			;magasság
+				ld	a,40h+01h
+				sub	b
+				ld	(draw_mf_add+1),a	;új sor hozzáadási érték
+				ld	a,b			;szélesség (max 16 byte)
+				cpl
+				add	a,max_sprwdth+01h
+				ld	l,a
+				add	a,a
+				add	a,a
+				add	a,a
+				sub	l
+				ld	c,a			;x7
+				ld	b,00h
+				ld	hl,draw_mf
+				add	hl,bc
+				ld	(draw_mf_loop+1),hl
+				or	a			;elérjük, hogy NZ legyen
+				pop	hl			;sprite data address
+	draw_mf_add		
+				ld	c,40h
+				jp	draw_mf_loop
+				
+	draw_mf			ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				inc	e
+				ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				inc	e
+	drawmf2			ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				inc	e
+				ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				inc	e
+	drawmf4			ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				inc	e
+				ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				inc	e
+	drawmf6			ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				inc	e
+				ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				inc	e
+	drawmf8			ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				inc	e
+				ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				inc	e
+;drawmfa ld      a,(de)          ;screen address
+;        and     (hl)            ;sprite mask
+;        inc     hl
+;        or      (hl)            ;sprite data
+;        inc     hl
+;        ld      (de),a          ;screen address
+;        inc     e
+;        ld      a,(de)          ;screen address
+;        and     (hl)            ;sprite mask
+;        inc     hl
+;        or      (hl)            ;sprite data
+;        inc     hl
+;        ld      (de),a          ;screen address
+;        inc     e
+;drawmfc ld      a,(de)          ;screen address
+;        and     (hl)            ;sprite mask
+;        inc     hl
+;        or      (hl)            ;sprite data
+;        inc     hl
+;        ld      (de),a          ;screen address
+;        inc     e
+;        ld      a,(de)          ;screen address
+;        and     (hl)            ;sprite mask
+;        inc     hl
+;        or      (hl)            ;sprite data
+;        inc     hl
+;        ld      (de),a          ;screen address
+;        inc     e
+	drawmfe			ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				inc	e
+				ld	a,(de)			;screen address
+				and	(hl)			;sprite mask
+				inc	hl
+				or	(hl)			;sprite data
+				inc	hl
+				ld	(de),a			;screen address
+				ex	de,hl
+				add	hl,bc
+				res	6,h			; @@@				
+				ex	de,hl
+				dec	ixl
+	draw_mf_loop		
+				jp	nz,draw_mf
+				jp	draw_loop
+
+	draw_mask_clipped	
+				ld	ixl,c
+				ld	a,40h+01h
+				sub	b
+				ld	(draw_mc_add+1),a	;új sor hozzáadási érték
+				ld	a,b			;szélesség (max 16 byte)
+				cpl
+				add	a,max_sprwdth+01h
+				add	a,a
+				ld	b,a
+				add	a,a
+				add	a,b
+				ld	b,a			;x6
+				ld	c,b
+				ld	b,00h
+				ld	hl,draw_mc
+				add	hl,bc
+				ld	(draw_mc_loop+1),hl
+				or	a			;elérjük, hogy NZ legyen
+				ex	de,hl
+	draw_mc_add		
+				ld	c,40h
+				jp	draw_mc_loop
+				
+	draw_mc			
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				inc	l
+;        pop     de              ;sprite adat (mask,data)
+;        ld      a,(hl)          ;screen address
+;        and     e
+;        or      d
+;        ld      (hl),a          ;screen address
+;        inc     l
+;        pop     de              ;sprite adat (mask,data)
+;        ld      a,(hl)          ;screen address
+;        and     e
+;        or      d
+;        ld      (hl),a          ;screen address
+;        inc     l
+;        pop     de              ;sprite adat (mask,data)
+;        ld      a,(hl)          ;screen address
+;        and     e
+;        or      d
+;        ld      (hl),a          ;screen address
+;        inc     l
+;        pop     de              ;sprite adat (mask,data)
+;        ld      a,(hl)          ;screen address
+;        and     e
+;        or      d
+;        ld      (hl),a          ;screen address
+;        inc     l
+				pop	de			;sprite adat (mask,data)
+				ld	a,(hl)			;screen address
+				and	e
+				or	d
+				ld	(hl),a			;screen address
+				add	hl,bc
+				res	6,h			; @@@				
+				dec	ixl
+	draw_mc_loop		
+				jp	nz,draw_mc
+				jp	draw_loop
+
+	draw_masked_nomask_full		
+				ld	a,b			;szélesség (max 12 byte)
+				cpl
+				add	a,max_sprwdth+01h
+				ld	b,a
+				add	a,a
+				add	a,b
+				ld	b,a
+                ld	a,c			;magasság
+				ld	c,b			;x3
+				ld	b,00h
+				ld	hl,draw_mfnm
+				add	hl,bc
+				ld	(draw_mfnm_loop+1),hl
+				or	a			;elérjük, hogy NZ legyen
+				pop	hl			;sprite data address
+				jp	draw_mfnm_full
+				
+	draw_mfnm		inc	hl			;sprite mask
+				ldi				;sprite data
+				inc	hl			;sprite mask
+				ldi				;sprite data
+
+				inc	hl			;sprite mask
+				ldi				;sprite data
+				inc	hl			;sprite mask
+				ldi				;sprite data
+
+				inc	hl			;sprite mask
+				ldi				;sprite data
+				inc	hl			;sprite mask
+				ldi				;sprite data
+
+				inc	hl			;sprite mask
+				ldi				;sprite data
+				inc	hl			;sprite mask
+				ldi				;sprite data
+
+				inc	hl			;sprite mask
+				ldi				;sprite data
+				inc	hl			;sprite mask
+				ldi				;sprite data
+
+				inc	hl			;sprite mask
+				ldi				;sprite data
+				inc	hl			;sprite mask
+				ldi				;sprite data
+
+				ex	de,hl
+				add	hl,bc
+				res	6,h			; @@@				
+				ex	de,hl
+				dec	a
+	draw_mfnm_full
+				ld	c,40h
+	draw_mfnm_loop		
+				jp	nz,draw_mfnm
+				jp	draw_loop
+
+	draw_masked_nomask_clipped	
+				ld	a,40h+01h
+				sub	b
+				ld	(draw_mcnm_add+1),a	;új sor hozzáadási érték
+				ld	a,b			;szélesség (max 16 byte)
+				cpl
+				add	a,max_sprwdth+01h
+				ld	b,a
+				add	a,a
+				add	a,b
+				ld	b,a			;x3
+				ld	a,c			;magasság
+				ld	c,b
+				ld	b,00h
+				ld	hl,draw_mcnm
+				add	hl,bc
+				ld	(draw_mcnm_loop+1),hl
+				or	a			;elérjük, hogy NZ legyen
+				ex	de,hl
+	draw_mcnm_add		
+				ld	c,40h
+				jp	draw_mcnm_loop
+				
+	draw_mcnm			
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+				inc	l
+
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+				inc	l
+
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+				inc	l
+
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+				inc	l
+
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+				inc	l
+
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+				inc	l
+				pop	de			;sprite adat (mask,data)
+				ld	(hl),d			;screen address
+
+				add	hl,bc
+				res	6,h			; @@@				
+				dec	a
+	draw_mcnm_loop		
+				jp	nz,draw_mcnm
+				jp	draw_loop
+
+;#end
+	;}				
+				
+	;{	SC_SPRITE_CLIPPER
+;alnk: SC_SPRITE_CLIPPER !
+;-----------------------------------------------------------------------				
+;	Y vágási paraméterek kiszámolása
+;	
+;	Input:
+;		'IX' = SGOBJ
+;		'DE' = Sprite RAW cím, vagy háttér mentés buffer eleje
+;	Output:
+;		SrcBase: 	Mutatja a RAW sprite vagy back save bfr címe
+;		DestBase:	Vágott Y * 64 + vidadrl + $8000
+;		'A' és 'B':	Megjelenítendő magasság. Ha a sprite nem látszik, akkor A = 255
+;		'E' és 'IYH':	1-es bit a bal, 2-es bit a orientációját jelenti a split_x-hez viszonyítva
+;-----------------------------------------------------------------------				
+	ClipY_Sprite		
+				ld	e,(ix+SGOBJ.SprRawAddr.l)
+				ld	d,(ix+SGOBJ.SprRawAddr.h)
+				jr	ClipY
+	ClipY_Bfr		
+				ld	e,(ix+SGOBJ.SprBackAddr.l)
+				ld	d,(ix+SGOBJ.SprBackAddr.h)
+	ClipY			
+				ld	c,(ix+SGOBJ.SprHeight)
+				ld	iyl,c			; 'IYL' = magasság
+				
+				ld	a,(ix+SGOBJ.Y.h)
+				bit	7,a
+				jr	z,@PositiveY
+				
+				ld	l,(ix+SGOBJ.Y.l)	; 'HL' = Y
+				ld	h,a
+				ld	a,l			; 'A' = Y
+				ld	b,0			; 'BC' = magasság
+				add	hl,bc
+				
+				bit	7,h
+				jr	nz,@Invisible
+				
+				; Y < 0 de Y + magasság >= 0 -> Kell vágás felül
+				push	af			; 'Y' mentése
+				neg				; 'A' = -Y -> ennyi sort kell kihagyni fent
+				
+				; A forrás bufferben átlépjük a nem látható sorokat
+				ld	c,(ix+SGOBJ.SprWidth)	; 'BC' = sprite szélesség
+				bit	FLG_MASKED_BIT,(ix+SGOBJ.Flag); Ellenőrizzük, hogy a sprite maszkolt-e?
+				jr	z,@NotMasked
+				sla	c			; Szélesség *= 2
+	@NotMasked		
+				ex	de,hl			; 'HL' = RAW buffer eleje
+	@Loop			
+				add	hl,bc
+				dec	a
+				jr	nz,@Loop
+				ex	de,hl			; 'DE' = RAW buffer eleje vágás után
+				
+				pop	af			; 'A' = Y
+				add	a,iyl			; 'A' = Y + magasság. Mivel 'A' negatív volt, ezért a végeredmény a látható magasság
+				ld	hl,0			; A legfelső sor kezdete
+				jr	@ExitClip
+	@PositiveY		
+				or	a
+				jr	nz,@Invisible		; Y túl nagy -> láthatatlan
+				
+				ld	l,(ix+SGOBJ.Y.l)	; 'L' = Y
+				ld	a,(ClipYLimit)
+				ld	b,a			; 'B' = ClipYLimit
+				cp	l
+				jr	c,@Invisible		; Y > alsó vágási határ
+				
+				ld	a,l			; 'A' = Y
+				add	a,iyl			; 'A' = Y2
+				dec	a
+				
+				ld	h,0
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl			; 'HL' = Y * 64
+				
+				inc	b			; 'B' = ClipYLimit + 1 
+				sub	b			; 'A' = Y2 - ClipYLimit + 1
+				jr	c,@NoBottomClip
+				
+				; Alul vágni kell
+				neg
+				add	a,iyl			; 'A' = teljes magasság
+				jr	@ExitClip
+	@NoBottomClip		
+				ld	a,iyl			; 'A' = teljes magasság
+	@ExitClip		
+				; 'DE' = A vágás során módosított forrás buffer kezdete
+				; 'HL' = Y * 64
+				; 'A' = rajzollandó magasság
+				
+				ld	(SrcBase),de
+	vidadrl_1		ld	bc,0
+				add	hl,bc
+				set	7,h
+				ld	(DestBase),hl
+				ld	b,a			; 'B'  = rajzollandó magasság
+				
+				; Az előkészítés utolsó fázisában eldöntjük a sprite helyzetét a split_x-hez képest
+				
+				ld	e,0			; 'E' 1. bit jelzi, ha a sprite bal oldalra esik, 0. bitje, ha a jobb oldalra. Ha s split_x vonal a sprite-on van, akkor mindkét bit 1-ben áll
+	split_x_1		ld	a,0
+				ld	c,a			; 'A' = split_x
+				
+				; A split_x-től jobbra  rajzolandók azonosítása
+				
+				cp	$3f			; Jobb szélső split_x állásban nincs jobb oldali rajzolandó rész
+				jr	z,@NotRight
+				
+				ld	d,(ix+SGOBJ.X)
+				cp	d
+				jp	p,@NotRight		; nc
+				set	0,e			; Jobb oldalra esik
+	@NotRight		
+				ld	a,c			; 
+				or	a
+				jr	z,@NotLeft
+				
+				inc	c			; 'C' = split_x + 1
+				ld	a,(ix+SGOBJ.SprWidth)
+				add	a,d			; 'A' = X2
+				dec	a
+				cp	c
+				jp	p,@NotLeft
+				set	1,e
+	@NotLeft		
+				ld	a,3
+				and	e
+				jr	nz,@Exit
+				ld	e,3
+	@Exit			
+				ld	iyh,e
+				ld	a,b
+				ret
+				
+	@Invisible		ld	a,255
+				ret
+				endp
+				
+	SrcBase			dw	0
+	DestBase		dw	0
+				
+;-----------------------------------------------------------------------				
+;	X vágási paraméterek kiszámolása
+;	
+;	Input:
+;		'IX' = SGOBJ
+;		'C' = Bal vágáshatár
+;		'B' = Jobb vágáshatár
+;	Output:
+;		'C' = Vágott X
+;		'B' = Rajzolandó szélesség
+;		'D' = Kihagyott forrás byte-ok száma
+;		'E' = Forrás moduló
+;		'A' = Flag, ami jelzi, hogy vágott, teljesen láthatatlan vagy teljes terjedelmében látható
+;		'HL'= video addr	
+;-----------------------------------------------------------------------				
+	ClipX			
+				ld	(@LeftYcorr+1),a
+				
+				ld	a,(ix+SGOBJ.X.l)
+				inc	b
+				cp	b			; 'B' = jobb vágáshatár
+				jp	p,@Invisible		; Jobb vágáshatár < X
+				dec	b
+				ld	h,(ix+SGOBJ.SprWidth)
+				
+				ld	l,a
+				add	a,h
+				dec	a			; X2
+				
+				cp	c			; 'C' = bal vágáshatár
+				jp	m,@Invisible		; X2 < bal vágáshatár
+				
+				ld	iyl,0			; 'Teljesen látható' jelzés				
+				
+				ld	e,a			; 'E' = vágott X2 = X2 (előkészítés)
+				dec	a			;  ?? így nem kell a jr z. ??
+				cp	b			; 'B' = jobb vágás határ
+				jp	m,@NoRightClip		; X2 <= jobb vágási határ
+;				jr	z,@NoRightClip
+				ld	e,b			; 'E' = Vágot X2 = jobb vágás határ
+				ld	iyl,1			; Vágás történt!
+	@NoRightClip		
+				ld	a,l			; 'A' = X
+				sub	c			; 'D' = bal vágáshatár  -> 'A' = X - vágáshatár
+				jp	p,@NotLeftClip
+				
+				; Balra kilóg, vágni kell
+				neg
+				ld	d,a			; 'D' = kihagyott forrás byte-ok,  'C' = X = bal vágáshatár
+				ld	iyl,1			; Vágás történt!
+				jp	@LeftClipOk
+	@NotLeftClip		
+				; Balról nincs vágás
+				ld	d,0			; 'D' = 0, nincs kihagyott byte a forrás oldalon
+				ld	c,l			; 'C' = X
+	@LeftClipOk		
+				; Itt: 'C' = vágott X1, 'E' = vágott X2, 'D' = forrás bufferben kihagyandó byte-ok száma
+				ld	a,e			; 'A' = X2
+				sub	c			; 'A' = X2 - X1
+				inc	a			; 'A' = vágott hossz
+				
+				or	a
+				jr	z,@Invisible
+
+				ld	b,a			; 'B' = kirajzolandó hossz
+				sub	h			; 'H' = width - rajzolandó szélesség 
+				neg
+				ld	e,a			; 'E' = SrcMod
+				
+				push	bc
+				ld	hl,(DestBase)
+				ld	b,0
+				add	hl,bc
+	@LeftYcorr		ld	c,0
+				add	hl,bc
+				res	6,h			; 'HL' a kezdő kép cím
+				pop	bc
+				
+				ld	a,iyl			; 'A' = 1, ha vágás történt
+				ret
+	@Invisible		
+				ld	a,255			; Láthatatlan
+				ret
+				endp
+				
+	InitClipper		
+				ld	a,(split_x+1)
+				ld	(split_x_1+1),a
+				ld	hl,(vidadrl+1)
+				ld	(vidadrl_1+1),hl
+				ret
+				
+;#end
+	;}
+				
+;alnk: qScDrawSprite @ SC_DRAW_SPRITE !
+;hun: Kirajzolja a GameObject-et.||
+;use: ScDrawSprite(struct SGOBJ *gObj);
+				
+;alnk: qScRestoreSprBackground @ SC_DRAW_SPRITE !
+;hun: Visszamásolja a GameObject hátterét.||
+;use: ScRestoreSprBackground(struct *SGOBJ *sgObj);
+				
+;--------------------------------------------------------------------
+				
+	;{	SC_DRAW_SPRITE
+;alnk: SC_DRAW_SPRITE @ SC_SPRITE_CLIPPER !
+				
+	qScRestoreSprBackground	
+				push	hl
+				pop	ix
+				
+				ld	a,(ix+SGOBJ.SprBackAddr.l)
+				or	(ix+SGOBJ.SprBackAddr.h)
+				ret	z
+				
+				ld	a,(ix+SGOBJ.Flag)
+				res	FLG_MASKED_BIT,(ix+SGOBJ.Flag)
+				push	af
+				
+				call	InitClipper
+				call	ClipY_Bfr
+				call	@RestoreEntry
+				pop	af
+				ld	(ix+SGOBJ.Flag),a
+				ret
+;--------------------------------------------------------------------
+	qScDrawSprite		
+				push	hl
+				pop	ix
+				
+				call	InitClipper
+				call	ClipY_Sprite
+	@RestoreEntry		cp	255
+				ret	z
+				or	a
+				ret	z
+				
+				ld	(@DrawHeight+2),a
+				ld	(@DrawHeight_2+2),a
+				
+				ld	a,$90
+				out	(2),a
+				ld	(3),a
+				
+				bit	1,e
+				jr	z,@NotDrawLeftSide
+				
+				; Bal oldal vágása, rajzolása				
+				ld	c,0			; Bal vágáshatár = 0
+				ld	a,(split_x+1)		; Jobb vágáshatár = split_x
+				ld	b,a
+				
+				xor	a
+				call	@DrwSpr
+	@NotDrawLeftSide	
+				ld	e,iyh
+				bit	0,e
+				jr	z,@NotDrawRightSide
+				
+				ld	a,(split_x+1)		; bal vágáshatár = split_x
+				ld	c,a			; Bal vágáshatár = 0
+				inc	c
+				ld	b,$3f
+				
+				ld	a,192
+				call	@DrwSpr
+	@NotDrawRightSide	
+				ld	a,$b0
+				out	(2),a
+				ld	(3),a
+				
+				ret
+	;--------------------------------------------------------------------
+	@DrwSpr			
+				call	ClipX
+				cp	255
+				ret	z
+				
+				; Itt kell lekezelni, hogy a vágásos, vagy vágás nélküli fizikai rajzolás menjen
+				or	a
+				jr	z,@Fast
+				
+				ld	a,b			; A rajzolandó szélesség
+				ld	(@Loop1+1),a
+				sub	$40
+				neg
+				ld	(@DestMod+1),a		; A DestMod beállítása
+				
+				ld	a,e
+				ld	(@SrcMod+1),a		; Forrás moduló
+				
+				ld	e,d
+				ld	d,0			; 'DE' a kihagyandó byte-ok forrás oldalon
+				ld	bc,(SrcBase)
+				ex	de,hl
+				add	hl,bc
+				ex	de,hl			; 'DE' az src pointer
+				
+	@DrawHeight		ld	iyl,0
+				ex	de,hl
+	@Loop1			
+				ld	bc,0
+	@Loop2			
+				ldi
+				jp	pe,@Loop2
+				
+	@DestMod		ld	bc,0
+				ex	de,hl
+				add	hl,bc
+				
+				res	6,h
+				
+				ex	de,hl
+	@SrcMod			ld	bc,0
+				add	hl,bc
+				
+				dec	iyl
+				jr	nz,@Loop1
+				ret
+				;----  Fast mode --------------------------------------				
+	@Fast			ld	a,b			; A rajzolandó szélesség
+				ld	(@Loop1_2+1),a
+				sub	$40
+				neg
+				ld	(@DestMod_2+1),a	; A DestMod beállítása
+				
+				ld	e,d
+				ld	d,0			; 'DE' a kihagyandó byte-ok forrás oldalon
+				ld	bc,(SrcBase)
+				ex	de,hl
+				add	hl,bc
+				ex	de,hl			; 'DE' az src pointer
+				
+	@DrawHeight_2		ld	iyl,0
+				ex	de,hl
+	@Loop1_2		
+				ld	bc,0
+	@Loop2_2		
+				ldi
+				jp	pe,@Loop2_2
+				
+	@DestMod_2		ld	bc,0
+				ex	de,hl
+				add	hl,bc
+				
+				res	6,h
+				
+				ex	de,hl
+				
+				dec	iyl
+				jr	nz,@Loop1_2
+	@Exit			ret
+				endp
+;#end
+	;}				
+				
+;--------------------------------------------------------------------
+				
+	;{	ScDrawMaskedSprite			
+;alnk: qScDrawMaskedSprite @ SC_SPRITE_CLIPPER !
+;hun: Kirajzolja a GameObject-et.||
+;use: ScDrawMaskedSprite(struct SGOBJ *gObj);
+				
+				
+	qScDrawMaskedSprite	
+				push	hl
+				pop	ix
+				
+				call	InitClipper
+				call	ClipY_Sprite
+				cp	255
+				ret	z
+				or	a
+				ret	z
+				
+				ld	(@DrawHeight+2),a
+				ld	(@DrawHeight_2+2),a
+				
+				ld	a,$90
+				out	(2),a
+				ld	(3),a
+				
+				bit	1,e
+				jr	z,@NotDrawLeftSide
+				
+				; Bal oldal vágása, rajzolása				
+				ld	c,0			; Bal vágáshatár = 0
+				ld	a,(split_x+1)		; Jobb vágáshatár = split_x
+				ld	b,a
+				
+				xor	a
+				call	@DrwSpr
+	@NotDrawLeftSide	
+				ld	e,iyh
+				bit	0,e
+				jr	z,@NotDrawRightSide
+				
+				ld	a,(split_x+1)		; bal vágáshatár = split_x
+				ld	c,a			; Bal vágáshatár = 0
+				inc	c
+				ld	b,$3f
+				
+				ld	a,192
+				call	@DrwSpr
+	@NotDrawRightSide	
+				ld	a,$b0
+				out	(2),a
+				ld	(3),a				
+				ret
+	;--------------------------------------------------------------------
+	@DrwSpr			
+				call	ClipX
+				cp	255
+				ret	z
+				
+				; Itt kell lekezelni, hogy a vágásos, vagy vágás nélküli fizikai rajzolás menjen
+				or	a
+				jr	z,@Fast
+				
+				ld	a,b			; A rajzolandó szélesség
+				ld	(@Loop1+1),a
+				sub	$40
+				neg
+				ld	(@DestMod+1),a		; A DestMod beállítása
+				
+				ld	a,e
+				add	a,a			; ???
+				ld	(@SrcMod+1),a		; Forrás moduló
+				
+				ld	e,d
+				sla	e			; ???
+				ld	d,0			; 'DE' a kihagyandó byte-ok forrás oldalon
+				ld	bc,(SrcBase)
+				ex	de,hl
+				add	hl,bc
+				ex	de,hl			; 'DE' az src pointer
+				
+	@DrawHeight		ld	iyl,0
+	@Loop1			
+				ld	b,0
+	@Loop2			
+				ld	a,(de)			; 'A'-ba tesszük a maszkot
+				inc	de
+				and	(hl)			; A háttér maszkolása
+				ld	c,a			; 'C' a kimaszkolt háttér
+				ld	a,(de)			; 'A'-ba most a gfx byte-ja jön
+				inc	de
+				or	c
+				ld	(hl),a
+				inc	hl
+				
+				djnz	@Loop2
+				
+	@DestMod		ld	bc,0
+				add	hl,bc
+				
+				res	6,h
+				
+				ex	de,hl
+	@SrcMod			ld	bc,0
+				add	hl,bc
+				ex	de,hl
+				
+				dec	iyl
+				jr	nz,@Loop1
+				ret
+				
+				;----  Fast mode --------------------------------------				
+	@Fast			ld	a,b			; A rajzolandó szélesség
+				ld	(@Loop1_2+1),a
+				sub	$40
+				neg
+				ld	(@DestMod_2+1),a	; A DestMod beállítása
+				
+				ld	e,d
+				sla	e			; ???
+				ld	d,0			; 'DE' a kihagyandó byte-ok forrás oldalon
+				ld	bc,(SrcBase)
+				ex	de,hl
+				add	hl,bc
+				ex	de,hl			; 'DE' az src pointer
+				
+	@DrawHeight_2		ld	iyl,0
+	@Loop1_2		
+				ld	b,0
+	@Loop2_2		
+				ld	a,(de)			; 'A'-ba tesszük a maszkot
+				inc	de
+				and	(hl)			; A háttér maszkolása
+				ld	c,a			; 'C' a kimaszkolt háttér
+				ld	a,(de)			; 'A'-ba most a gfx byte-ja jön
+				inc	de
+				or	c
+				ld	(hl),a
+				inc	hl
+				
+				djnz	@Loop2_2
+				
+	@DestMod_2		ld	bc,0
+;				ex	de,hl
+				add	hl,bc
+				
+				res	6,h
+				
+;				ex	de,hl
+				
+				dec	iyl
+				jr	nz,@Loop1_2
+	@Exit			ret
+				endp
+;#end
+	;}
+				
+;--------------------------------------------------------------------
+				
+	;{	ScSaveSprBackground			
+;alnk: qScSaveSprBackground @ SC_SPRITE_CLIPPER !
+;hun: Lementi a GameObject hátterét.||
+;use: ScSaveSprBackground(struct SGOBJ *gObj);
+				
+	qScSaveSprBackground	
+				push	hl
+				pop	ix
+				
+				ld	a,(ix+SGOBJ.SprBackAddr.l)
+				or	(ix+SGOBJ.SprBackAddr.h)
+				ret	z
+				
+				call	InitClipper
+				call	ClipY_Bfr
+				cp	255
+				ret	z
+				or	a
+				ret	z
+				
+				ld	(@DrawHeight+2),a
+				ld	(@DrawHeight_2+2),a
+				
+				ld	a,$90
+				out	(2),a
+				ld	(3),a
+				
+				bit	1,e
+				jr	z,@NotDrawLeftSide
+				
+				; Bal oldal vágása, rajzolása				
+				ld	c,0			; Bal vágáshatár = 0
+				ld	a,(split_x+1)		; Jobb vágáshatár = split_x
+				ld	b,a
+				
+				xor	a
+				call	@DrwSpr
+	@NotDrawLeftSide	
+				ld	e,iyh
+				bit	0,e
+				jr	z,@NotDrawRightSide
+				
+				ld	a,(split_x+1)		; bal vágáshatár = split_x
+				ld	c,a			; Bal vágáshatár = 0
+				inc	c
+				ld	b,$3f
+				
+				ld	a,192
+				call	@DrwSpr
+	@NotDrawRightSide	
+				ld	a,$b0
+				out	(2),a
+				ld	(3),a
+				
+				ret
+	;--------------------------------------------------------------------
+	@DrwSpr			
+				call	ClipX
+				cp	255
+				ret	z
+				
+				; Itt kell lekezelni, hogy a vágásos, vagy vágás nélküli fizikai rajzolás menjen
+				or	a
+				jr	z,@Fast
+				
+				ld	a,b			; A rajzolandó szélesség
+				ld	(@Loop1+1),a
+				sub	$40
+				neg
+				ld	(@DestMod+1),a		; A DestMod beállítása
+				
+				ld	a,e
+				ld	(@SrcMod+1),a		; Forrás moduló
+				
+				ld	e,d
+				ld	d,0			; 'DE' a kihagyandó byte-ok forrás oldalon
+				ld	bc,(SrcBase)
+				ex	de,hl
+				add	hl,bc
+				ex	de,hl			; 'DE' az src pointer
+				
+	@DrawHeight		ld	iyl,0
+	@Loop1			
+				ld	bc,0
+	@Loop2			
+				ldi
+				jp	pe,@Loop2
+				
+	@DestMod		ld	bc,0
+				add	hl,bc
+				
+				res	6,h
+				
+				ex	de,hl
+	@SrcMod			ld	bc,0
+				add	hl,bc
+				ex	de,hl
+				
+				dec	iyl
+				jr	nz,@Loop1
+				ret
+				;----  Fast mode --------------------------------------				
+	@Fast			ld	a,b			; A rajzolandó szélesség
+				ld	(@Loop1_2+1),a
+				sub	$40
+				neg
+				ld	(@DestMod_2+1),a	; A DestMod beállítása
+				
+				ld	e,d
+				ld	d,0			; 'DE' a kihagyandó byte-ok forrás oldalon
+				ld	bc,(SrcBase)
+				ex	de,hl
+				add	hl,bc
+				ex	de,hl			; 'DE' az src pointer
+				
+	@DrawHeight_2		ld	iyl,0
+;				ex	de,hl
+	@Loop1_2		
+				ld	bc,0
+	@Loop2_2		
+				ldi
+				jp	pe,@Loop2_2
+				
+	@DestMod_2		ld	bc,0
+;				ex	de,hl
+				add	hl,bc
+				
+				res	6,h
+				
+;				ex	de,hl
+				
+				dec	iyl
+				jr	nz,@Loop1_2
+	@Exit			ret
+				endp
+				
+;#end
+	;}				
+				
+;--------------------------------------------------------------------
+				
+	;{	ScEraseSprBackground
+				
+;alnk: qScEraseSprBackground @ SC_SPRITE_CLIPPER !
+;hun: Visszamásolja a GameObject hátterét.||
+;use: ScEraseSprBackground(struct *SGOBJ *sgObj);
+				
+				
+	qScEraseSprBackground	
+				push	hl
+				pop	ix
+				
+				ld	a,(ix+SGOBJ.SprBackAddr.l)
+				or	(ix+SGOBJ.SprBackAddr.h)
+				ret	z
+				
+				call	InitClipper
+				call	ClipY_Bfr
+				cp	255
+				ret	z
+				or	a
+				ret	z
+				
+				ld	(@DrawHeight+2),a
+				
+				ld	a,$90
+				out	(2),a
+				ld	(3),a
+				
+				bit	1,e
+				jr	z,@NotDrawLeftSide
+				
+				; Bal oldal vágása, rajzolása				
+				ld	c,0			; Bal vágáshatár = 0
+				ld	a,(split_x+1)		; Jobb vágáshatár = split_x
+				ld	b,a
+				
+				xor	a
+				call	@DrwSpr
+	@NotDrawLeftSide	
+				ld	e,iyh
+				bit	0,e
+				jr	z,@NotDrawRightSide
+				
+				ld	a,(split_x+1)		; bal vágáshatár = split_x
+				ld	c,a			; Bal vágáshatár = 0
+				inc	c
+				ld	b,$3f
+				
+				ld	a,192
+				call	@DrwSpr
+	@NotDrawRightSide	
+				ld	a,$b0
+				out	(2),a
+				ld	(3),a				
+				ret
+	;--------------------------------------------------------------------
+	@DrwSpr			
+				call	ClipX
+				cp	255
+				ret	z
+				
+				; Itt kell lekezelni, hogy a vágásos, vagy vágás nélküli fizikai rajzolás menjen
+				ld	a,b			; A rajzolandó szélesség
+				ld	(@Loop1+1),a
+				sub	$40
+				neg
+				ld	(@DestMod+1),a		; A DestMod beállítása
+				
+	EraseColor		ld	a,0
+				
+	@DrawHeight		ld	iyl,0
+	@Loop1			
+				ld	b,0
+	@Loop2			
+				ld	(hl),a
+				inc	hl
+				djnz	@Loop2
+				
+	@DestMod		ld	bc,0
+				add	hl,bc
+				res	6,h
+				
+				dec	iyl
+				jr	nz,@Loop1
+	@Exit			ret
+				endp
+;#end
+	;}
+				
+				
+;----------------------------------------------------------------------------------------------
+;	Font és szövek kirakás				
+;----------------------------------------------------------------------------------------------
+;alnk: FontVariables				
+	FontAddr		dw	0			; A FontAddr tábla címe kerül bele
+	FontWidth		db	0			; karakter szélesség
+	FontHeight		db	0			; karakter magasság
+	FontTableSize		db	0			; A karakter címtábla mérete
+	FontSkipRowUp		db	0			; Felső vágásnál a kihagyott sorok száma
+	FontScreenY		db	0			; A karakter kirakás tényleges kezdó pozíciója a képernyőn (vágást figyelembe véve)
+	FontDrawRow		db	0			; A ténylegesen rajazolt magasság (alsó vágás). Ha ez 255, akkor nincs a képen
+	FontDrawProc		dw	0
+;#end
+				
+	;{	qScInitFont			
+;alnk: qScInitFont @ FontVariables !
+;hun: Inicializálja fontkészletet||Paraméterek:|fontAddr = a fontkészlet kezdőcíme
+;eng: Initialize font set||Parameters:|fontAddr = font set start address
+;use: ScInitFont(char *fontAddr);
+;aut: Doberdo Brothers
+				
+	qScInitFont		
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl			; Font címe
+				push	hl
+				push	bc
+				#endif
+				
+				ld	a,(hl)
+				ld	(FontWidth),a
+				inc	hl
+				ld	a,(hl)
+				ld	(FontHeight),a
+				inc	hl
+				ld	a,(hl)
+				ld	(FontTableSize),a
+				inc	hl
+				ld	(FontAddr),hl
+				
+				ld	hl,PutChar
+				ld	(FontDrawProc),hl
+				ret
+;#end
+;}					
+				
+	;{	qScPutChar				
+;alnk: qScPutChar !
+;hun: Kirak egy karaktert.||ScInitFont() eljáráson után szabad csak használni! Soha ne használd direktben.
+;eng: Draws a character.||ScInitFont() should only be used after the procedure! Never use it directly.
+;use: ScPutChar(int X, int Y, char aCharacter);
+;aut: Doberdo Brothers
+				
+				#ifdef	SMALL_C
+	qScPutChar		
+				pop	ix
+				pop	hl			; 'HL' = karakter kód
+				pop	de			; 'DE' = y
+				pop	bc			; 'BC' = X
+				push	bc
+				push	de
+				push	hl
+				push	ix
+				
+				ld	a,l
+				#endif
+				
+				#ifdef	FAST_C
+	@Y			dw	0
+	@X			dw	0
+				
+	qScPutChar		
+				ld	bc,(@X)
+				ld	de,(@Y)
+				#endif
+				
+				ld	b,c
+				ld	c,e
+				
+				ld	l,a
+				
+				ld	a,$90
+				out	(2),a
+				ld	(3),a
+				
+				ld	a,l
+				
+				call	PutChar
+				
+				ld	a,$b0
+				out	(2),a
+				ld	(3),a
+				ret
+				
+				
+				; 'A' = char code, 'B' = X, 'C' = Y
+	PutChar			
+				ld	hl,(FontTableSize)
+				cp	l
+				jr	c,@SkipAlign
+				sub	7
+	@SkipAlign		sub	32
+				ld	l,a			; 'HL' = karakter kód
+				ld	h,0
+				
+;*				ld	a,(FontDrawRow)		; Ha felül v. alul teljesen a képernyőn kívül, akkor kilépés
+;*				cp	255
+;*				ret	z
+				
+				add	hl,hl			; 'HL' = a karakter címtábla offset címe
+				ld	de,(FontAddr)		; 'DE' = karakter címtábla kezdete
+				add	hl,de			; 'HL' az adott elemre mutat a címtáblában
+				ld	a,(hl)			; 'HL' = (HL) -> 'HL' most már a karakter RAW adatok elejére mutat
+				inc	hl
+				ld	h,(hl)
+				ld	l,a
+				
+				ld	a,h			; Ha a tábla adott eleme üres, akkor kilépés
+				or	a
+				ret	z
+				
+				ex	de,hl			; 'DE' = font RAW cím
+				
+				ld	l,c			; 'HL' = Y * 64
+				ld	h,0
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				
+				ld	c,b			; 'BC' = X
+				ld	b,0
+				add	hl,bc			; 'HL' = Y * 64 + X
+				
+				ld	a,(qScreenMode)
+				ld	bc,(hudold+1)
+				or	a
+				jr	nz,@BaseAddrOk
+				ld	bc,$8000
+	@BaseAddrOk		add	hl,bc
+				
+				set	7,h
+				res	6,h
+				
+				ld	a,(FontWidth)
+				sub	$40
+				neg
+				ld	(@DestModulo+1),a
+				
+				ld	a,(FontHeight)
+				ld	iyh,a
+	@Inner1			
+				ld	a,(FontWidth)
+				ld	iyl,a
+	@Inner2			
+				ld	a,(de)
+				
+				ld	c,a
+				cpl
+	CharPaper		and	(hl)			; Átlátszó módban $a6,0 kerül bele { ld a,(hl); nop }, felülíró módban $e6 és háttérszín maszk kerül bele { and szín}
+				nop				; NOP KELL!!!
+				ld	b,a
+				ld	a,c
+	FontColor		and	0			; font szín
+				or	b
+				
+				ld	(hl),a
+	@SkipDraw		
+				inc	de
+				inc	hl
+				dec	iyl
+				jr	nz,@Inner2
+	@DestModulo		ld	bc,0
+				add	hl,bc
+				dec	iyh
+				jr	nz,@Inner1
+				
+				ret
+				endp
+;#end
+		;}				
+				
+;alnk: qScSetFontParam
+;hun: A karakter kirakó paramétereit lehet vele beállítani||ParamIndex megmondja melyik paramétert szeretnénk állítani. Értékei a következők lehetnek:
+;eng: It can be used to set the parameters of the character to be drawn||ParamIndex tells you which parameter you want to set. Its values can be any of the following:
+;rem:   FNT_COLOR:       [h:A karakter színét állítja. 'value' ilyenkor a szín indexe][e:Sets the colour of the character. 'value' is the color index]
+;rem:   FNT_BACKCOLOR:   [h:A karakter háttér színét állítja. A 'value' ilyenkor a a háttér szín indexe, vagy FNT_TRANSPARENT, ha a karakter háttere átlátszó][e:Sets the background color of the character. The 'value' is the index of the background color, or FNT_TRANSPARENT if the character's background is transparent]
+;use: ScSetFontParam(unsigned char paramIndex, unsigned char value);
+;aut: Doberdo Brothers
+				
+;def: FNT_COLOR 0				
+;def: FNT_BACKCOLOR 1
+;def: FNT_TRANSPARENT 16
+				
+	FNT_COLOR		equ	0
+	FNT_BACKCOLOR		equ	1
+	FNT_TRANSPARENT		equ	16
+				
+	;{	qScSetFontParam
+				#ifdef	SMALL_C
+	qScSetFontParam		
+				pop	bc
+				pop	de			; 'DE' = value
+				pop	hl			; 'HL' = param index
+				push	hl
+				push	de
+				push	bc
+				#endif
+				
+				#ifdef	FAST_C
+	@fntParam		db	0
+	qScSetFontParam		
+				ld	e,a
+				ld	hl,(@fntParam)
+				#endif
+				
+	SetFontParam						; 'L' = param index, 'E' = value
+				ld	ix,(ColorTable)
+				ld	a,l
+				or	a
+				jr	nz,@CheckBackColor
+				
+				ld	a,e
+				and	15
+				ld	($+5),a
+				ld	a,(ix+0)
+				ld	(FontColor+1),a
+				ret
+	@CheckBackColor		
+				cp	FNT_BACKCOLOR
+				ret	nz
+				
+				ld	a,e
+				cp	FNT_TRANSPARENT
+				jr	z,@SetTransparent
+				
+				ld	a,$e6			; and n opkódja
+				ld	(CharPaper),a
+				ld	a,e
+				and	15
+				
+				ld	($+5),a
+				ld	a,(ix+0)
+				ld	(CharPaper+1),a
+				
+				ret
+	@SetTransparent		
+				ld	a,$a6			; and (hl) opkódja
+				ld	(CharPaper),a
+				xor	a			; nop opkódja
+				ld	(CharPaper+1),a
+				ret
+				endp
+;#end
+		;}
+				
+				
+;doc: SStrColorCodes				
+;hun: Betű színkódjai:
+;eng: Font color codes:
+;rem:         '\bA' -> [h:Fekete][e:Black]
+;rem:         '\bB' -> [h:Sötétkék][e:Dark blue]
+;rem:         '\bC' -> [h:Sötétpiros][e:Dark red]
+;rem:         '\bD' -> [h:Sötétlila][e:Dark purple]
+;rem:         '\bE' -> [h:Sötétzöld][e:Dark green]
+;rem:         '\bF' -> [h:Sötét cián][e:Dark cyan]
+;rem:         '\bG' -> [h:Sötétsárga][e:Dark yellow]
+;rem:         '\bH' -> [h:Szürke][e:Gray]
+;rem:         '\bI' -> [h:Fekete2][e:Black2]
+;rem:         '\bJ' -> [h:Kék][e:Blue]
+;rem:         '\bK' -> [h:Piros][e:Red]
+;rem:         '\bL' -> [h:Lila][e:Purple]
+;rem:         '\bM' -> [h:Zöld][e:Green]
+;rem:         '\bN' -> [h:Cián][e:Cyan]
+;rem:         '\bO' -> [h:Sárga][e:Yellow]
+;rem:         '\bP' -> [h:Fehér][e:White]
+;rem:
+;hun: Betű háttér színkódjai:
+;eng: Font backround color codes:
+;rem:         '\fA' -> [h:Fekete][e:Black]
+;rem:         '\fB' -> [h:Sötétkék][e:Dark blue]
+;rem:         '\fC' -> [h:Sötétpiros][e:Dark red]
+;rem:         '\fD' -> [h:Sötétlila][e:Dark purple]
+;rem:         '\fE' -> [h:Sötétzöld][e:Dark green]
+;rem:         '\fF' -> [h:Sötét cián][e:Dark cyan]
+;rem:         '\fG' -> [h:Sötétsárga][e:Dark yellow]
+;rem:         '\fH' -> [h:Szürke][e:Gray]
+;rem:         '\fI' -> [h:Fekete2][e:Black2]
+;rem:         '\fJ' -> [h:Kék][e:Blue]
+;rem:         '\fK' -> [h:Piros][e:Red]
+;rem:         '\fL' -> [h:Lila][e:Purple]
+;rem:         '\fM' -> [h:Zöld][e:Green]
+;rem:         '\fN' -> [h:Cián][e:Cyan]
+;rem:         '\fO' -> [h:Sárga][e:Yellow]
+;rem:         '\fP' -> [h:Fehér][e:White]
+;rem:         '\fT' -> [h:Háttér átlátszó][e:Backround is transparent]
+				
+				
+				
+;alnk: qScDrawStr @ qScPutChar !
+;hun: Kiír egy adott szöveget a megadott pozícióba.||Paraméterek:|  x = x koordináta (0..63)|  y = y koordináta (0..239)|  str = a kiírandó szövegre mutató pointer. Speciális karakter a '\n' (soremelés) ill. '\b' szín váltás. 
+;hun: |A színváltás használata:|  A szövegben a '\b' speciális karakter ill. aközvetlen utána álló nagy betű kombináció a szöveg kirakó számára azt jelenti, hogy meg kell változtatni a karakter színt.|  Ez a szín marad a továbbiakban érvényben. A színkódok a következők:|
+;eng: Prints a given text to the specified position.||Parameters:| x = x coordinate (0..63)| y = y coordinate (0..239)| str = pointer to the text to be printed. Special characters are '\n' (linefeed) and '\b' (color change). 
+;eng: |Using the color change:| In the text, the special character '\b' followed by a capital letter combination means that the text window will change the color of the character. The colour codes are as follows.
+;lst: SStrColorCodes				
+;use: ScDrawStr(unsigned char x, int y, char *str);
+;aut: Doberdo Brothers
+	;{	qScDrawStr
+		; 	
+		;	A  következo eláráshoz nem kell sok komment. Szépen kirakja a 'HL' által mutatott szöveget.
+		; 	A szövegben található 13-as kódú 'Nev line' karaktert is figyelembe vesszük, hatására a szöveg kirakása új sorban folytatódik
+		;
+		; 	'HL': mutat a kiírandó szövegre
+		;	'BC': X
+		;	'DE': Y
+	@StoreStartPosY		dw	0			; y,x
+	@StoreStartPosX		db	0
+				
+				#ifdef	SMALL_C
+	qScDrawStr		
+				pop	ix
+				pop	hl			; 'HL' = szöveg
+				pop	de			; 'DE' = Y
+				pop	bc			; 'BC' = X
+				push	bc
+				push	de
+				push	hl
+				push	ix
+				
+				ld	b,c			; 'B' = X
+				ld	c,e			; 'C' = Y
+				#endif
+				
+				#ifdef	FAST_C
+	@Y			dw	0
+	@X			db	0
+	qScDrawStr		
+				ld	bc,(@Y)			; 'B' = X, 'C' = Y
+				ld	a,(@X)
+				ld	b,a
+				#endif
+				
+				
+	DbDrawStr		
+				ld	a,$90
+				out	(2),a
+				ld	(3),a
+				
+				ld	(@StoreStartPosY),bc	; Lementjük a szöveg elején a szövek kezdo X,Y értékét, hogy esetlegesen az új sor kezdésekor rendelkezésre álljon
+				
+				ld	de,(FontDrawProc)
+				ld	(@PutCharProc+1),de
+	@Inner			
+				ld	a,(hl)			; 'A'-ba a buffer következo eleme
+				inc	hl			; A buffer mutatóval a következo elemre állunk
+				or	a			; Ha a kirakandó karakter 0, akkor végeztünk még akkor is, ha egyébként 'D'-ben leírt kirakási hosszt nem értük el
+				jr	z,@Exit
+				
+				cp	8
+				jr	nz,@CheckBackColor
+				
+				ld	a,(hl)
+				inc	hl
+				
+				call	@GetColorOpt
+				
+				ld	(FontColor+1),a
+				jr	@Inner
+	@CheckBackColor		
+				cp	12
+				jr	nz,@CheckReturn
+				
+				ld	a,(hl)
+				inc	hl
+				
+				cp	'T'
+				jr	nz,@SetBackColor
+				
+				ld	a,$a6			; and (hl) opkódja
+				ld	(CharPaper),a
+				xor	a			; nop opkódja
+				ld	(CharPaper+1),a
+				jr	@Inner
+	@SetBackColor		
+				call	@GetColorOpt
+				ld	(CharPaper+1),a
+				
+				ld	a,$e6			; and n opkódja
+				ld	(CharPaper),a
+				jr	@Inner
+				
+	@CheckReturn		
+				cp	13			; 'New line' karakter??
+				jr	nz,@DrawChar		; Ha nem, akkor tovább a karakter kirajzolására
+				
+				
+				ld	a,(@StoreStartPosY)
+				ld	c,a
+				ld	a,(FontHeight)
+				add	a,c
+				ld	(@StoreStartPosY),a
+				ld	c,a
+				
+				ld	a,(@StoreStartPosX)
+				ld	b,a
+				jr	@Inner
+	@DrawChar		
+				push	hl			; Kirakjuk a karaktert
+				push	de
+				push	bc
+	@PutCharProc		call	0			; PutChar (PutCharBmap)
+				pop	bc
+				pop	de
+				pop	hl
+				
+				ld	a,(FontWidth)
+				add	a,b
+				ld	b,a
+				
+				jr	@Inner
+	@Exit			
+				ld	a,$b0
+				out	(2),a
+				ld	(3),a
+				ret
+				
+	@GetColorOpt		
+				sub	'A'
+				and	15
+				ld	ix,(ColorTable)
+				ld	($+5),a
+				ld	a,(ix+0)
+				ret
+				; 'B' tárolja karakter X pozícióját. Egy karakter 2 byte széles. Most hozzá adunk 1-et v. 2-t annak a függvényében, hogy a 'SpacePropFlg' flag be van-e kapcsolva
+				endp
+;#end
+		;}				
+				
+				
+;alnk: qScFillRect !
+;hun: Kirak egy festett téglalapot az adott pozícióba az adott színnel.||Paraméterek:|  x = x koordináta (0..63)|  y = y koordináta (0..239)|  str = a kiírandó szövegre mutató pointer. Speciális karakter a '\n' (soremelés) ill. '\b' szín váltás. 
+;use: ScFillRect(struct RECT *rect, char colorIndex, char toScrolledArea);
+;aut: Doberdo Brothers
+				
+	;{	qScFillRect	
+				
+	@colInd			.db	0
+	@rect			.dw	0
+				
+	qScFillRect		
+				#ifdef	SMALL_C
+				pop	hl
+				pop	de			; 'DE' = toScrolledArea
+				pop	bc			; 'BC' = colorIndex
+				pop	ix			; 'IX' = rect
+				push	ix
+				push	bc
+				push	de
+				push	hl
+				
+				ld	a,e			; 'A' = toScrolledArea
+				ld	(@scrArea+1),a
+				#endif
+				
+				#ifdef	FAST_C
+				ld	ix,(@rect)
+				ld	(@scrArea+1),a
+				ld	a,(@colInd)
+				ld	c,a
+				#endif
+				
+				ld	a,$90
+				out	(2),a
+				ld	(3),a				
+				
+	@scrArea		ld	a,0
+				or	a
+				jp	z,@NormalScreen
+				
+				; A scroll területre rajzolás
+				ld	a,(ScrollGfxMode+1)
+				and	3
+				ld	iy,qColorTable16
+				cp	2
+				jr	z,@Mode16
+				ld	iy,qColorTable4
+	@Mode16			
+				ld	a,c			; 'A' = colorIndex
+				ld	($+5),a
+				ld	a,(iy+0)		; 'A' = szín
+				ld	(@nColor+1),a
+				
+				
+				ld	l,03			; 'L' bitjei jelentik majd, hogy melyik melyik X régióba esik a téglalap. Alapból mindkettő térfél láthatóra van állítva
+				ld	b,(ix+RECT.Width)
+				
+				ld	c,(ix+RECT.X)
+				ld	a,(split_x+1)
+				cp	c
+				jr	nc,@NoInStage2
+				
+				call	@DrwRectStage2
+				jr	@Exit
+	@NoInStage2		
+				ld	e,a			; 'E' = split_x
+				ld	a,c
+				add	a,b			; 'A' = X2
+				dec	a
+				dec	a
+				cp	e
+				jr	nc,@NoInStage1
+				
+				call	@DrwRectStage1
+				jr	@Exit
+	@NoInStage1		
+				; Kétfelé van vágva a téglalap
+				ld	a,e			; 'A' = split_x
+				sub	c
+				inc	a
+				ld	b,a
+				call	@DrwRectStage1
+				
+				ld	a,(split_x+1)
+				inc	a
+				ld	c,a			; 'C' = vágott X
+				
+				ld	a,(ix+RECT.X)
+				add	a,(ix+RECT.Width)
+				sub	c
+				ld	b,a
+				call	@DrwRectStage2
+				jr	@Exit
+	@NormalScreen		
+				; 'IX' = rect
+				ld	iy,(ColorTable)
+				ld	a,c			; 'A' = colorIndex
+				ld	($+5),a
+				ld	a,(iy+0)		; 'A' = szín
+				ld	(@nColor+1),a
+				
+				ld	c,(ix+RECT.X)
+				
+				ld	a,(qScreenMode)
+				ld	de,(hudold+1)
+				or	a
+				jr	nz,@BaseAddrOk
+				ld	de,$8000
+	@BaseAddrOk		
+				ld	b,(ix+RECT.Width)
+				call	@DrwRect
+	@Exit			
+				ld	a,$b0
+				out	(2),a
+				ld	(3),a
+				ret
+				
+				; 'C' = X, 'B' = szélesség
+	@DrwRectStage1		ld	de,(vidadrl+1)
+				jr	@DrwRect
+				
+	@DrwRectStage2		ld	hl,(vidadrl+1)
+				ld	de,192
+				add	hl,de
+				ex	de,hl
+
+				; 'C' = X, 'B' = szélesség, 'DE' = bázis cím
+	@DrwRect		ld	a,b
+				ld	(@nInner2+1),a
+				sub	$40
+				neg
+				ld	(@nMod+1),a
+				
+				ld	l,(ix+RECT.Y)
+				ld	h,0
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				ld	b,0
+				add	hl,bc
+				
+				add	hl,de
+				
+				set	7,h
+				res	6,h
+				
+	@nMod			ld	de,0
+	@nColor			ld	a,0
+				ld	c,(ix+RECT.Height)
+	@nInner2		
+				ld	b,0
+	@nInner1		
+				ld	(hl),a
+				inc	hl
+				djnz	@nInner1
+				add	hl,de
+				res	6,h
+				dec	c
+				jr	nz,@nInner2
+				ret
+				endp
+;#end
+	;}
+				
+				
+;alnk: qScChangeRawByteColor !
+;hun: Egy megadott byte-ban az adott színt egy másikra cseréli.||A byte megegyezik a video memória egy byte-jának a szerkezetével 16 színű grafikus módban.|`Paraméterek:
+;hun: ``baseByte:`Ez az alap byte. Ebben fog végrehajtódni a színcsere.|``fromColor:`Ez a szín lesz lecserélve. Beállítandó értéke paletta szín.|``toColor:`Ez lesz az új szín. Ez is paletta színben van értelmezve.
+;use: {char} newByte = ScChangeRawByteColor(unsigned char baseByte, unsigned char fromColor, unsigned char toColor);
+				
+	;{	qScChangeRawByteColor	
+				#ifdef	SMALL_C
+	qScChangeRawByteColor	
+				pop	iy
+				pop	hl			; toColor
+				pop	de			; fromColor
+				pop	bc			; baseByte
+				push	bc
+				push	de
+				push	hl
+				push	iy
+				
+				ld	d,c
+				ld	c,l
+				#endif
+				
+				#ifdef	FAST_C
+				
+	@fromColor:		.db	0
+	@baseByte:		.db	0
+				
+	qScChangeRawByteColor	
+				ld	de,(@fromColor)		; 'D' = baseByte, 'E' = fromColor, 'A' = toColor
+				ld	c,a			; 'C' = toColor
+				#endif
+				
+				ld	a,d
+				and	$55
+				
+				cp	e			; fromColor
+				jr	nz,@lowOk
+				ld	a,c
+	@lowOk			ld	h,a
+				
+				sla	c
+				sla	e
+
+				ld	a,d			; 'A' = baseByte
+				and	$aa
+				cp	e			; fromColor
+				jr	nz,@hiOk
+				ld	a,c
+	@hiOk			or	h
+				
+				ld	l,a
+				ld	h,0
+				ret
+				endp
+				
+				ret
+				endp
+;#end
+	;}
+				
+				
+;alnk: qScGetGobjRect
+;hun: Visszaad egy GameObject köré írható téglalapot.||
+;use: {struct RECT*} r = ScGetGobjRect(struct SGOBJ *gObj);
+				
+	;{	qScGetGobjRect
+
+	@rect			.ds	4
+	qScGetGobjRect
+				#ifdef	SMALL_C
+				pop	hl
+				pop	ix			; 'IX' = GameObject
+				push	ix
+				push	hl
+				#endif
+				
+				#ifdef	FAST_C
+				push	hl
+				pop	ix			; 'IX' = GameObject
+				#endif
+				
+				ld	hl,@rect
+				ld	a,(ix+SGOBJ.X)
+				ld	(hl),a
+				inc	hl
+				ld	a,(ix+SGOBJ.Y)
+				ld	(hl),a
+				inc	hl
+				ld	a,(ix+SGOBJ.SprWidth)
+				ld	(hl),a
+				inc	hl
+				ld	a,(ix+SGOBJ.SprHeight)
+				ld	(hl),a
+				ld	hl,@rect
+				ret
+				endp
+;#end
+		;}				
+				
+;alnk: qScGetGobjRect2
+;hun: Visszaad egy GameObject köré írható téglalapot.||A visszaadott érték RECT2 típus!|A RECT2 annyiban különbözik a RECT-től, hogy míg az utóbbi X,Y,Szélesség,Magasság szerkezetű|addig a RECT2 X1,Y1,X2,Y2 adatokat tartalmaz.
+;use: {struct RECT2*} r = ScGetGobjRect2(struct SGOBJ *gObj);
+				
+		;{	qScGetGobjRect2			
+	@rect			.ds	4
+	qScGetGobjRect2
+				#ifdef	SMALL_C
+				pop	hl
+				pop	ix			; 'IX' = GameObject
+				push	ix
+				push	hl
+				#endif
+				
+				#ifdef	FAST_C
+				push	hl
+				pop	ix			; 'IX' = GameObject
+				#endif
+				
+				ld	hl,@rect
+				ld	b,(ix+SGOBJ.X)
+				ld	(hl),b
+				inc	hl
+				ld	c,(ix+SGOBJ.Y)
+				ld	(hl),c
+				inc	hl
+				ld	a,(ix+SGOBJ.SprWidth)
+				add	a,b
+				dec	a			; 'A' = X2
+				ld	(hl),a
+				inc	hl
+				ld	a,(ix+SGOBJ.SprHeight)
+				add	a,c
+				dec	a			; 'A' = Y2
+				ld	(hl),a
+				ld	hl,@rect
+				ret
+				endp
+;#end
+		;}				
+
+;alnk: qScHideGobj
+;hun: Láthatatlanra állítja a GameObject-et.||Ekvivalens azzal, mintha 127-et írnánk az X koordinátájába.
+;use: ScHideGobj(struct SGOBJ *gObj);
+				
+		;{	qScHideGobj
+	qScHideGobj		
+				#ifdef	SMALL_C
+				pop	hl
+				pop	ix			; 'IX' = GameObject
+				push	ix
+				push	hl
+				#endif
+				
+				#ifdef	FAST_C
+				push	hl
+				pop	ix			; 'IX' = GameObject
+				#endif
+				ld	(ix+SGOBJ.X),127
+				ret
+;#end
+		;}
+
+;alnk: qScIsGobjHidden
+;hun: True-val tér vissza, ha az adott GameObject láthatatlan||
+;use: {int} hidden = ScIsGobjHidden(struct SGOBJ *gObj);
+				
+		;{	qIsGobjHidden
+	qScIsGobjHidden				
+				#ifdef	SMALL_C
+				pop	hl
+				pop	ix			; 'IX' = GameObject
+				push	ix
+				push	hl
+				#endif
+				
+				#ifdef	FAST_C
+				push	hl
+				pop	ix			; 'IX' = GameObject
+				#endif
+				
+				ld	hl,0
+				ld	a,(ix+SGOBJ.X)
+				cp	127
+				ret	nz
+				ld	l,1
+				ret
+;#end
+		;}
+
+			
+;alnk: qScCopyColumnBufferToScreen !
+;hun: A megadott képernyő oszlopra másolja a scroll régión a ColumnBuffer-t.||A ColumnBuffer tattalmát előzőleg az ScUpdateScrollLeft() eljárással tölthetjük fel.|`Paraméter:|``columnInd:`A képernyő adott oszlopának indexe. (0..63)
+;use: ScCopyColumnBufferToScreen(char columnInd);
+
+	qScCopyColumnBufferToScreen	
+				#ifdef	SMALL_C
+				pop	hl
+				pop	bc			; columnInd
+				push	bc
+				push	hl
+				ld	a,c			; 'A' columnInd
+				#endif
+				
+				ld	hl,(vidadrl+1)
+				ld	c,a
+				ld	b,0
+				add	hl,bc
+				ld	c,a
+				
+				ld	a,(split_x+1)
+				cp	c
+				jr	nc,@Start
+				ld	bc,192
+				add	hl,bc
+	@Start			
+				ld	a,$90
+				out	(2),a
+				ld	(3),a
+				call	DrawColumnBuffer
+				ld	a,$b0
+				out	(2),a
+				ld	(3),a
+				ret
+				endp

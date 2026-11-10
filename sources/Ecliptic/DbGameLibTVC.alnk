@@ -1,0 +1,3162 @@
+;ver: DB GameLib (v:2.0.0)
+;colb: 230,100,80 				
+				
+;callb: DbSceneCallBack(struct SCNSPRITE *scnSpriteParam) DB_SCENE_CALLBACK
+;callb: DbBeforeClipGOBJ() DB_BEFORE_GOBJ_CLIP
+				
+;--------------------------------------------------------------------------------------------------------------------------				
+; GameLib memória használata a TVC alsó RAM területén elhelyezkedő rendszer területen:
+;
+;   ASCII képernyő terület:
+;	$100:	8 byte temp paletta terület (sprite kirakók használják)
+;	$108:	72 db LDI + RET kódja a gyorsított memória másolásokhoz
+;	$191:	27 db RECT struktúra a RenderProcRect számára. TEHÁT 27 db GameObject HASZNÁLHATÓ AZ ENGINE-BEN!!!
+;	$200:	256 byte-os maszk táblázat a 16 színű maszkolt sprite kirakók gyorsításához
+;	$300:	256 byte-os tükör táblázat a 16 színű maszkolt sprite kirakók gyorsításához
+;
+;   I/O munkaterület:
+;	$b81:	uszkve 80 byte a zene lejátszó változói számára
+;--------------------------------------------------------------------------------------------------------------------------				
+				
+;doc: GobjStruct
+;hun:	A játékunk kódja és a játék motor között a GameObject-eken keresztül valósul meg a kapcsolat.
+;hun:	A GameObject-ek lényegében a játékunk mozgó elemei. Ez egy megadott struktúrával - ám azon felül tetszőleges elemekkel bővíthető - struktúra tömb.
+;hun:	Általában 1-1 sprite van egy GameObject-hez rendelve.
+;hun: 	Ezen elemek mindegyike később módosítható, ki- és bekapcsolható a Flag 0. bitjének megfelelően.
+;hun:	Célszerű a GameObjects tömböt úgy lefoglalni, hogy a játék során maximálisan a kepernyőn levő mozgó elemek számáva egyezzen ezen tömb elemeinek száma.				
+;hun:
+;hun:	A játék motornak a következő struktúrákat kell definiálni:
+;eng:	The connection between our game code and the game engine is done through GameObjects.
+;eng:	GameObjects are essentially the moving parts of our game. It is an array of structures with a given structure, but which can be extended with arbitrary elements.
+;eng:	There is usually 1-1 sprite associated with a GameObject.
+;eng:	Each of these elements can be modified later, toggled on and off according to Flag bit 0.
+;eng:	It is advisable to map the array of GameObjects so that the maximum number of moving elements on the screen during the game equals the number of elements in this array.				
+;eng:
+;eng: The game engine should define the following structures:
+;rem:	<<GameLibStruct>>
+;rem:	struct VPORT
+;rem:	{
+;rem:		unsigned char Left,Top;		// [h:A sprite kirakók számára látható terület bal felső][e:Coordinates of the top left and bottom right corners of the ]
+;rem:		unsigned char Right,Bottom;	// [h:és jobb alsó sarkának koordinátái.][e:area visible to sprite drawers.]
+;rem:	};
+;rem:
+;rem:	struct RECT
+;rem:	{
+;rem:		unsigned char X,Y,Width,Height;	// [h:Egy téglalapot jelöl:  bal-felső X,Y,  szélesség és magasság][e:Indicates a rectangle: left-top X,Y, width and height]
+;rem:	};
+;rem:
+;rem:	struct GOBJ
+;rem:	{
+;rem:		int X,Y;			// [h:A sprite 16 bites előjeles koordinátái.][e:16-bit signed coordinates of the sprite]
+;rem:		int SprInd;			// [h:A sprite indexe az exportált munkamenetben][e:Index of the sprite in the exported session]
+;rem:		unsigned char Flag;		// [h:0. bit: jelzi, hogy a sprite be van-e kapcsolva, a 7. pedig, ha tükrözni kell.][e:bit 0: indicates if the sprite is on, bit 7 if it should be mirrored.]
+;rem:		char *SprBackAddr;		// [h:A sprite háttér mentése számára lefoglalt mem. blokk kezdőcíme. Ha nem kell menteni a hátteret akkor az értéke 0!][e:Start address of the mem. block reserved for saving the sprite background. If you do not need to save the background then its value is 0.]
+;rem:		char *SprPalAddr;		// [h:A sprite palettájának címe. Ha nincs paletta, akkor értéke 0!][e:The adress of the sprite palette. If no palette, it is 0.]
+;rem:		int (*spritefunc)();		// [h:A sprite kirajzoló rutin kezdőcíme][e:Starting address of the sprite drawing routine.]
+;rem:		unsigned char SprWidth;		// [h:A sprite szélessége (*)][e:Width of the sprite. (*)]
+;rem:		unsigned char SprHeight;	// [h:A sprite magassága (*)][e:Height of the sprite. (*)]
+;rem:		char *SprRawAddr;		// [h:Az adott sprite forrás adatai (*)][e:Data for the given sprite source (*)]
+;rem:		char *SprScrAddr;		// [h:A sprite vágás utáni kezdőcíme a képernyőn v. háttér bufferben (*)][e:Start address of sprite after clipping on screen or in background buffer (*)]
+;rem:		unsigned char SprClipSkipRow;	// [h:A sprite felső vágásánál ezen a változón tárolódik, hogy hány sort kell felül kihagynia a sprite kirajzolónak (*)][e:At the top cut of the sprite, this variable stores how many rows the sprite cutter should skip at the top (*)]
+;rem:		struct RECT SprClip;		// [h:A sprite vágás utáni dimenziói (*)][e:Dimensions of the sprite after clipping (*)]
+;rem:		struct RECT SprPrevClip;	// [h:A sprite előző fázisban értelmezett vágás utáni dimenziói (*)][e:Post-cut dimensions of the sprite interpreted in the previous phase (*)]
+;rem:		unsigned char SprClipFlag;	// [h:A sprite vágási állapotát tárolja le a sprite kirakónak (*)][e:Save the sprite cut state to the sprite drawer (*)]
+;rem:	};
+;rem:	<<\GameLibStruct>>
+;hun:	Ez a struktúra természetesen tovább is bővíthető, de ezeknek az elemeknek KÖTELEZŐ szerepelnie benne.
+;hun:	Az X koordináták ill. a szélesség adatok byte-ban értendők nem pedig pixelben!!|
+;hun:	(*): 	Ezeket a változókat a játékmotor saját működéséhez számolja. Lekérdezhető, de nem szabad módosítani!
+;eng:	This structure can of course be extended, but these elements MUST be included.
+;eng:	X coordinates and width data are in bytes, not pixels!!!
+;eng:	(*): These variables are calculated by the game engine for its own operation. They can be queried, but must not be modified!
+				
+;doc: ExtraWidthGraphic
+;hun:	Az exta széles megjelenítési mód
+;hun:
+;hun:	A GameLib 1.1.0-ás verziójától kezdve a programjainkban használható az extra széles megjelenítési mód,
+;hun:	ám ez bizonyos megkötésekkel jár. (lásd alább!)
+;hun:	Ebben a grafikus módban 16 szín esetén 144 pixel széles a képernyők és maximálisan 220 pixel magas szemben az eredeti 128x240-es felbotással,
+;hun:	4 színű módban viszont 288 pixel széles és max. 220 pixel magas.
+;hun:	
+;hun:	Az extra széles megjelenítési mód korlátja, hogy ezt használva minden grafikát kötelező a háttérbufferbe kirajzolni és csak utána másolni a képernyőre,
+;hun:	tehát a Render-t nem lehet közvetlenül a VIDEO RAM-ra irányítani. (Azaz az DbAssignRenderToVideo() eljárást NE HASZNÁLJUK!)
+;hun:	
+;hun:	Ebben a megjelenítési módban azért kötelező a háttérbufferbe kiszerkeszteni a képet, mert a háttérbuffer-rel ellentétben ekkor a CRTC hardware
+;hun:	korlátai miatt a VIDEO RAM szerkezete már nem lineáris, így ha direkt a VIDEO RAM-ba szerkesztjük ki a képet, akkor a megjeleített végeredmény
+;hun:	töredezett lesz. A kép töredezettségét a képernyőre másoló eljárások kompenzálják. (Pl: DbCopyToScreen(..), DbCopyToFullScreen(), stb).
+;hun:
+;hun:	A másoló eljárások Persa Noel munkáját dícsérik! :)
+;hun:
+;eng:	The exta wide display mode
+;eng:
+;eng:	Starting with GameLib version 1.1.0, our programs can use the extra wide display mode,
+;eng:	but with some restrictions (see below!)
+;eng:	In this graphics mode, the screens are 144 pixels wide for 16 colors and a maximum of 220 pixels high compared to the original 128x240 upscale,
+;eng:	4 colour mode, on the other hand, is 288 pixels wide and a maximum of 220 pixels high.
+;eng:	
+;eng:	The limitation of the extra wide display mode is that when using it, all graphics must be drawn in the background buffer and only then copied to the screen,
+;eng:	so Render cannot be directly directed to the VIDEO RAM (i.e. DbAssignRenderToVideo() should NOT be used!)
+;eng:	
+;eng:	In this rendering mode, it is mandatory to render to the background buffer because, unlike the background buffer, the CRTC hardware
+;eng:	the structure of VIDEO RAM is no longer linear, so if the image is edited directly into VIDEO RAM, the final result is
+;eng:	will be fragmented. The fragmentation of the image is compensated for by the copy-to-screen procedures (e.g. DbCopyToScreen(..), DbCopyToFullScreen(), etc.).
+;eng:
+;eng:	The copy procedures are a tribute to the work of Persa Noel :)
+;eng:			
+				
+;def: GOFLG_VISIBLE 1		// GOBJ struktúra Flag eleméhez tartozik. Sprite láthatóság beállítása.
+;def: GOFLG_MIRROR 128		// GOBJ struktúra Flag eleméhez tartozik. Sprite tükrözött megjelenítése.
+;def: GOFLG_NOTVISIBLE 0	// GOBJ struktúra Flag eleméhez tartozik. Sprite láthatóság beállítása.
+;def: EXTRA_SCREEN_WIDTH 4
+;def: JOY1 2905			// Az 1-es joystick címe a billentyű mátrix-ban
+;def: JOY2 2906			// Az 2-es joystick címe a billentyű mátrix-ban
+				
+				
+;alnk: qDbInitGameLib @ DB_INIT,qDbResetGameObject !
+;hun: Inicializálja a GameLib-et.||vidMode =  video mód (0 = 2 szín, 1 = 4 szín, 2 = 16 szín)|gameObjects = a GOBJ tömb kezdőcíme.|goAddrArray = a GameObject-ek címeit tartalmazó tömb. (index tömb)|gameObjCount = GOBJ tömb elemeinek száma.
+;hun: |Beállítja a grafikus módot, mind a négy lapra RAM-ot lapoz.|A rendert a háttérbufferre, a viewport-ot a teljes képernyőre állítja.
+;eng: Initialize GameLib.||vidMode = video mode (0 = 2 color mode, 1 = 4 color mode, 2 = 16 color mode)|gameObjects = starting address of GOBJ array.|goAddrArray = an array containing the addresses of GameObjects. (index array)|gameObjCount = number of elements in GOBJ array.
+;eng: |Sets graphics mode, set full RAM all memory page.|Sets render to background buffer, viewport to full screen.
+;use: DbInitGameLib(char vidMode, struct GOBJ *gameObjects, struct GOBJ *goAddrArray, char gameObjCount);
+;aut: Doberdo Brothers
+;lst: GobjStruct				
+;lst: ExtraWidthGraphic				
+		;{	qDbInitGameLib
+				
+		#ifdef	SMALL_C
+	qDbInitGameLib		
+				pop	bc
+				ld	hl,0
+				add	hl,sp
+				push	bc
+				
+				ld	c,(hl)
+				inc	hl
+				inc	hl			; 'C' = a GOBJ tömb mérete
+
+				ld	e,(hl)			; 'DE' = GameObejct cím tömb
+				inc	hl
+				ld	d,(hl)
+				inc	hl
+				
+				push	de
+				
+				ld	e,(hl)			; 'DE' = a GOBJ tömb címe
+				inc	hl
+				ld	d,(hl)
+				inc	hl
+				
+				ld	a,(hl)			; 'A' = Video mód
+				ex	de,hl			; 'HL' = a GOBJ tömb címe
+				
+				pop	de			; 'DE' = GameObejct cím tömb
+		#endif
+				
+		#ifdef	FAST_C
+			#ifdef	REG_CALL
+    @vMode:		db	0
+    qDbInitGameLib
+				ld	l,c
+				ld	h,b				;hl,(@addrGobj)
+				ld	c,a				;  'C' = a GOBJ tömb mérete
+				ld	a,(@vMode)		; 'A' = video mód
+				;ld      de,(@addrGobjArray)	;addrGobjArray is already in 'DE'
+			#else
+	@addrGobjArray:		dw	0
+	@addrGobj:		dw	0
+	@vMode:			db	0
+	qDbInitGameLib		
+				ld	c,a			;  'C' = a GOBJ tömb mérete
+				ld	hl,(@addrGobj)
+				ld	a,(@vMode)		; 'A' = video mód
+				ld	de,(@addrGobjArray)
+			#endif
+		#endif
+
+				ld	ix,GfxBaseAddr
+				
+				ld	b,240
+				bit	2,a
+				jr	z,@Ok
+				ld	b,200
+	@Ok			
+				jp	InitGameLib
+				endp
+		;}
+;#end				
+				
+;alnk: qDbInitGameLibEx @ DB_INIT,qDbResetGameObject !
+;hun: Inicializálja a GameLib-et.||vidMode =  video mód (0 = 2 szín, 1 = 4 szín, 2 = 16 szín)|gameObjects = a GOBJ tömb kezdőcíme.|goAddrArray = a GameObject-ek címeit tartalmazó tömb. (index tömb)|gameObjCount = GOBJ tömb elemeinek száma.|gfxBaseAddr = az importált grafikus adatok kezdőcíme.
+;hun: |Beállítja a grafikus módot, mind a négy lapra RAM-ot lapoz.|A rendert a háttérbufferre, a viewport-ot a teljes képernyőre állítja.
+;eng: Initialize GameLib.||vidMode = video mode (0 = 2 color mode, 1 = 4 color mode, 2 = 16 color mode)|gameObjects = starting address of GOBJ array.|goAddrArray = an array containing the addresses of GameObjects. (index array)|gameObjCount = number of elements in GOBJ array.|gfxBaseAddr = starting address of imported graphic data.
+;eng: |Sets graphics mode, set full RAM all memory page.|Sets render to background buffer, viewport to full screen.
+;use: DbInitGameLibEx(char vidMode, struct GOBJ *gameObjects, struct GOBJ *goAddrArray, char gameObjCount, char *gfxBaseAddr, char screenHeight);
+;aut: Doberdo Brothers
+;lst: GobjStruct	
+		;{	qDbInitGameLibEx	
+				#ifdef	SMALL_C
+	qDbInitGameLibEx	
+				pop	bc
+				ld	hl,0
+				add	hl,sp
+				push	bc
+				
+				ld	b,(hl)			; 'B' = screenHeight
+				inc	hl
+				inc	hl
+				
+				ld	e,(hl)			; 'DE' = GfxBaseAddr
+				inc	hl
+				ld	d,(hl)
+				inc	hl
+				ld	ixl,e			; 'IX' = GfxBaseAddr
+				ld	ixh,d
+				
+				ld	c,(hl)			; 'C' = a GOBJ tömb mérete
+				inc	hl
+				inc	hl
+				
+				ld	e,(hl)			; 'DE' = goAddrArray
+				inc	hl
+				ld	d,(hl)
+				inc	hl
+				
+				push	de
+				
+				ld	e,(hl)			; 'DE' = gameObjects
+				inc	hl
+				ld	d,(hl)
+				inc	hl
+				
+				ld	a,(hl)			; 'A' = video mód
+				ex	de,hl			; 'HL' = a GOBJ tömb címe
+				
+				pop	de			; 'DE' = goAddrArray
+				
+				jp	InitGameLib
+				#endif
+				
+		#ifdef	FAST_C
+			#ifdef	REG_CALL
+    @addrGobjArray:	dw    0
+    @addrGobj:		dw    0
+    @vMode:			db    0
+    qDbInitGameLibEx    
+				push	de
+				pop	ix			; ix,(@gfxBase)     ; 'IX' = GfxBaseAddr
+				ld	c,b			; c,(@gObjCnt)      ; 'C' = a GOBJ tömb mérete
+				ld	b,a			; 'B' = screenHeight
+				
+				ld	a,(@vMode)
+				ld	hl,(@addrGobj)	; 'HL' = a GOBJ tömb címe
+				ld	de,(@addrGobjArray)
+				
+				jp	InitGameLib
+			#else
+	@gfxBase:		dw	0
+	@gObjCnt:		db	0
+	@addrGobjArray:		dw	0
+	@addrGobj:		dw	0
+	@vMode:			db	0
+	qDbInitGameLibEx	
+				ld	b,a			; 'B' = screenHeight
+
+				ld	hl,(@addrGobj)
+				ld	a,(@gObjCnt)		; 'C' = a GOBJ tömb mérete
+				ld	c,a
+				ld	a,(@vMode)
+				ld	hl,(@addrGobj)		; 'HL' = a GOBJ tömb címe
+				ld	ix,(@gfxBase)		; 'IX' = GfxBaseAddr
+				ld	de,(@addrGobjArray)
+				
+				jp	InitGameLib
+			#endif
+		#endif
+			endp
+		;}
+;#end				
+				
+				
+;alnk: qDbPageFullRam alias DB_INIT
+;hun: A teljes RAM-ot belapozza.
+;eng: Set full RAM all memory page.
+;use: DbPageFullRam();
+;aut: Doberdo Brothers				
+				
+;alnk: qDbPageFullRamVid alias DB_INIT
+;hun: A 0-ás, 1-es és a 3-as lapra RAM-ot tesz, a 2-es lapra pedig belapozza a video RAM-ot.
+;eng: Puts RAM on pages 0, 1 and 3, and puts video RAM on page 2.
+;use: DbPageFullRamVid();
+;aut: Doberdo Brothers				
+				
+;alnk: qDbAssignRenderToBuffer alias DB_INIT
+;hun: Átirányítja a renderelést a háttér bufferbe.
+;eng: Redirects rendering to the background buffer.
+;use: DbAssignRenderToBuffer();
+;aut: Doberdo Brothers				
+				
+;alnk: qDbAssignRenderToVideo alias DB_INIT
+;hun: Átirányítja a renderelést a képernyőre.
+;eng: Redirects rendering to the screen. (Video RAM)
+;use: DbAssignRenderToVideo();
+;aut: Doberdo Brothers			
+				
+;alnk: qDbSetRenderToBuffer alias DB_INIT
+;hun: Átirányítja a renderelést a háttér bufferbe és belapozza a teljes RAM-ot.
+;eng: Redirects rendering to the background buffer and set all memory page to RAM.
+;use: DbSetRenderToBuffer();
+;aut: Doberdo Brothers			
+				
+;alnk: qDbSetRenderToVideo alias DB_INIT
+;hun: Átirányítja a renderelést a képernyőre és belapozza a VIDEO RAM-ot
+;eng: Redirects the rendering to the screen and paged the VIDEO RAM.
+;use: DbSetRenderToVideo();
+;aut: Doberdo Brothers			
+				
+;alnk: qDbCloseGameLib alias DB_INIT
+;hun: Lezárja a Game Library-t||Visszaállítja az eredeti grafikus módot ill. memória lapozást. 
+;eng: Closes the Game Library||Restores the original graphics mode or memory paging. 
+;use: DbCloseGameLib();
+;aut: Doberdo Brothers				
+				
+;alnk: qDbGetScreenWidth alias DB_INIT
+;hun: Visszaadja a megnyitott képernyő szélességét pixel sorokban.||Csak a DbInitGameLib() ill. DbInitGameLibEx() után használjuk!
+;eng: Returns the width of the opened screen in pixel rows.||Only used after DbInitGameLib() or DbInitGameLibEx()
+;use: {int} width = DbGetScreenWidth();
+;aut: Doberdo Brothers				
+				
+;alnk: qDbGetScreenHeight alias DB_INIT
+;hun: Vissza adja a megnyitott képernyő magasságát pixel sorokban.||Csak a DbInitGameLib() ill. DbInitGameLibEx() után használjuk!
+;eng: Returns the height of the opened screen in pixel rows.||Only used after DbInitGameLib() or DbInitGameLibEx()
+;use: {int} height = DbGetScreenHeight();
+;aut: Doberdo Brothers				
+				
+;alnk: qDbGetWorkGobjInd alias DB_INIT
+;hun: Vissza adja a render által aktuálisan feldolgozott GameObject indexét.
+;eng: Returns the index of the GameObject currently being processed by the renderer.
+;use: {char} WorkGobjInd = DbGetWorkGobjInd();
+;aut: Doberdo Brothers				
+				
+;alnk: DB_INIT @ qDbSetFullViewPort,qDbInitRender,COPY_RECT_TO_SCREEN,qDbCls,qSetRasterITPos,SNDCARD_TYPE !
+	GFX_BLACK		equ	0			; fekete paletta szín
+	GFX_DARKBLUE		equ	1			; sötét lila paletta szín
+	GFX_DARKRED		equ	4			; sötét piros paletta szín
+	GFX_DARKPURPLE		equ	5			; sötét lila paletta szín
+	GFX_DARKGREEN		equ	16			; sötét zöld paletta szín
+	GFX_DARKCYAN		equ	17			; sötét cián paletta szín
+	GFX_DARKYELLOW		equ	20			; sötét sárga paletta szín
+	GFX_GRAY		equ	21			; szürke paletta szín
+	GFX_BLACK2		equ	64			; fekete2 paletta szín
+	GFX_BLUE		equ	65			; kék paletta szín
+	GFX_RED			equ	68			; piros paletta szín
+	GFX_PURPLE		equ	69			; lila paletta szín
+	GFX_GREEN		equ	80			; zöld paletta szín
+	GFX_CYAN		equ	81			; cián paletta szín
+	GFX_YELLOW		equ	84			; sárga paletta szín
+	GFX_WHITE		equ	85			; fehér paletta szín
+
+	PAL_BLACK		equ	0			; fekete paletta szín
+	PAL_DARKBLUE		equ	1			; sötét lila paletta szín
+	PAL_DARKRED		equ	4			; sötét piros paletta szín
+	PAL_DARKPURPLE		equ	5			; sötét lila paletta szín
+	PAL_DARKGREEN		equ	16			; sötét zöld paletta szín
+	PAL_DARKCYAN		equ	17			; sötét cián paletta szín
+	PAL_DARKYELLOW		equ	20			; sötét sárga paletta szín
+	PAL_GRAY		equ	21			; szürke paletta szín
+	PAL_BLACK2		equ	64			; fekete2 paletta szín
+	PAL_BLUE		equ	65			; kék paletta szín
+	PAL_RED			equ	68			; piros paletta szín
+	PAL_PURPLE		equ	69			; lila paletta szín
+	PAL_GREEN		equ	80			; zöld paletta szín
+	PAL_CYAN		equ	81			; cián paletta szín
+	PAL_YELLOW		equ	84			; sárga paletta szín
+	PAL_WHITE		equ	85			; fehér paletta szín
+
+	CRTC_0_DEFAULT		equ	99			;Horizontal Total
+	CRTC_1_DEFAULT		equ	64			;Horizontal Displayed
+	CRTC_2_DEFAULT		equ	75			;Horizontal Sync Position
+	CRTC_3_DEFAULT		equ	50			;Horizontal and Vertical Sync Widths
+	CRTC_4_DEFAULT		equ	77			;Vertical Total
+	CRTC_5_DEFAULT		equ	02			;Vertical Total Adjust
+	CRTC_6_DEFAULT		equ	60			;Vertical Displayed
+	CRTC_7_DEFAULT		equ	66			;Vertical Sync position
+				
+	CRTC_8_DEFAULT		equ	0			;Interlace and Skew
+	CRTC_9_DEFAULT		equ	3			;Maximum Raster Address
+	CRTC_10_DEFAULT		equ	3			;Cursor Start Raster
+	CRTC_11_DEFAULT		equ	3			;Cursor End Raster
+	CRTC_12_DEFAULT		equ	0			;Display Start Address (High)
+	CRTC_13_DEFAULT		equ	0			;Display Start Address (Low)
+	CRTC_14_DEFAULT		equ	14			;Cursor Address (High)
+	CRTC_15_DEFAULT		equ	255			;Cursor Address (Low)
+				
+	CRTC_REG_PORT		equ	$70
+	CRTC_DATA_PORT		equ	$71
+				
+	FAST_LDIR_SIZE		equ	72
+				
+				
+	qBackBfrAddr		dw	$c000
+				
+	SavedMemPages		db	0
+	SavedVidMode		db	0
+	RenderBfrAddr		dw	$8000
+				
+	RenderControlFlag	db	0
+
+	GameObjectsAddr		dw	0
+	LastGameObjAddr		dw	0
+	GameObjCnt		db	0
+				
+	RenderProcRectCnt	equ	(256-8-((FAST_LDIR_SIZE*2)+1))/sizeof(RECT)
+				
+	ActiveRenderProcCount	db	0
+				
+	qGfxBaseAddress		dw	0
+				
+				mblock	$100
+	TempPalette		ds	8
+	FastLdir		ds	(FAST_LDIR_SIZE*2)+1
+	RenderProcRects		ds	RenderProcRectCnt * sizeof(RECT)
+				endmb
+				
+				mblock	$200
+	SprMaskTable		ds 256
+				endmb
+				mblock	$300
+	SprMirrorTable		ds 256
+				endmb
+				
+	PixelMask4		db	$88,$44,$22,$11, $aa,$55; A 4 színű pixel kirakó használja, az utolsó két értéket pedig a 16 színű vonalhúzó
+	qColorTable4		db	0,$f0,$0f,$ff
+	qPaletteTable16
+	qColorTable16		db	0, PAL_DARKBLUE*3, PAL_DARKRED*3, PAL_DARKPURPLE*3, PAL_DARKGREEN*3, PAL_DARKCYAN*3, PAL_DARKYELLOW*3, PAL_GRAY*3
+				db	PAL_BLACK2*3, PAL_BLUE*3, PAL_RED*3, PAL_PURPLE*3, PAL_GREEN*3, PAL_CYAN*3, PAL_YELLOW*3, PAL_WHITE*3
+				
+	CRTC_defTable		db	CRTC_0_DEFAULT, CRTC_1_DEFAULT, CRTC_2_DEFAULT, CRTC_3_DEFAULT, CRTC_4_DEFAULT, CRTC_5_DEFAULT, CRTC_6_DEFAULT, CRTC_7_DEFAULT
+				db	CRTC_8_DEFAULT, CRTC_9_DEFAULT, CRTC_10_DEFAULT, CRTC_11_DEFAULT, CRTC_12_DEFAULT, CRTC_13_DEFAULT, CRTC_14_DEFAULT, CRTC_15_DEFAULT
+				
+	ColorTable		dw	0
+				
+	qVideoMode		db	0
+	ScreenWidth		dw	64			; képernyő szélesség byte-okban	(kell 2 byte-on tárolni, mert egyes esetekben 16 biter regiszterbe is beíródik)			
+	ScreenHeight		db	240
+				
+				
+				
+	qWorkGobjInd		db	0
+				
+	CLIP_NONE		equ	0
+	CLIP_INVISIBLE		equ	$10
+
+	DummyGobj		equ	RenderProcRects
+				
+				
+		;{	InitGameLib			
+		;	Input:
+		;		'A' = video mode
+		;		'B' = screenHeight
+		;		'C' = GOBJ Count
+		;		'DE' = goAddrArray
+		;		'HL' = GOBJ addr
+		;		'IX' = GfxBaseAddr
+	InitGameLib		
+				ld	(qGfxBaseAddress),ix
+				ld	(GameObjectsAddr),hl
+				ld	(@gObjArrayAddr+1),de
+				push	hl
+				
+				ld	(qVideoMode),a
+				ex	af,af'
+				ld	a,c
+				ld	(@gCountTmp+1),a
+				ex	af,af'
+
+				ld	c,a			; 'L' = video mode
+
+				
+				ld	a,b
+				and	$fc			; Csak 4-el osztható lehet a magasság
+				jr	nz,@StoreHeigh
+				ld	a,200
+	@StoreHeigh		ld	(ScreenHeight),a
+				
+				push	de
+				ld	a,c
+				bit	2,a
+				ld	a,64			; 'A' = sor szélessége
+				res	2,c			; 'C' 2. bitjére nincs szükség, töröljük
+				#ifndef	DB_TILT_EXTRA_WIDTH
+				push	bc
+				ld	hl,PosToLinearOffsetBC64; 'HL' = a kezdő pozíció kiszámoló rutin címe
+				ld	de,CopyScreenRect64
+				ld	bc,PosToLinearOffsetBHL64
+				jr	z,@NormalWidth
+				
+				ld	a,72			; 'A' = sor szélessége
+				ld	hl,PosToLinearOffsetBC72; 'HL' = a kezdő pozíció kiszámoló rutin címe
+				ld	de,CopyScreenRect72
+				ld	bc,PosToLinearOffsetBHL72
+	@NormalWidth		
+				ld	(PosToLinearOffsetBC+1),hl
+				ld	(CopyScreenRect+1),de
+				ld	(PosToLinearOffsetBHL+1),bc
+				pop	bc
+				#endif
+				ld	(ScreenWidth),a
+				
+				cp	72
+				ld	a,(ScreenHeight)
+				jr	z,@ExtraWHeighCheck
+				
+				cp	240+1
+				jr	c,@HeighOk
+				ld	a,240
+				jr	@ModifyHeight
+	@ExtraWHeighCheck	
+				cp	220+1
+				jr	c,@HeighOk
+				ld	a,220
+	@ModifyHeight		
+				ld	(ScreenHeight),a
+	@HeighOk		
+				pop	de
+				
+				halt
+				di
+				
+				;  -----  CRTC: SetScreenWidthCenter  -----
+				ld	a,1
+				out	(CRTC_REG_PORT),a
+				ld	a,(ScreenWidth)
+				out	(CRTC_DATA_PORT),a
+				
+				ld	a,2
+				out	(CRTC_REG_PORT),a
+				
+				ld	a,(ScreenWidth)
+				ld	b,a
+				ld	a,CRTC_1_DEFAULT
+				sub	b
+				sra	a
+				ld	b,a
+				ld	a,CRTC_2_DEFAULT
+				sub	b
+				out	(CRTC_DATA_PORT),a
+				
+				
+				;  -----  CRTC: SetScreenHeightCenter  -----
+				ld	a,6
+				out	(CRTC_REG_PORT),a
+				ld	a,(ScreenHeight)
+				srl	a
+				srl	a
+				out	(CRTC_DATA_PORT),a
+				
+				
+				ld	b,a			; 'B' = Height / 4
+				
+				ld	a,7
+				out	(CRTC_REG_PORT),a
+				
+				ld	a,CRTC_6_DEFAULT
+				sub	b
+				sra	a
+				ld	b,a
+				ld	a,CRTC_7_DEFAULT
+				sub	b
+				out	(CRTC_DATA_PORT),a
+				
+				;  -----  CRTC: Raster IRQ beállítás  -----				
+				push	bc
+				
+				ld	a,(ScreenHeight)
+				srl	a
+				srl	a			; 'A' = kép magsság / 4
+				
+				ld	l,a			; 'HL' = kép magassága / 4
+				ld	h,0
+				
+				ld	a,(ScreenWidth)
+				
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				ld	b,h
+				ld	c,l
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				cp	64
+				jr	z,@YmulOk
+				add	hl,bc
+	@YmulOk			
+				call	SetRasterITPos
+				ei
+				pop	bc
+				;  ----------------------------------------
+
+				
+				pop	hl
+				
+				ld	a,(3)			; Alap memória lapozás
+				ld	(SavedMemPages),a	; Elmentjük
+				ld	a,($0B13)		; Alap video mód
+				ld	(SavedVidMode),a
+				and	$fc
+				or	c
+				and	$c3
+				ld	($0B13),a		; A zene lejáccóhoz kell menteni a maszkot
+				out	(6),a
+				
+	@gCountTmp		ld	a,0
+				ld	(GameObjCnt),a
+				
+				ld	de,sizeof(GOBJ)
+				dec	a
+	@InnerLastAddr		add	hl,de
+				dec	a
+				jr	nz,@InnerLastAddr
+				ld	(LastGameObjAddr),hl
+				
+				call	qDbPageFullRam
+				
+				ld	hl,qColorTable4
+				ld	a,c
+				cp	2
+				jr	nz,@StoreColTable
+				ld	hl,qColorTable16
+	@StoreColTable		ld	(ColorTable),hl
+				
+				ld	hl,$c000
+				ld	(qBackBfrAddr),hl
+				
+				call	qDbSetFullViewPort
+				call	qDbInitRender
+				call	qDbAssignRenderToBuffer
+				
+				ld	b,FAST_LDIR_SIZE		; A FastLdir rutin előállítása.  Init!!
+				ld	hl,FastLdir
+	@Inner			
+				ld	(hl),$ed
+				inc	hl
+				ld	(hl),$a0
+				inc	hl
+				djnz	@Inner
+				ld	(hl),$c9
+				
+				xor	a
+				ld	(SndCardType),a
+				
+				; A 256 byte-os sprite maszk tábla legenerálása				
+				ld	a,(qVideoMode)
+				and	3			; csak az alsó 2 bitre van szükség levégva ezzel az extra szélességet bekapcsoló 2-es bitet
+				jr	z,@NoSprMask
+				dec	a
+				ld	hl,SprMaskTable
+				jr	z,@col4mask
+
+				ld	c,0aah
+				call	@gen_masktbl
+				inc	h			;SprMirrorTable
+	@mirrtbl16	ld	a,l
+				and	0aah
+				rrca
+				ld	c,a
+				ld  a,l
+				and	55h
+				rlca
+				or	c
+				ld	(hl),a
+				inc	l
+				jr	nz,@mirrtbl16
+
+				jr	@NoSprMask
+	@col4mask		
+				ld	c,88h
+				call	@gen_masktbl
+				inc	h			;SprMirrorTable
+	@mirrtbl4		
+				ld	a,l
+				and	088h
+				rrca
+				rrca
+				rrca
+				ld	c,a
+				ld	a,l
+				and	044h
+				rrca
+				or	c
+				ld	c,a
+				ld	a,l
+				and	022h
+				rlca
+				or	c
+				ld	c,a
+				ld	a,l
+				and	11h
+				rlca
+				rlca
+				rlca
+				or	c
+				ld	(hl),a
+				inc	l
+				jr	nz,@mirrtbl4
+
+	@NoSprMask				
+				ld	a,(GameObjCnt)
+				or	a
+				jr	z,@Exit
+				
+	@gObjArrayAddr		ld	de,0
+				ld	ix,(GameObjectsAddr)
+				ld	b,a
+	@Inner2			
+				ld	a,ixl
+				ld	(de),a
+				inc	de
+				ld	a,ixh
+				ld	(de),a
+				inc	de
+				
+				push	bc
+				call	ResetGobj
+				ld	bc,sizeof(GOBJ)
+				add	ix,bc
+				pop	bc
+				
+				djnz	@Inner2
+				
+	@Exit			
+				jp	qDbCls
+
+	@gen_masktbl
+				ld	d,00h
+				ld	e,c
+	@masklp0		
+				ld	a,l
+				and	e
+				jr	nz,@Mask1Ok
+				ld	a,d
+				or	e
+				ld	d,a
+	@Mask1Ok		
+				srl	e
+				jr	nc,@masklp0
+				ld	(hl),d
+				inc	l
+				jr	nz,@gen_masktbl
+				ret
+				endp
+		;}
+				
+		;{	qDbAssignRenderToBuffer	
+	qDbAssignRenderToBuffer	
+				ld	hl,(qBackBfrAddr)
+				ld	(RenderBfrAddr),hl
+				ret
+		;}
+				
+		;{	qDbSetRenderToBuffer	
+	qDbSetRenderToBuffer	
+				call	qDbAssignRenderToBuffer
+		;}				
+				
+		;{	qDbPageFullRam		
+	qDbPageFullRam		
+				ld	a,$b0
+				ld	(3),a
+				out	(2),a
+				ret
+		;}				
+				
+		;{	qDbAssignRenderToVideo
+	qDbAssignRenderToVideo	
+				ld	hl,$8000
+				ld	(RenderBfrAddr),hl
+				ret
+		;}
+				
+		;{	qDbSetRenderToVideo	
+	qDbSetRenderToVideo	
+				call	qDbAssignRenderToVideo
+		;}				
+				
+		;{	qDbPageFullRamVid	
+	qDbPageFullRamVid	
+				ld	a,$90
+				ld	(3),a
+				out	(2),a
+				ret
+		;}				
+				
+		;{	qDbCloseGameLib
+	qDbCloseGameLib		
+				ld	a,(SavedMemPages)
+				ld	(3),a
+				out	(2),a
+				ld	a,(SavedVidMode)
+				ld	($0B13),a
+				out	(6),a
+				
+	ResetCRTC		
+				ld	b,16
+				ld	c,0
+				ld	hl,CRTC_defTable
+	@Inner			
+				ld	a,c
+				out	(CRTC_REG_PORT),a
+				ld	a,(hl)
+				out	(CRTC_DATA_PORT),a
+				
+				inc	c
+				inc	hl
+				djnz	@Inner
+				ret
+				endp
+		;}
+				
+		;{	DbGetScreenWidth,	DbGetScreenHeight
+	qDbGetScreenWidth	ld	hl,(ScreenWidth)
+				ret
+				
+	qDbGetScreenHeight	ld	hl,(ScreenHeight)
+				ld	h,0
+				ret
+				
+				
+		;}
+				
+		;{	DbGetWorkGobjInd
+	qDbGetWorkGobjInd	ld	hl,(qWorkGobjInd)
+				ld	h,0
+				ld 	a,l
+				ret
+		;}
+				
+				
+				
+		;{	PosToLinearOffsetBC				
+		;	Átalakítja a hoordinátákat lineáris képernyo eltolássá
+		;	Input: 'B' az X koordináta, 'C' az Y koordináta
+		;	Output: 'HL' tartalmazza a képernyo kezdocíméhez képesti cím eltolást
+	PosToLinearOffsetBC	
+				#ifndef	DB_TILT_EXTRA_WIDTH
+				jp	PosToLinearOffsetBC64
+				#endif
+	PosToLinearOffsetBC64	
+				ld	h,c		;!!! ld	l,c
+				xor	a		;!!! ld	h,0
+	PosToLinearOffsetBHL64	
+				srl	h		;!!! add hl,hl x 6
+				rra			;!!!
+				srl	h		;!!!
+				rra			;!!!
+				ld	l,a		;!!!
+	@AddX			
+				ld	c,b
+				bit	7,b
+				ld	b,0
+				jr	z,@Positive
+				ld	b,255
+	@Positive		add	hl,bc			; 'HL' = (Y * 64) + X
+				
+				ret
+				
+				#ifndef	DB_TILT_EXTRA_WIDTH
+	PosToLinearOffsetBC72	
+				ld	l,c			; 'HL' = Y
+				ld	h,0
+	PosToLinearOffsetBHL72	
+				push	bc
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				ld	b,h
+				ld	c,l
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl			; 'HL' = Y * 72
+				add	hl,bc
+				pop	bc
+				jr	@AddX
+				#endif
+				endp
+		;}
+				
+		;{	PosToLinearOffsetBHL				
+		;	Átalakítja a hoordinátákat lineáris képernyo eltolássá
+		;	Input: 'B' az X koordináta, 'HL' az Y koordináta
+		;	Output: 'HL' tartalmazza a képernyo kezdocíméhez képesti cím eltolást
+				
+	PosToLinearOffsetBHL	
+				jp	PosToLinearOffsetBHL64
+		;}
+
+;#end				
+				
+				
+				
+;def: CLS_RENDER 0		// [h:DbClsEx paramétere. Ezen paraméter hatására a DbClsEx eljárás letörli a háttérbuffert vagy a képernyőt annak függvényében, hogy a RENDER melyikhez van rendelve][e:DbClsEx parameter. This parameter causes the DbClsEx procedure to clear the background buffer or the screen, depending on which RENDER is assigned]
+;def: CLS_VIDEO 1		// [h:DbClsEx paramétere. Ezen paraméter hatására a DbClsEx eljárás letörli a képernyőt.][e:DbClsEx parameter. This parameter causes the DbClsEx procedure to clear the screen.]
+;def: CLS_BACKBFR 2		// [h:DbClsEx paramétere. Ezen paraméter hatására a DbClsEx eljárás letörli a háttérbuffert.][e:DbClsEx parameter. This parameter causes the DbClsEx procedure to clear the background buffer]
+;def: CLS_ALL 3			// [h:DbClsEx paramétere. Ezen paraméter hatására a DbClsEx eljárás letörli a háttérbuffert és a képernyőt is.][e:DbClsEx parameter. This parameter causes the DbClsEx procedure to clear both the background buffer and the screen.]
+				
+;alnk: qDbClsEx @ qDbCls
+;hun: Letörli a képernyőt vagy a háttérbuffert, a működését a megadott 'ClrParam' szabályozza.||A teljes definiált képernyő felületet letörli.|Visszatéréskor visszaállítja az eredeti memória lapozást, a RenderTarget-et nem változtatja.
+;hun: Csak az InitGameLib() vagy InitGameLibEx() után hívható! (Előtte a normál Cls()-t kell hívni.)|
+;hun:   ClrParam értéke a következő lehet:|
+;hun:       CLS_RENDER:    Letörli a háttérbuffert vagy a képernyőt annak függvényében, hogy a RENDER melyikhez van rendelve
+;hun:       CLS_VIDEO:     Letörli a képernyőt (VIDEO RAM-ot).
+;hun:       CLS_BACKBFR:   Letörli a háttérbuffert.
+;hun:       CLS_ALL:       Letörli a háttérbuffert és a képernyőt (VIDEO RAM-ot) is.|
+;eng: Clear the screen or background buffer, its operation is controlled by the specified 'ClrParam'.||Whipe the full defined screen area.|Returns to the original memory page layout, RenderTarget is not changed.
+;eng: Can only be called after InitGameLib() or InitGameLibEx() (before that, normal Cls() must be called.)
+;eng: ClrParam can have the following value:|
+;eng:       CLS_RENDER:    Clears the background buffer or screen depending on which RENDER is assigned to
+;eng:       CLS_VIDEO:     Clears the screen (VIDEO RAM-ot).
+;eng:       CLS_BACKBFR:   Clears the background buffer.
+;eng:       CLS_ALL:       Clears the background buffer and the screen. (VIDEO RAM-ot) also.|
+;use: DbClsEx(char ClrParam);
+;aut: Doberdo Brothers				
+				
+;alnk: qDbCls !
+;hun: Letörli a képernyőt vagy a háttérbuffert attól függően, hogy a Render melyikre van irányítva.||A teljes definiált képernyő felületet letörli.|Visszatéréskor visszaállítja az eredeti memória lapozást, a RenderTarget-et nem változtatja.
+;hun: Csak az InitGameLib() vagy InitGameLibEx() után hívható! (Előtte a normál Cls()-t kell hívni.
+;eng: Clears the screen or the background buffer depending on where the Render is directed.||Clears the entire defined screen area.|Returns to the original memory paging, RenderTarget is not changed.
+;eng: Can only be called after InitGameLib() or InitGameLibEx() (before that, normal Cls() must be called.				
+;use: DbCls();
+;aut: Doberdo Brothers				
+				
+				
+		;{	Cls				
+	@mPage			db	0
+	@ClrBuffer		dw	0
+				
+	qDbCls			
+				ld	hl,(RenderBfrAddr)
+	DbCls			
+				ld	(@ClrBuffer),hl
+				
+				ld	a,(3)
+				ld	(@mPage),a
+				
+				ld	a,(@ClrBuffer+1)
+				and	$c0
+				cp	$c0
+				jr	z,@ClearBfr
+				call	qDbPageFullRamVid
+				jr	@StartClear
+	@ClearBfr		
+				call	qDbPageFullRam
+	@StartClear		
+				; Háttér buffer törlése				
+				ld	hl,(ScreenHeight)
+				ld	h,0
+				ld	a,(ScreenWidth)
+				
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				ld	d,h
+				ld	e,l
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				cp	64
+				jr	z,@BlkOk
+				add	hl,de
+	@BlkOk			
+				ld	b,h
+				ld	c,l
+				
+				ld	hl,(@ClrBuffer)
+				ld	a,(ViewPortColor)
+				ld	e,a
+	@ClsInner		
+				ld	(hl),e
+				inc	hl
+				dec	bc
+				ld	a,b
+				or	c
+				jr	nz,@ClsInner
+				
+				ld	a,(@mPage)
+				ld	(3),a
+				out	(2),a
+				
+				ret
+				endp
+		;}
+				
+				
+		;{	qDbClsEx
+	qDbClsEx		
+				#ifdef	SMALL_C
+				pop	hl
+				pop	bc			; 'C' = ClrParam
+				push	bc
+				push	hl
+				ld	a,c
+				#endif
+
+				or	a
+				jp	z,qDbCls
+				cp	1
+				jr	nz,@CLrBackBfr
+				ld	hl,$8000
+				jp	DbCls
+	@CLrBackBfr		
+				cp	2
+				jr	nz,@CLrAll
+				ld	hl,$C000
+				jp	DbCls
+	@CLrAll			
+				ld	hl,$8000
+				call	DbCls
+				ld	hl,$C000
+				jp	DbCls
+				endp
+		;}
+;#end		
+				
+				
+			
+				
+				
+;alnk: qDbCopyRectToScreen @ COPY_RECT_TO_SCREEN
+;hun: Kimásol egy téglalapot a háttér bufferből a képernyőre.||Akkor működik csak helyesen, ha a Render a háttér bufferre van irányítva.|lásd:  DbAssignRenderToBuffer()
+;eng: Copies a rectangle from the background buffer to the screen.||This only works correctly if the Render is pointed to the background buffer.|see: DbAssignRenderToBuffer()
+;use: DbCopyRectToScreen(struct RECT *rect);
+;aut: Doberdo Brothers, Persa Noel
+				
+		;{	qDbCopyToScreen
+	qDbCopyRectToScreen	
+				#ifdef	SMALL_C
+				pop	bc
+				pop	ix
+				push	ix
+				push	bc
+				#endif
+				
+				#ifdef	FAST_C
+				push	hl
+				pop	ix
+				#endif
+
+				ld	b,(IX+RECT.X)
+				ld	c,(IX+RECT.Y)
+				ld	d,(IX+RECT.Width)
+				ld	e,(IX+RECT.Height)
+				jp	CopyScreenRectWithPaging
+;}
+;#end				
+				
+;alnk: COPY_RECT_TO_SCREEN @ PosToLinearOffsetBC !
+				
+;*	Névváltoztatás!!!	
+;*				
+;*		DbCopyFullScreen()   -> DbCopyToFullScreen()
+;*
+;*		DbCopyViewPortRectToScreen() -> DbCopyViewPortToScreen()
+;*
+;*		DbCopyScreenRect(..) -> DbCopyToScreen(..)
+				
+
+		;{	CopyScreenRect
+	CopyScreenRectWithPaging		
+				call	qDbPageFullRamVid
+				call	CopyScreenRect
+				call	qDbPageFullRam
+				ret
+				
+		;	A háttérbuffer egy megadott téglalapját tartalmát a képernyore másolja. Feltételezi, hogy a 3. lapon koordináta helyesen helyezkedik el a háttérbuffer (full screen!!)
+		;	Input: 'B' = X, 'C' = Y, 'D' = Szélesség, 'E' = Magasság			
+	CopyScreenRect		
+				jp	CopyScreenRect64
+	CopyScreenRect64	
+				push	de
+				
+				ld	hl,(ScreenWidth)
+				ld	e,d			; 'DE' = szélesség
+				ld	d,0
+				or	a
+				sbc	hl,de
+				ld	(@Modulo+1),hl		; A 'Modulo' = 64 - szélesség
+				ex	de,hl			; 'HL' = szélesség
+				add	hl,hl			; 'HL' = szélesség * 2
+				
+				ld	de,FastLdir+FAST_LDIR_SIZE*2
+				ex	de,hl
+				or	a
+				sbc	hl,de			; 'HL' = ((64 - szélesség) * 2) + @Inner. Ez lesz a két ugrócím
+				
+				ld	(@Inner+1),hl		; Az ugrócímek feltöltése
+				
+				call	PosToLinearOffsetBC
+				
+				pop	de
+				ld	a,e			; 'A' = magasság
+				
+				push	hl
+				
+				ld	bc,$8000		; Elo álljtjuk a célterület kezdocímét a video memóriában
+				add	hl,bc
+				ex	de,hl			; 'DE' = (Y * 64) + X + VideoAddr
+				
+				pop	hl			; Majd a másolandó terület kezdocímét a háttérbufferben
+				ld	bc,(RenderBfrAddr)
+				add	hl,bc			; 'HL' = (Y * 64) + X + BackAddr.
+	CpyRectOffs64		ld	bc,0
+				add	hl,bc
+				
+	@Inner			call	FastLdir		; 64 db LDI + RET
+				
+	@Modulo			ld	bc,0
+				
+				add	hl,bc			; 'HL' = 'HL' + Modulo
+				ex	de,hl			; 'DE' = 'DE' + Modulo (ehhez 'DE'-t és 'HL'-t meg kell cserélni, hogy hozzáadhassuk, majd utána vissza is kell cserélni azokat)
+				add	hl,bc
+				ex	de,hl
+				
+				dec	a
+	@InnerStart2		jr	nz,@Inner
+				
+				ld	bc,0
+				ld	(CpyRectOffs64+1),bc
+				ret
+				endp
+				
+				#ifndef	DB_TILT_EXTRA_WIDTH
+	CopyScreenRect72	
+				push	bc
+				ld	a,e
+				ld	(@boxy2_+1),a
+				ld	a,d
+				ld	(@boxx1_+1),a
+				call	PosXY36
+				ld	a,high($c000)
+				call	GetBuffAddrDE
+				call	DrawBox36
+				ld	bc,0
+				ld	(CpyRectOffs72+1),bc
+				pop	bc
+				ret
+				
+				
+	; Input: 'B' = X 'C' = Y Output: 'HL' video cím
+	; save: BC       destroy: AF DE HL
+	; Legeneráéja loop értékeket, Kiszámolja a screen kezdőcímet, és beállítja a váltizókat a box rajzoláshoz
+	PosXY36			
+				
+	get_deltas36						; loop értékek kalkulációja
+				ld	a,c			;get y delta in 0-3 range
+				and	3
+				ld	e,a
+				ld	a,4
+				sub	e
+				ld	(@loop1r_+2),a		;inner loop
+				ld	a,b
+				and	$38
+				
+				rrca
+				ld	e,a
+				ld	a,c			;get y delta in 8 4x pixel lines
+				add	a,e
+				and	1ch
+				ld	e,a
+				ld	a,$20
+				sub	e
+				rrca
+				rrca
+				ld	(@loop2r_+2),a		;outer loop
+				
+				push	bc
+				
+	; -------------------------------------------------------------------------------------------------------------------------------				
+	; Input: 'B' = X ,'C' = Y  Output: 'HL' a sor első byte-jának a címe a VIDEO RAM-ban
+	PosToRow144		
+				; Kiszámítja az adott X,Y-hoz tarozó video címet a CRTC formátumában
+				ld	h,c
+				xor	a			;'C' x 64 = 'HL'
+				srl	h
+				rra
+				srl	h
+				rra
+				ld	l,a
+				
+				; 8 byte-os szegmens eltolás a sor elején			
+				ld	a,c			; 'A' = Y
+				and	$1c			; 'A' = Y / 4 * 8
+				add	a,a
+				ld	e,a
+				ld	d,high($8000)		; Mivel a képernyő $8000-es címen kezdődik, így ennek az értékét 'D'-be tesszük. Ezzel 'DE' = (Y / 4 * 8) + $8000
+				add	hl,de			; Ezt csak hozzá kell adni a a 64 byte széleséggel számolt Y sor kezdésekhez
+				
+				; A kimaradó 'üres' 256 byte-os blokkok kezelése minden nyolcadik 256-os (4 pixel magas) blokk után
+				ld	a,c			; 'A' = Y / 32
+				and	$e0
+				rlca
+				rlca
+				rlca
+				add	a,h			; Mivel egy blokk pontosan 256 byte ezért elég hozzá adni az 'A' értékét 'H'-hoz
+				ld	h,a			; Így 'HL' = 'HL' + (Y / 32 * 256) lesz
+				
+				; Kiszámítjuk a soron belüli X eltoláshoz tarrtozó offset címet
+				ld	a,c
+				and	$1c
+				add	a,a
+				ld	e,a			; 'E' = Y / 4 * 8
+				
+				ld	e,a
+				ld	a,$40-1
+				sub	e			; Max X eltolás az adott sorban a sortörésig
+				cp	b			; 'B' = X
+				ld	d,0			; 'DE' felső felét nullázzuk
+				jr	nc,@xposok		; Ha X < sortörés X értéke az adott soron belül, akkor kész vagyunk, csak hozzá kell adni az eddig kiszámított címhaz
+				ld	a,$c0			;if box start after address jump
+				add	a,b
+				ld	e,a
+				jr	nc,@addrok
+				inc	h
+				db	$fe			; a 'CP n' kódja
+	@xposok			ld	e,b			;if box start before address jump
+	@addrok			add	hl,de
+				
+	; -------------------------------------------------------------------------------------------------------------------------------
+				
+	@boxx1_			ld	d,0
+				ld	a,b			;x pos
+				and	7
+				add	a,d			;x pos+sprwdth
+				dec	a
+				ld	b,8
+				sub	b
+				jr	c,@sprok_		;no address jump
+				ld	a,l			;if address jump occurs during sprite draw
+				or	$c0			;get length of 1st portion of data in 1st occurance of address jump (1st occurance in draw routine)
+				neg
+	@getnew			cp	d
+				jr	c,@posok
+				sub	b
+				jp	@getnew
+	@posok			ld	e,a			;length to be copied (1st jump)
+	@getchkv		add	a,b			;get length of 1st portion of data in start of address jump (normal start phase in each 8x 4xpixel lines)
+				cp	d
+				jp	c,@getchkv
+				sub	b
+				ld	b,a			;length to be copied (start jump)
+				
+				ld	a,$40
+				sub	e			;add value (1st jump)
+				ld	(@raddvl2_+1),a
+				add	a,e
+				sub	b			;add value (start jump)
+				ld	(@raddvl2_sv+1),a
+				
+				ld	a,72			;maxsprw144
+				sub	e
+				add	a,a			;set address of 1st portion in fast copy based on length (1st jump)
+				ld	(@rjr1_+1),a		;fastcopy144 delta
+				ld	a,72			;maxsprw144
+				sub	b
+				add	a,a			;set address of 1st portion in fast copy based on length (start jump)
+				ld	(@rjr1_sv+1),a
+				
+				ld	a,d			;sprwdth
+				sub	e
+				ld	c,a
+				ld	a,72			;maxsprw144
+				sub	c
+				add	a,a			;set address of 2nd portion in fast copy based on length (1st jump)
+				ld	(@rjr2_+1),a		;fastcopy144 delta
+				
+				ld	a,d			;sprwdth
+				sub	b
+				ld	c,a
+				ld	a,72			;maxsprw144
+				sub	c
+				add	a,a			;set address of 2nd portion in fast copy based on length (start jump)
+				ld	(@rjr2_sv+1),a		;fastcopy144 delta save
+				
+				ld	a,b			;set address jump range
+				dec	a
+				and	$f8
+				rrca
+				rrca
+				rrca
+				add	a,2
+				db	$fe
+	@sprok_			xor	a
+				ld	(@radjpv_+1),a
+				ld	a,72			;maxsprw144
+				sub	d			;sprwdth
+				ld	(@bufadd1+1),a		;set add values for buffer
+				ld	(@bufadd2+1),a
+				add	a,a			;set address of fast copy based on length (not jump)
+				ld	(@rjr3_+1),a		;fastcopy144 delta
+				pop	bc
+				ret
+				
+	GetBuffAddrDE		
+				push	hl
+				ld	l,c
+				ld	h,00h
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				ld	e,l
+				ld	d,h
+				add	hl,hl
+				add	hl,hl
+				add	hl,hl
+				add	hl,de
+				ld	e,b
+				ld	d,a
+				add	hl,de
+	CpyRectOffs72		ld	de,0
+				add	hl,de
+				ex	de,hl
+				pop	hl
+				ret
+				
+	DrawBox36		
+				
+	@contdrw_		
+	@boxy2_			ld	a,$10			;box Y size
+	@loop2r_		ld	ixl,0			;portion of 8x 4x pixel lines
+	@loop1r_		ld	ixh,0			;portion of 4x pixel lines
+	@rlp1b_			sub	ixh
+				jr	nc,@cpnolst
+				add	a,ixh
+				ld	ixh,a
+				xor	a
+	@cpnolst		
+				ld	c,a
+				ld	a,ixl
+	@radjpv_		cp	0			;if number of 4x pixel lines is less than this value then it crosses address jump
+				ld	a,c
+				jr	c,@rlp1a_		;address jump occured
+				
+				ex	de,hl			;no address jump
+	@rlp1_			ld	bc,$40
+	@rjr3_			call	FastLdir
+				ex	de,hl
+				add	hl,bc
+				ex	de,hl
+	@bufadd1		ld	c,0
+				add	hl,bc
+				dec	ixh
+				jp	nz,@rlp1_
+				ex	de,hl
+				
+	@rplpalp_		
+				or	a
+				ret	z
+				ld	ixh,4			;4x pixel lines
+				ld	c,8			;add value after 4x pixel lines are copied
+				add	hl,bc
+				dec	ixl
+				jp	nz,@rlp1b_
+				ld	c,a			;8x 4x lines copied
+	@rest_ldival		
+	@rjr1_sv		ld	a,0			;restore values to the starting address jump
+				ld	(@rjr1_+1),a
+	@rjr2_sv		ld	a,0
+				ld	(@rjr2_+1),a
+	@raddvl2_sv		
+				ld	a,0
+				ld	(@raddvl2_+1),a
+				ld	a,c
+				ld	ixl,8			;8x 4x pixel lines loop value
+				ld	c,$c0			;add value after 8x 4x pixel lines are copied
+				add	hl,bc
+				jr	@rlp1b_
+				
+	@rlp1a_			ld	bc,$40			;address jump occured
+				ex	de,hl			;copy 1st portion
+	@rjr1_			call	FastLdir
+				ex	de,hl
+				push	hl
+				ld	c,$c0
+				add	hl,bc
+				ex	de,hl			;copy 2nd portion
+	@rjr2_			call	FastLdir
+	@bufadd2		ld	c,0
+				add	hl,bc
+				ex	de,hl
+				pop	hl
+	@raddvl2_		
+				ld	c,0
+				add	hl,bc
+				dec	ixh
+				jp	nz,@rlp1a_
+				ex	af,af'
+				ld	a,(@rjr2_+1)		;refresh fast copy address, and add values for next line with address jump
+				sub	8*2
+				jr	nc,@ldiok1
+				add	a,2*$48
+	@ldiok1			ld	(@rjr2_+1),a
+				ld	a,(@rjr1_+1)
+				add	a,8*2
+				cp	$48*2
+				jr	c,@ldiok2
+				and	$0e
+	@ldiok2			ld	(@rjr1_+1),a
+				ld	a,(@raddvl2_+1)
+				add	a,8
+				and	$7f
+				ld	(@raddvl2_+1),a
+				ex	af,af'
+				jp	@rplpalp_		;set loop variables
+				endp
+				#endif
+		;}
+				
+		;{	SetCopyScreenRectOffs
+	qDbSetCopyScreenRectOffs	
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl
+				push	hl
+				push	bc
+				#endif
+
+				#ifndef	DB_TILT_EXTRA_WIDTH
+				ld	(CpyRectOffs72+1),hl
+				#endif
+				ld	(CpyRectOffs64+1),hl
+				ret
+		;}			
+;#end
+				
+				
+		; -------------------------------------------------------------------------
+		; Zene és annak segédrutinjai
+		; -------------------------------------------------------------------------
+				
+;def: MUSIC_TVC 0
+;def: MUSIC_SN 	1
+;def: MUSIC_EP 	1
+				
+;alnk: SNDCARD_TYPE !
+	SndCardType		db	0
+;#end
+				
+		
+;alnk: qDbInitSoundSystem alias INIT_SOUNDSYS
+;hun: Iniciálja a hangrendszert.||Ellenőrzi, hogy van-e MultiSound vagy 4Joy+hang kártya a gépben.|Ha valamelyiket megtalálja, akkor beállítja a kezeléséhez szükséges változókat.
+;eng: Initiates the sound system.||Looks to see if there is a MultiSound or 4Joy+Sound card in the machine.|If it finds one, it sets the variables needed to manage it.
+;use: DbInitSoundSystem();
+;aut: Doberdo Brothers
+				
+;alnk: qDbGetSoundCardType alias INIT_SOUNDSYS
+;hun: Visszaadja milyen támogatott hangkártya van a gépben.||Vissza adott érték:||   0: Nincs hangkártya|   1: 4Joy|   2: MultiSound
+;eng: Returns which supported sound card is in the machine.||Value returned:|| 0: No sound card| 1: 4Joy| 2: MultiSound
+;use: {char} cardType = DbGetSoundCardType();
+;aut: Doberdo Brothers
+				
+;alnk: INIT_SOUNDSYS @ SNDCARD_TYPE
+				mblock	2945
+	SndCardBaseAddr		db	0
+	DetectAddr		dw	0			; Munkaváltozó: a hang kártya azonosító használja
+				endmb
+				
+				
+		;{	DetectSndCard, TiltAllSound		
+		; Input (@Detect!!):
+		;	'B' = detekt string hossz
+		;	'DE' = detekt string		
+				
+				
+	@DetectJoyStr		db	6,'JOY+SN'
+	@DetectMultiStr		db	5,'SndMx'
+				
+				
+	qDbInitSoundSystem	
+	DetectSndCard		
+				ld	hl,SndCardType
+				ld	(hl),0
+				
+				ld	b,7
+				ld	de,@DetectJoyStr
+				call	@Detect
+				
+				ld	a,(SndCardBaseAddr)
+				or	a
+				jr	z,@DetectMultiSound
+				
+				add	a,15			; A 4Joy kártyán bekapcsoljuk az SN76489 órajelét
+				ld	c,a
+				ld	a,8
+				out	(c),a
+				
+				ld	hl,SndCardType
+				inc	(hl)
+				jr	TiltAllSound
+	@DetectMultiSound	
+				ld	b,6
+				ld	de,@DetectMultiStr
+				call	@Detect
+				
+				ld	a,(SndCardBaseAddr)
+				or	a
+				ret	z
+				
+				ld	hl,SndCardType
+				ld	(hl),2
+	TiltAllSound		
+				ld	a,(SndCardBaseAddr)
+				or	a
+				jr	z,@NoSoundCard
+				
+				ld	c,a
+				ld	b,4
+				ld	a,128+16+15
+	@InnerTilt		
+				out	(c),a
+				
+				nop				; Kellenek a NOP-ok az időzítzéshez
+				nop
+				nop
+				nop
+				nop
+				nop
+				add	a,32
+				djnz	@InnerTilt
+	@NoSoundCard		
+				ld	a,($B13)
+				and	$c3
+				out	(6),a
+				ret
+				;jp 	SendVolToPort
+				
+	@Detect			
+				xor	a
+				ld	(SndCardBaseAddr),a
+				
+				ld	hl,$40
+				ld	(DetectAddr),hl
+				
+				ld	c,1			; 'C' lesz a slot száma
+	@Inner			
+				ld	hl,(DetectAddr)
+				
+	@InnerCmp		
+				ld	a,(de)
+				cp	(hl)
+				jr	nz,@NotFound
+				inc	de
+				inc	hl
+				djnz	@InnerCmp
+	@Found			
+				ld	a,c
+				
+				add	a,a
+				add	a,a
+				add	a,a
+				add	a,a
+				
+				ld	(SndCardBaseAddr),a
+				ret
+	@NotFound		
+				inc	c			; Növeljük a slot számot
+				ld	a,c
+				cp	5
+				ret	z			; Ha a slot szám = 5, akkor kilépünk, mert nem találtuk meg a kártyát
+				
+				push	bc
+				ld	hl,(DetectAddr)
+				ld	bc,$30
+				add	hl,bc
+				pop	bc
+				ld	(DetectAddr),hl
+				jr	@Inner
+				endp
+		;}			
+				
+		;{	DbGetSoundCardType	
+	qDbGetSoundCardType	
+				ld	a,(SndCardType)
+				ld	l,a
+				ld	h,0
+				ret
+		;}
+				
+;#end
+				
+;def: MUSIC_LOOPED 128				
+				
+;alnk: qDbStartMusic alias MUSIC
+;hun: Elindítja a zenét.||Paraméterek:|   musicData:     A lejátszani kívánt zene kezdőcíme.|   reqiredDevice: A zene melyik HW-en szóljon. Értékei: TVC hanggenerátor = 0, SN 76489 = 1.|   flag:         Alsó 7 bit a zene sebessége, a 7. bit jelzi a a loop-olást.||
+;hun: A zene sebessége az alap megszakítási rendszerhez van igazítva. Minden track léptetésnél ennyiszer 20 ms-ot vár.
+;hun: |Ha a zene lejátszását az SN 76489-re állítjuk, de a gépbe nincs bedugva sem MultiSound sem pedig 4Joy kártya,|akkor a lejátszás a TVC belső hanggenerátorára kapcsol.
+;hun: |A tempo alap értéke 6. Minél kisebb ennek az értéke annál gyorsabb a zene.
+;hun: |Ha játékban használjuk akkor a DbInitGameLib(..) után szabad hívni!||Pl: Játszunk le 'TitleSong' nevű zenét 5-ös tempóval, ismétléssel (loop-olva):||  DbStartMusic(TitleSong, MUSIC_SN, 5 + MUSIC_LOOPED);
+;eng: Starts the music.||Parameters:|   musicData:     Start address of the music you want to play.|   reqiredDevice: Which HW should play the music. Values: TVC tone generator = 0, SN 76489 = 1.|   flag:               lower 7 bits are the speed of the music, the 7th bit indicates the looping.||
+;eng: The speed of the music is adapted to the basic interruption system. For each track step, it expects 20 ms.
+;eng: |If the music playback is set to SN 76489, but there is no MultiSound or 4Joy card plugged into the machine, the playback is switched to the TVC's internal sound generator.
+;eng: |The default tempo is 6. The lower the value, the faster the music.
+;eng: |If you use it in a game you should call it after DbInitGameLib(..)!||Pl: Play music 'TitleSong' with 5 tempo, looped:|| DbStartMusic(TitleSong, MUSIC_SN, 5 + MUSIC_LOOPED);
+;use: DbStartMusic(char *musicData,int requiredDevice, int flag);
+;aut: Doberdo Brothers
+				
+;alnk: qDbStopMusic alias MUSIC
+;hun: Megállítja a zenét.
+;eng: Stop the music.
+;use: DbStopMusic();
+;aut: Doberdo Brothers
+				
+;alnk: qDbWaitForMusicEnd alias MUSIC
+;hun: Vár, amíg szól a zene.||Loop-olt zenéknél nem ajánlott a használata.
+;eng: Wait until the music is playing.||Not recommended for looped music.
+;use: DbWaitForMusicEnd();
+;aut: Doberdo Brothers
+				
+;alnk: qDbMusicPlayer_IT alias MUSIC
+;hun: A zene lejátszó megszakítás rutinja. Ezt a megszakítás kezelő általhasznált negszakítás rutinba kell illeszteni.
+;eng: The music player interruption routine. This must be inserted into the interrupt routine used by the interrupt handler.
+;use: DbMusicPlayer_IT();
+;aut: Doberdo Brothers
+				
+;alnk: qDbSetTvcMusicParams alias MUSIC
+;hun: A TVC saját hanggenerátorán lejátszott zenéhez álljtja be az alap paramétereket.||Paraméterek:|   tvcMusicChannel: A mixer hangcsatornáinak száma. Értékének 1-3 közé kell esnie. Alap érték: 1|   tvcMixerFreq:    A csatornák közötti váétogatást ütemezi. Minél kisebb az értéke, annál gyorsabb a váltás. Alap érték: 1
+;eng: Sets the basic parameters for the music played on TVC's own sound generator.||Parameters:|   tvcMusicChannel: number of audio channels in the mixer. The value must be between 1 and 3. Default value: 1|   tvcMixerFreq: Schedules the advance between channels. The lower the value, the faster the switching. Default value: 1
+;use: DbSetTvcMusicParams(int tvcMusicChannel, int tvcMixerFreq);
+;aut: Doberdo Brothers
+				
+;alnk: qDbIsMusicPlaying alias MUSIC
+;hun: Ellenőrzi, hogy van-e zene lejátszás alatt?
+;eng: Checks if music is playing
+;use: {int} result = DbIsMusicPlaying();
+;aut: Doberdo Brothers
+				
+;alnk: MUSIC @ SetPitchSN,SetVolumeSN,MP_Flag
+	EMPTY_SOUND		equ	72
+	MUTE_SOUND		equ	73
+				
+	MUSIC_TEMPO		equ	6
+;	MUSIC_MIXER		equ	1
+				
+				
+				; Az MP_Flag bitjeinek felépítése:
+				; A 0. bit engedélyezi a zene lejátszást - pontosabban a mixer muködését - a játékon belül.
+				; A 1. bit engedélyezi a hangeffektek lejátszását a játékon belül
+				; A 2. bit jelzi, ha hangeffekt szól
+				; Az 5. bit egy munka bit. Jelzi, ha a zene a végéhez ért
+				; A 6. bit engedélyezi a track léptetést, ha 1-be van állítva
+				; A 7. bit jelzi, ha a zene TVC hanggenerátoron szól
+				
+				struct	MCHAN,
+					TrackSize,			; db 0
+					TrackPtr,			; db 0
+					TrackAddr.w,			; dw 0
+					PatternPtr.w,			; dw 0
+					PatternSize,			; db 0
+					PatternSizeCnt,			; db 0
+					PatternDelay,			; db 0
+					Pitch.w,			; dw 0 
+					Volume,				; db 0
+					EnvelopePtr.w			; dw 0
+				
+				mblock	2945
+	MP_MixerCounter		db	0			;MUSIC_MIXER
+				
+	AddrFreqTable		dw	0
+				
+	AddrPatternOffs		dw	0
+	AddrPatterns		dw	0
+	EnvelopesNr		db	0
+	MP_TempoCounter		db	0
+	MP_BaseCounter		db	0
+				
+	Channels		
+	ChannelA		ds	sizeof(MCHAN)
+	ChannelB		ds	sizeof(MCHAN)
+	ChannelC		ds	sizeof(MCHAN)
+	ChannelD		ds	sizeof(MCHAN)
+				
+	SoundEffectPtr		dw	0			; Az effekt lejátszás pointere ill. vége címe.  Ez a két változó nem felcserélheto!!!!
+	SoundEffectEndPtr	dw	0
+				
+	MaskPort6		db	0
+	qActTvcMixVol		db	0
+				
+	TvcChannelCounter	db	0			; Tárolja a TVC hanggenerátor mixer aktuális csatorna indexét
+	TvcChannelAddr		dw	0
+				
+	MP_LoopEnable		db	1
+	MusicDevice		db	0			; Mutatja, hogy melyik hw-en szól a zene. 0 = TVC hanggenerátor, 1 = SN 76489
+				
+	MusicRawData		dw	0
+				
+	;PatternOffsetTable	dw	0
+	;InstrumentOffsetTable	dw	0
+				
+				endmb
+				struct	MHEAD,
+					ChannelNr,
+					EnvelopeNr,
+					TrackSize,
+					PatternSize,			; Ha a PatternSize = 0 az azt jelenti, hogy a pattern-ek és a track-list-ek változó hosszúak. Ilyenkor a pattern és track adatok első byte-ja a hossz
+					CardFlag,
+					PatternOffs.w,
+					InstrumentOffs.w
+				
+	FREQ_TABLE_SIZE		equ	72
+				
+	FreqTableSN		
+				dw	1710,1614,1523,1438,1357,1281,1209,1141,1077,1016,959,905,855,807,761,719,678,640,604,570,538,508,479,452,427,403,380,359,339,320,302,285
+				dw	269,254,239,226,213,201,190,179,169,160,151,142,134,127,119,113,106,100,95,89,85,80,75,71,67,63,59,56,53,50,47,44
+				dw	42,40,37,35,33,31,29,28
+				
+	FreqTableTVC		
+				dw	1110,1277,1435,1584,1725,1858,1984,2103,2214,2320,2420,2514,2602,2686,2765,2840,2910,2977,3040,3099,3155,3208,3258,3305,3349,3391,3430,3468,3503,3536,3568,3597
+				dw	3625,3652,3677,3700,3722,3743,3763,3782,3799,3816,3832,3846,3860,3874,3886,3898,3909,3919,3929,3939,3946,3956,3964,3971,3978,3985,3991,3997,4002,4007,4012,4017
+				dw	4021,4026,4030,4033,4037,4040,4043,4046
+				
+		;{	InitMusicPlayer	
+		;	Input:
+		;		'IY' = a zene adatok kezdocíme
+		;		'C' = tempo + loop. A 7. bit jelzi, ha loop be van kapcsolva
+		;		'L' = required device
+	InitMusicPlayer		
+				; elso körben a zene alap adataiból eloállítjuk az egyes részek címeit
+				ld	a,c
+				and	128
+				ld	(MP_LoopEnable),a
+				ld	(MusicRawData),iy
+				
+				ld	a,c
+				and	127
+				ld	(MusicTempo+1),a
+				
+				ld	a,(SndCardType)
+				or	a
+				jr	z,@SetMusicDevide
+				
+				; SndCardType = 1 vagy 2
+				cp	2
+				jr	nz,@DeviceRelocOk
+				dec	a
+	@DeviceRelocOk		
+				cp	l
+				jr	z,@SetMusicDevide
+				xor	a
+	@SetMusicDevide		
+				ld	(MusicDevice),a
+				
+				ld	hl,FreqTableSN
+				ld	de,MusicSnMixer
+				or	a
+				ld	a,0			; MP_Flag
+				jr	nz,@StoreFewqTable
+				ld	hl,FreqTableTVC
+				ld	de,MusicTvcMixer
+				ld	a,128			; Jelzés, hogy a TVC hanggenerátoron szól a zene
+	@StoreFewqTable		
+				ld	(AddrFreqTable),hl
+				ld	(MusicDeviceProc+1),de
+				
+				ld	(MP_Flag),a
+				
+				call	ResetTvcChannelMixer
+				
+				ld	a,($B13)		; 6-os port tükör
+				and	$c3
+				ld	(MaskPort6),a
+				
+;*				ld	a,MUSIC_MIXER
+;*				ld	(TvcMixerFreq+1),a
+;*				ld	(MP_MixerCounter),a
+				
+				ld	de,sizeof(MHEAD)	; 'DE' = track offset
+				
+				push	iy			; 'HL' = zene adatok címe
+				pop	hl
+				add	hl,de			; 'HL' = track-ek címe
+				
+				ld	a,(iy+MHEAD.EnvelopeNr)
+				dec	a
+				ld	(FakeEnvelope+1),a
+				
+				ld	ix,Channels
+				ld	b,(iy+MHEAD.ChannelNr)
+				
+				ld	c,(iy+MHEAD.TrackSize)
+				ld	a,(iy+MHEAD.PatternSize)
+	@Inner			
+				or	a
+				jr	nz,@TrackSizeOk
+				
+				ld	c,(hl)
+				inc	hl
+	@TrackSizeOk		
+				ld	(ix+MCHAN.TrackAddr.l),l
+				ld	(ix+MCHAN.TrackAddr.h),h
+				ld	(ix+MCHAN.TrackSize),c
+				ld	(ix+MCHAN.PatternSize),a
+				
+				ld	(ix+MCHAN.EnvelopePtr.l),0
+				ld	(ix+MCHAN.EnvelopePtr.h),0
+				ld	(ix+MCHAN.Volume),0
+				
+				ld	e,c
+				ld	d,0
+				add	hl,de
+				
+				ld	de,sizeof(MCHAN)
+				add	ix,de
+				
+				djnz	@Inner
+				
+				ret
+				endp
+		;}
+				
+		;{	StartMusic				
+		;	Input:
+		;		'IY' = a zene adatok kezdocíme
+		;		'A' = 1, ha a loop bekapcsolva
+		#ifdef	SMALL_C
+	qDbStartMusic		
+				pop	de
+				pop	bc			; 'C' = tempo + loop
+				pop	hl			; 'L' = required device
+				pop	iy			; 'IY' = zene kezdőcíme
+				push	iy
+				push	hl
+				push	bc
+				push	de
+		#endif
+				
+		#ifdef	FAST_C
+			#ifdef	REG_CALL
+    qDbStartMusic
+				push	bc
+				pop		iy		;iy,(@musicAddr)
+				ld		c,l
+				ex		de,hl	;hl,(@device)
+			#else
+	@device			dw	0
+	@musicAddr		dw	0
+	qDbStartMusic		
+				ld	c,l
+				ld	hl,(@device)
+				ld	iy,(@musicAddr)
+			#endif
+		#endif
+
+				call	InitMusicPlayer
+				
+				ld	a,(iy+MHEAD.ChannelNr)
+				ld	b,a
+				
+				xor	a
+				ld	(MP_TempoCounter),a
+				ld	ix,Channels
+	@Inner			
+				push	bc
+				
+				ld	(ix+MCHAN.TrackPtr),0
+				
+				call	SetPatternOfTrack
+				
+				ld	de,sizeof(MCHAN)
+				add	ix,de
+				
+				pop	bc
+				djnz	@Inner
+				
+				ld	a,(MP_Flag)
+				and	128
+				or	$43			; 6. bit 1-be állításával engedélyezi a zene léptetését
+				ld	(MP_Flag),a
+				
+				ret
+				endp
+		;}
+				
+				
+		;{	StopMusic
+	qDbStopMusic		
+				ld	a,(MP_Flag)
+				;res	6,a
+				and	128
+				ld	(MP_Flag),a
+				
+				ld	hl,Channels+MCHAN.Volume
+				ld	b,4
+				xor	a
+				ld	de,sizeof(MCHAN)-2
+	@Inner			
+				ld	(hl),a
+				inc	hl
+				ld	(hl),a
+				inc	hl
+				ld	(hl),a
+				
+				add	hl,de
+				djnz	@Inner
+				
+;				jp	ResetSound
+				jp	TiltAllSound
+				free	labels
+		;}
+				
+				
+		;{	WaitForMusicEnd				
+	qDbWaitForMusicEnd	
+				ld	a,(MP_Flag)
+				bit	0,a
+				jr	nz,qDbWaitForMusicEnd
+				ret
+		;}
+				
+		;{	DbIsMusicPlaying
+	qDbIsMusicPlaying	
+				ld	a,(MP_Flag)
+				and	1
+				ld	l,a
+				ld	h,0
+				ret
+		;}
+				
+				
+		;{	DbSetTvcMusicParams			
+		#ifdef	SMALL_C
+	qDbSetTvcMusicParams	
+				pop	bc
+				pop	de			; 'E' = mixer freq
+				pop	hl			; 'L' = Music Channel
+				push	hl
+				push	de
+				push	bc
+				
+				ld	a,l
+		#endif
+				
+		#ifdef	FAST_C
+			#ifdef	REG_CALL
+    qDbSetTvcMusicParams    
+;               ex	de,hl		; 'E' = mixer freq
+				ld	a,e		;(@chnll)
+			#else
+	@chnll			dw	0
+	qDbSetTvcMusicParams	
+				ex	de,hl			; 'E' = mixer freq
+				ld	a,(@chnll)
+			#endif
+		#endif
+				
+				ld	(TvcMusicChannelNr+1),a
+				ld	a,e
+				ld	(TvcMixerFreq+1),a
+				ld	(MP_MixerCounter),a
+				ret
+				endp
+		;}
+				
+		;{	SetPatternOfTrack
+		;	Új pattern kezdete	
+	SetPatternOfTrack	
+				ld	l,(ix+MCHAN.TrackAddr.l)
+				ld	h,(ix+MCHAN.TrackAddr.h)
+				ld	c,(ix+MCHAN.TrackPtr)
+				
+				ld	b,0
+				add	hl,bc			; 'HL' mostmár a konkrét Track címét tartalmazza, amire a TrackPtr mutat
+				
+				ld	a,(hl)			; 'A'-ba betöltjük a következo pattern indexet
+				
+				ld	l,(iy+MHEAD.PatternOffs.l)
+				ld	h,(iy+MHEAD.PatternOffs.h)
+				ld	bc,(MusicRawData)
+				add	hl,bc			; 'HL' az aktuális pattern-offset
+				
+				ld	c,a			; 'BC' a következő pattern indexe
+				ld	b,0
+				add	hl,bc
+				add	hl,bc
+				
+				ld	c,(hl)
+				inc	hl
+				ld	b,(hl)
+				ld	hl,(MusicRawData)
+				add	hl,bc
+				
+				ld	a,(iy+MHEAD.PatternSize); Ha a fejben a PatternSize = 0, az azt jelenti, hogy a pattern első byte-ja a pattern size
+				or	a
+				jr	nz,@sizeOk
+				
+				ld	c,(hl)			; A legelső byte adja az aktuális pattern méretet @@@@ Módosítva
+				inc	hl
+				ld	(ix+MCHAN.PatternSize),c
+
+	@sizeOk			
+				ld	(ix+MCHAN.PatternPtr.l),l
+				ld	(ix+MCHAN.PatternPtr.h),h
+				xor	a
+				ld	(ix+MCHAN.PatternSizeCnt),a
+				ld	(ix+MCHAN.PatternDelay),a
+				ret
+				endp
+		;}
+				
+				
+		;{	StepPattern			
+	StepPattern		
+				ld	a,(ix+MCHAN.PatternDelay)
+				or	a
+				jr	z,@NewSound
+				dec	(ix+MCHAN.PatternDelay)
+				ret
+	@NewSound		
+				ld	a,(ix+MCHAN.PatternSize)
+				cp	(ix+MCHAN.PatternSizeCnt)
+				jr	nz,@LoadSound		; Nincs vége -> Betöltjük az új hang adatokat és léptetjük a PatternPtr-t
+				
+				;Track léptetése	
+				ld	a,(ix+MCHAN.TrackPtr)	; 'L'=TrackSize, 'H'=TrackPtr
+				inc	a
+				cp	(ix+MCHAN.TrackSize)
+				jr	nz,@StoreTracpPtr
+				
+				ld	hl,MP_Flag
+				set	5,(hl)
+				xor	a
+	@StoreTracpPtr		
+				ld	(ix+MCHAN.TrackPtr),a
+				call	SetPatternOfTrack	; Az új pattern inicializálása
+	@LoadSound		
+				ld	l,(ix+MCHAN.PatternPtr.l)
+				ld	h,(ix+MCHAN.PatternPtr.h)
+				
+				ld	a,(hl)			; A pattern adat-chunk első byte-ja
+				inc	hl
+				cp	255
+				jr	nz,@NotMuteSong
+								; Ha a pattern chunk első byte-ja = 255, akkor ez egy némító parancs, és a pattern delay értéke mindig 1, mert nem tartalmaz késleltetést.
+				ld	b,MUTE_SOUND		; 'B' a megszólaltatandó hang soundId-je
+	FakeEnvelope		ld	c,7			; 'C' az envelope index
+				ld	a,1			; 'A' a PatternDelay
+				jr	@DecodeOk
+	@NotMuteSong		
+				bit	7,a
+				jr	z,@FullNote
+								; Ha a pattern chunk első byte-jának a legfelső bitje 1, akkor ez egy 'üres hang' (nem bántja a már szóló hangot, csak a pattern üres részét jelképezi.
+								; Ilyenkor az alsó 7 biten az üres sorok számát tárolja
+				and	$7f			; 'A' a PatternDelay
+				ld	b,EMPTY_SOUND		; 'B' a megszólaltatandó hang soundId-je
+				ld	c,0			; 'C' az envelope index
+				jr	@DecodeOk
+	@FullNote		
+								; Ha a pattern chunk első byte-ja <> 255 és a legfelső bit = 0, akkor a pattern chunk 2 byte-ból áll.
+								; Az első byte a Note frekvencia tábla indexe.
+								; A chunk 2. byte-ja alsó és felső 4 bitre van osztva:
+								;    Az alsó 4 bit az envelope indexe, a felsó 4 bit a leütést követő üres helyek száma
+
+				ld	b,a			; 'B' a megszólaltatandó hang soundId-je
+				
+				ld	a,(hl)			; 'A' alsó 4 bit az envelope index, felső 4 bit a PatternDelay
+				inc	hl
+				
+				ld	d,a
+				and	15
+				ld	c,a			; 'C' az envelope index
+				
+				ld	a,d			; 'A' a PatternDelay
+				rrca
+				rrca
+				rrca
+				rrca
+				and	$0f			;!!!
+				
+;*				or	a			; Javítás???
+;*				jr	nz,@DecodeOk
+;*				ld	a,16
+				
+	@DecodeOk		
+				ld	(ix+MCHAN.PatternPtr.l),l
+				ld	(ix+MCHAN.PatternPtr.h),h
+				ld	d,a
+				dec	a
+				ld	(ix+MCHAN.PatternDelay),a
+				
+				ld	a,(ix+MCHAN.PatternSizeCnt)
+				add	a,d
+				ld	(ix+MCHAN.PatternSizeCnt),a
+				
+				ld	a,b			; 'A' = soundId
+				cp	EMPTY_SOUND
+				ret	z
+				
+				cp	MUTE_SOUND
+				jr	z,@Mute
+				
+				cp	4
+				jr	nc,@Voice
+				
+				; A zaj csatorna kezelése
+				ld	(ix+MCHAN.Pitch.l),a
+				ld	(ix+MCHAN.Pitch.h),0
+				jr	@Ok
+	@Mute			
+				ld	(ix+MCHAN.Volume),0
+				ld	(ix+MCHAN.EnvelopePtr.l),0
+				ld	(ix+MCHAN.EnvelopePtr.h),0
+				jr	@Ok
+	@Voice			
+				add	a,a			; 'A' = soundId * 2 (mert a FreqTable 2 byte-os elemekbol áll)
+				
+				ld	e,a
+				ld	d,0
+				ld	hl,(AddrFreqTable)
+				add	hl,de			; 'HL' a FreqTable aktuális elemére mutat
+				
+				ld	d,(hl)			; 'DE'-be betöltjük a FreqTable-ból a PITCH értéket
+				inc	hl
+				ld	(ix+MCHAN.Pitch.l),d
+				ld	d,(hl)
+				ld	(ix+MCHAN.Pitch.h),d
+				
+				; Ide kerülne az envelope inicializálása. Itt 'C' mutatja az EnvelopeID-t
+				
+;*				ld	hl,0
+;*				cp	EMPTY_SOUND*2
+;*				ld	a,0
+;*				ld	(ix+MCHAN.Volume),a
+;*				;jr	z,@Mute
+	@Ok			
+				call	GetEnvelopeAddr
+	;@Mute			
+				ld	(ix+MCHAN.EnvelopePtr.l),l
+				ld	(ix+MCHAN.EnvelopePtr.h),h
+				
+;				ld	a,15			; Helyette most konstans 15-ös hangerot állítunk be
+;				ld	(Ch0_Volume),a
+				
+				ret
+				endp
+				
+				
+;*	StepPatternOld		
+;*				ld	a,(ix+MCHAN.PatternDelay)
+;*				or	a
+;*				jr	z,@NewSound
+;*				dec	(ix+MCHAN.PatternDelay)
+;*				ret
+;*	@NewSound		
+;*				ld	a,(ix+MCHAN.PatternSize)
+;*				cp	(ix+MCHAN.PatternSizeCnt)
+;*				jr	nz,@LoadSound		; Nincs vége -> Betöltjük az új hang adatokat és léptetjük a PatternPtr-t
+;*				
+;*				;Track léptetése	
+;*				ld	a,(ix+MCHAN.TrackPtr)	; 'L'=TrackSize, 'H'=TrackPtr
+;*				inc	a
+;*				cp	(ix+MCHAN.TrackSize)
+;*				jr	nz,@StoreTracpPtr
+;*				
+;*				ld	hl,MP_Flag
+;*				set	5,(hl)
+;*				xor	a
+;*	@StoreTracpPtr		
+;*				ld	(ix+MCHAN.TrackPtr),a
+;*				call	SetPatternOfTrack	; Az új pattern inicializálása
+;*	@LoadSound		
+;*				ld	l,(ix+MCHAN.PatternPtr.l)
+;*				ld	h,(ix+MCHAN.PatternPtr.h)
+;*				
+;*				ld	b,(hl)			; 'B' a megszólaltatandó hang soundId-je
+;*				inc	hl
+;*				ld	c,(hl)			; 'C' az envelope index
+;*				inc	hl
+;*				ld	a,(hl)			; 'A' a PatternDelay
+;*				inc	hl
+;*				ld	(ix+MCHAN.PatternPtr.l),l
+;*				ld	(ix+MCHAN.PatternPtr.h),h
+;*				ld	d,a
+;*				dec	a
+;*				ld	(ix+MCHAN.PatternDelay),a
+;*				
+;*				ld	a,(ix+MCHAN.PatternSizeCnt)
+;*				add	a,d
+;*				ld	(ix+MCHAN.PatternSizeCnt),a
+;*				
+;*				ld	a,b			; 'A' = soundId
+;*				cp	EMPTY_SOUND
+;*				ret	z
+;*				
+;*				cp	MUTE_SOUND
+;*				jr	z,@Mute
+;*				
+;*				cp	4
+;*				jr	nc,@Voice
+;*				
+;*				; A zaj csatorna kezelése
+;*				ld	(ix+MCHAN.Pitch.l),a
+;*				ld	(ix+MCHAN.Pitch.h),0
+;*				jr	@Ok
+;*	@Mute			
+;*				ld	(ix+MCHAN.Volume),0
+;*				ld	(ix+MCHAN.EnvelopePtr.l),0
+;*				ld	(ix+MCHAN.EnvelopePtr.h),0
+;*				jr	@Ok
+;*	@Voice			
+;*				add	a,a			; 'A' = soundId * 2 (mert a FreqTable 2 byte-os elemekbol áll)
+;*				
+;*				ld	e,a
+;*				ld	d,0
+;*				ld	hl,(AddrFreqTable)
+;*				add	hl,de			; 'HL' a FreqTable aktuális elemére mutat
+;*				
+;*				ld	d,(hl)			; 'DE'-be betöltjük a FreqTable-ból a PITCH értéket
+;*				inc	hl
+;*				ld	(ix+MCHAN.Pitch.l),d
+;*				ld	d,(hl)
+;*				ld	(ix+MCHAN.Pitch.h),d
+;*				
+;*				; Ide kerülne az envelope inicializálása. Itt 'C' mutatja az EnvelopeID-t
+;*				
+;*				ld	hl,0
+;*				cp	EMPTY_SOUND*2
+;*				ld	a,0
+;*				ld	(ix+MCHAN.Volume),a
+;*				;jr	z,@Mute
+;*	@Ok			
+;*				call	GetEnvelopeAddr
+;*	;@Mute			
+;*				ld	(ix+MCHAN.EnvelopePtr.l),l
+;*				ld	(ix+MCHAN.EnvelopePtr.h),h
+;*				
+;*;				ld	a,15			; Helyette most konstans 15-ös hangerot állítunk be
+;*;				ld	(Ch0_Volume),a
+;*				
+;*				ret
+;*				endp
+				
+		;}
+				
+		;{	ResetTvcChannelMixer
+	ResetTvcChannelMixer	
+	TvcMusicChannelNr	ld	a,1
+				ld	(TvcChannelCounter),a
+				ld	hl,ChannelA+MCHAN.Pitch
+				ld	(TvcChannelAddr),hl
+				ret
+		;}				
+				
+		;{	GetEnvelopeAddr				
+	GetEnvelopeAddr		
+				ld	a,c
+				
+				ld	l,(iy+MHEAD.InstrumentOffs.l)
+				ld	h,(iy+MHEAD.InstrumentOffs.h)
+				ld	bc,(MusicRawData)
+				add	hl,bc
+				
+				add	a,a
+				ld	c,a
+				ld	b,0
+				add	hl,bc
+				
+				ld	c,(hl)
+				inc	hl
+				ld	b,(hl)
+				ld	hl,(MusicRawData)
+				add	hl,bc
+				
+				ret
+		;}
+				
+		;{	MusicPlayer_IT				
+	qDbMusicPlayer_IT	
+				ld	iy,(MusicRawData)
+				
+				ld	a,(MP_Flag)
+				bit	6,a
+				ret	z
+				
+				res	5,a
+				ld	(MP_Flag),a
+				
+				ld	a,(MP_TempoCounter)
+				or	a
+				jr	z,@StepPattern0
+				inc	a
+	MusicTempo		cp	MUSIC_TEMPO
+				jr	nz,@StoreTempoCounter
+				xor	a
+	@StoreTempoCounter	
+				ld	(MP_TempoCounter),a
+				jp	@Envelope
+	@StepPattern0		
+				inc	a
+				ld	(MP_TempoCounter),a
+				
+				; A patternek léptetése				
+				ld	a,(iy+MHEAD.ChannelNr)
+				ld	b,a
+				ld	ix,Channels
+	@InnerStepPatterns	
+				push	bc
+				
+				call	StepPattern
+				
+				ld	bc,sizeof(MCHAN)
+				add	ix,bc
+				
+				pop	bc
+				djnz	@InnerStepPatterns
+	@Envelope		
+				
+				; Ide jön a csatornák envelope léptetése
+				ld	a,(iy+MHEAD.ChannelNr)
+				ld	b,a
+				ld	hl,Channels+MCHAN.EnvelopePtr
+	@EnvInner		
+				push	hl
+				
+				ld	e,(hl)			; 'DE' = envelope címe
+				inc	hl
+				ld	a,(hl)
+				
+				or	a
+				jr	z,@Ok
+				
+				ld	d,a			; 'DE' = envelope címe
+				
+				dec	hl			; 'HL' = Volume címe
+				dec	hl
+	@NewSample		
+				ld	a,(de)			; 'A' = hangminta
+				cp	128
+				jr	z,@StopEnvelope
+				jr	c,@RefreshEnvelope
+				
+				; loop megvalósítása
+				push	bc
+				ld	c,a
+				ld	b,255
+				ex	de,hl
+				add	hl,bc
+				ex	de,hl
+				pop	bc
+				jr	@NewSample
+	@RefreshEnvelope	
+				ld	(hl),a			; Letároljuk a hangerot
+				inc	hl
+				
+				inc	de			; EnvelopePtr léptetése
+				
+				ld	(hl),e			; majd az új EnvelopePtr-t
+				inc	hl
+				ld	(hl),d
+				jr	@Ok
+	@StopEnvelope		
+				; Vége az envelope sornak
+				xor	a
+				ld	(hl),a			; Hangero = 0;	
+				inc	hl
+				ld	(hl),a			; EnvelopePtr = 0
+				inc	hl
+				ld	(hl),a
+	@Ok			
+				pop	hl
+				
+				ld	de,sizeof(MCHAN)
+				add	hl,de
+				djnz	@EnvInner
+	@SkipEnvelopeStep	
+				
+	MusicDeviceProc		call	MusicTvcMixer
+				
+				ld	hl,MP_Flag
+				bit	5,(hl)
+				ret	z
+				
+				ld	a,(MP_LoopEnable)
+				or	a
+				ret	nz
+				
+				call	qDbStopMusic
+				ret
+				
+	MusicTvcMixer		
+				; A TVC saját hanggenerátora				
+				
+				ld	a,(MP_MixerCounter)
+				dec	a
+				jr	z,@ChangeMixer
+				ld	(MP_MixerCounter),a
+				ret
+	@ChangeMixer		
+	TvcMixerFreq		ld	a,1			;MUSIC_MIXER
+				ld	(MP_MixerCounter),a
+				
+				ld	hl,(TvcChannelAddr)
+				
+				push	hl
+				ld	de,sizeof(MCHAN)
+				add	hl,de
+				ld	(TvcChannelAddr),hl
+				
+				ld	a,(TvcChannelCounter)
+				dec	a
+				ld	(TvcChannelCounter),a
+				
+				call	z,ResetTvcChannelMixer
+				pop	hl
+				
+				ld	a,(MP_Flag)
+				
+				and	5
+				cp	1
+				ret	nz
+	;SendToPortSoundParam	
+				ld	a,(hl)
+				inc	hl
+				out	(4),a
+				
+				ld	b,(hl)
+				ld	a,($B12)
+				and	$f0
+				or	$10
+				or	b
+				inc	hl
+				out	(5),a
+	SendToPortSoundParam	
+				ld	a,(hl)
+				
+				and	15
+				add	a,a
+				add	a,a
+				ld	b,a
+				ld	(qActTvcMixVol),a
+	//			ld	a,(MaskPort6)
+				ld	a,($B13)		; 6-os port tükör
+				and	$c3
+
+				or	b
+				out	(6),a
+				
+				ret
+				
+	MusicSnMixer		
+				; SN 76489
+				ld	a,(iy+MHEAD.ChannelNr)
+				ld	b,a
+				;dec	b
+				ld	hl,Channels+MCHAN.Pitch
+				ld	d,0
+	@InnerUpdateChan	
+				push	bc
+				push	hl
+				
+				call	SetPitchSN
+				call	SetVolumeSN
+				
+				ld	a,d
+				add	a,32
+				ld	d,a
+				
+				pop	hl
+				ld	bc,sizeof(MCHAN)
+				add	hl,bc
+				
+				pop	bc
+				djnz	@InnerUpdateChan
+				ret
+				
+				endp
+		;}
+;#end
+				
+;alnk: SetPitchSN alias SET_PITCH_SN
+;alnk: EffectSetPitchSN alias SET_PITCH_SN
+				
+;alnk: SET_PITCH_SN
+		;{	SetPitchSN,  EffectSetPitchSN
+		; 	Input:
+		;		'HL' = Az adott csatorna pitch értékére mutat
+		;		'D' = csatorna maszkja
+		;
+	SetPitchSN		
+				ld	b,d
+				
+				ld	a,(SndCardBaseAddr)
+				ld	c,a
+				
+				ld	a,(hl)
+				ld	e,a
+				
+				inc	hl
+				ld	d,(hl)
+				dec	hl
+	@SetPitchVal		
+				ld	a,d
+				or	a
+				jr	nz,@SetPitch
+				
+				ld	a,e
+				cp	5
+				jr	z,@Exit
+				and	$fc
+				jr	z,@Noise
+	@SetPitch		
+				call	RecalcPitchJoy4
+				ld	a,e
+				and	$f
+				or	b
+				or	$80
+				out	(c),a
+				
+				ld	a,4
+	@PichDiv		srl	d
+				rr	e
+				dec	a
+				jr	nz,@PichDiv
+				
+				ld	a,e
+				and	$3f
+				out	(c),a
+				
+				ld	d,b
+				ret
+	@Noise			
+				ld	a,e
+;				or	b
+;				or	$80
+				or	$e4
+				out	(c),a
+	@Exit			
+				ld	d,b
+				ret
+				
+		;	EffectSetPitchSN
+		; 	Input:
+		;		'DE' = pitch értékére mutat
+		;		'B' = csatorna
+	EffectSetPitchSN	
+				ld	a,b
+				add	a,a
+				add	a,a
+				add	a,a
+				add	a,a
+				add	a,a
+				ld	b,a
+				
+				ld	a,(SndCardBaseAddr)
+				ld	c,a
+				jr	@SetPitchVal
+				endp
+		;}
+				
+		;{	RecalcPitchJoy4				
+		;	Input:
+		;		'DE' = originál pitch
+		;	Output:
+		;		'DE' = konvertált pitch
+	RecalcPitchJoy4		
+				ld	a,(SndCardType)
+				cp	1
+				ret	nz
+				
+				push	hl
+				ld	h,d
+				ld	l,e
+				
+				srl	d
+				rr	e
+				srl	d
+				rr	e
+				srl	d
+				rr	e
+				
+				or	a
+				sbc	hl,de
+				
+				ex	de,hl
+				pop	hl
+				ret
+				endp
+		;}
+;#end				
+				
+				
+;alnk: SetVolumeSN alias SET_VOLUME_SN
+;alnk: EffectSetVolumeSN alias SET_VOLUME_SN
+				
+;alnk: SET_VOLUME_SN
+				
+		;{	SetVolumeSN,  EffectSetVolumeSN
+		; 	Input:
+		;		'HL' = Az adott csatorna pitch értékére mutat
+		;		'D' = csatorna maszkja
+		;				
+				
+	SetVolumeSN		
+				inc	hl
+				inc	hl
+				
+				ld	e,(hl)
+	@SetVol			
+				ld	a,15
+				sub	e
+				and	15
+				
+				or	d
+				or	$90
+				out	(c),a
+				
+				ret
+				
+		;	EffectSetVolumeSN
+		; 	Input:
+		;		'E' = hangero
+		;		'D' = csatorna száma
+	EffectSetVolumeSN	
+				ld	a,d
+				add	a,a
+				add	a,a
+				add	a,a
+				add	a,a
+				add	a,a
+				ld	d,a
+				
+				ld	a,(SndCardBaseAddr)
+				ld	c,a
+				jr	@SetVol
+				
+				endp
+		;}
+;#end				
+				
+				
+;alnk: MP_Flag				
+	MP_Flag			db	0			; A Zene lejátszó vezérlő flag-je
+;#end				
+				
+				
+		; -------------------------------------------------------------------------
+		; Hang lejátszás és annak segédrutinjai
+		; -------------------------------------------------------------------------
+				
+;alnk: SOUND_VOL_PORT				
+	SendVolToPort		
+				
+				#ifdef	SCROLL_ENGINE_PRESENT
+				ld	e,a			; 'E' = 6-os portra kiírandó érték
+				ld	a,(qScreenMode)
+				or	a
+				jr	z,@narmalScreen
+				
+				ld	a,e
+				and	$3c
+				ld	e,a			; 'E' = volume
+
+				ld	a,(ScrollGfxMode+1)
+				and	3
+				or	e
+				ld	(ScrollGfxMode+1),a
+
+				ld	a,(HudGfxMode+1)
+				and	3
+				or	e
+				ld	(HudGfxMode+1),a
+				ret
+				
+	@narmalScreen		
+				out	(6),a
+				ret
+
+				#else
+				out	(6),a
+				#endif
+				ret
+				endp
+;#end				
+				
+				
+;alnk: qDbSoundEffect_IT alias SOUND_EFFECT
+;hun: A hang effekt lejátszó megszakítás rutinja. Ezt a megszakítás kezelő általhasznált negszakítás rutinba kell illeszteni.
+;eng: The sound effect player interrupt routine. This must be inserted into the interrupt routine used by the interrupt handler.
+;use: DbSoundEffect_IT();
+;aut: Doberdo Brothers
+				
+;alnk: qDbSoundEffectUpdate alias SOUND_EFFECT
+;hun: Frissíti a hangeffekteket.||A megszakítás rendszerbe illesztett DbSoundEffect_IT() hívja, de a DbSoundEffectUpdate() hívható ciklusból (akár a főciklusból) is.
+;eng: Updates sound effects.||Called by DbSoundEffect_IT() integrated into the interrupt system, but DbSoundEffectUpdate() can also be called from a loop (even from the main loop).
+;use: DbSoundEffectUpdate();
+;aut: Doberdo Brothers
+		
+				
+;alnk: qDbTiltAllSoundEffects alias SOUND_EFFECT
+;hun: Tiltja az összes hangeffektet.
+;eng: Disable all sound effects.
+;use: DbTiltAllSoundEffects();
+;aut: Doberdo Brothers
+				
+				
+;alnk: qDbStartSoundEffectSync alias SOUND_EFFECT
+;hun: Megvárja, amíg az adott effekt csatorna befejezi a hang lejátszását, majd új hangot indít.||Paraméterek:|   effectArrayIndex: Az effekt csatorna indexe.|   soundSample:      A lejátszandó hangminta kezdőcíme.
+;eng: Wait until the given effect channel finishes playing the sound, then start a new sound.||Parameters:|   effectArrayIndex: index of the effect channel.|   soundSample:      start title of the sound sample to be played.
+;use: DbStartSoundEffectSync(int effectArrayIndex, char *soundSample);
+;aut: Doberdo Brothers
+				
+;alnk: qDbStartSoundEffect alias SOUND_EFFECT
+;hun: Azonnal új hangot indít az adott effekt csatornán.||Paraméterek:|   effectArrayIndex: Az effekt csatorna indexe.|   soundSample:      A lejátszandó hangminta kezdőcíme.
+;eng: Immediately starts a new sound on the given effect channel.||Parameters:|   effectArrayIndex: the index of the effect channel.|   soundSample:      the starting title of the sound sample to be played.
+;use: DbStartSoundEffect(int effectArrayIndex, char *soundSample);
+;aut: Doberdo Brothers
+				
+;alnk: qDbStopSoundEffect alias SOUND_EFFECT
+;hun: Leállítja a hangot az adott effekt csatornán.||Paraméterek:|   effectArrayIndex: Az effekt csatorna indexe.
+;eng: Stops the sound on the given effect channel.||Parameters:|   effectArrayIndex: the effect channel index.
+;use: DbStopSoundEffect(int effectArrayIndex);
+;aut: Doberdo Brothers
+				
+;alnk: qDbInitEffectChannels alias SOUND_EFFECT
+;hun: Inicializálja az effekt csatornákat.||Paraméterek:|   effectChannelAddr:  Az effekt csatornák bufferének kezdőcíme.|   effectChannelCount: Az effekt csatornák száma.||
+;hun: Péda:||Foglaljunk le 4 db effekt csatornát és inicializáljuk a hangeffekt lejátszást:||  char effectBuffer[4*EFFECT_CH_SIZE];|  DbInitEffectChannels(effectBuffer,4);
+;eng: Initializes the effect channels.||Parameters:|   effectChannelAddr: Start address of the effect channel buffer.|   effectChannelCount: Number of effect channels.||
+;eng: Example:||Allocate 4 effect channels and initialize the sound effect playback:||   char effectBuffer[4*EFFECT_CH_SIZE];|   DbInitEffectChannels(effectBuffer,4);
+;use: DbInitEffectChannels(char *effectChannelAddr, unsigned char effectChannelCount);
+;aut: Doberdo Brothers
+				
+				
+;alnk: qDbIsEffectPlaying alias SOUND_EFFECT
+;hun: Levizsgálja szól-e valamilyen hang a megadott effekt csatornán?
+;eng: Check if any sound is playing on the specified effect channe
+;use: {int} result = DbIsEffectPlaying(int effectArrayIndex);
+;aut: Doberdo Brothers
+				
+;alnk: qDbWaitForEffectEnd alias SOUND_EFFECT
+;hun: Megvárja, hogy az adott effekt csatorna befejezze a lejátszász
+;eng: Waits for the given effect channel to finish playing
+;use: DbWaitForEffectEnd(int effectArrayIndex);
+;aut: Doberdo Brothers
+				
+;def: EFFECT_CH_SIZE 4
+				
+;alnk: SOUND_EFFECT @ MP_Flag,SOUND_VOL_PORT
+	SND_SAMPLE_SIZE		equ	3
+				
+				struct	SND,
+					DelayCnt,			; Késleltetés számláló. Amíg ez nem 0, addig nem update-elodik a hang
+					Flag,
+					SndPtr.w			; A hang minta aktuális címe
+				
+	SoundArray		dw	0
+	SoundArrayCnt		db	0
+				
+		#ifdef	SMALL_C
+	qDbInitEffectChannels	
+				pop	de
+				pop	bc
+				pop	hl
+				push	hl
+				push	bc
+				push	de
+				
+				ld	a,c
+		#endif
+				
+		#ifdef	FAST_C
+			#ifdef	REG_CALL
+	qDbInitEffectChannels    
+				ex	de,hl		;hl,(@chAddr)
+			#else
+	@chAddr			dw	0
+	qDbInitEffectChannels	
+				ld	hl,(@chAddr)
+			#endif
+		#endif
+
+				ld	(SoundArray),hl
+				ld	(SoundArrayCnt),a
+				ld	b,a
+				ld	de,SND.Flag
+				add	hl,de
+				ld	de,sizeof(SND)
+				xor	a
+	@Inner			
+				ld	(hl),a
+				add	hl,de
+				djnz	@Inner
+				
+				endp
+				ret
+				
+				
+		;{	DbSoundEffect_IT
+	qDbSoundEffect_IT	
+	qDbSoundEffectUpdate
+				ld	ix,(SoundArray)
+				ld	a,(SoundArrayCnt)
+				ld	b,a			; 'B' lesz a ciklus változó
+				ld	c,0			; 'C'-ben fogjuk számolni az aktív hangokat
+				
+	@Inner			
+				bit	7,(ix+SND.Flag)		; A hangeffect engedélyezve?
+				jr	z,@SkipSound		; Nem! Lépünk a következo effektre
+				
+				ld	hl,MP_Flag
+				set	2,(hl)
+				
+				ld	a,(ix+SND.DelayCnt)	; 'A' = késleltels számláló
+				or	a
+				jr	z,@UpdateSnd		; Ha ez 0, akkor léptetni kell a hangot
+				
+				dec	(ix+SND.DelayCnt)	; különben csak csökkentjük a késleltels számlálót, és lépünk a következo elemre
+				jr	@SkipSound
+				
+	@UpdateSnd		
+				ld	l,(ix+SND.SndPtr.l)	; 'HL'-be tesszük a hangeffekt pointerét
+				ld	h,(ix+SND.SndPtr.h)
+	@LoopEntry		
+				ld	a,(hl)			; 'A'-ba tesszük a hang adat elso (vezérlo) byte-ját. Ha az 0, akkor tiltani kell a hangot
+				or	a
+				jr	z,@TiltSound
+				
+				bit	7,a			; Megvizsgáljuk a vezérlo byte 7-es bitje 1, akkor vége a hangmintának és loop-olni kell
+				jr	nz,@Loop
+				
+				ld	(ix+SND.DelayCnt),a	; Nincs loop. A vezérlo byte ilyenkor azt jelenti, hogy hány IT ciklusig fog szólni a hang. Tehát betesszök a DelayCnt-be
+				
+				inc	hl			; Növeljük a pounter. A következo 2 byte a Hangero+Pitch lesz
+				
+				ld	a,(hl)			; Pitch alsó 8 bit
+				inc	hl
+				out	(4),a
+				
+				ld	a,(hl)			; Az utolsó byte felso 4 bitje a hangero, az alsó 4 pedig a Pitch felso 4 bitje
+				inc	hl
+				
+				ld	d,a			; 'D' = 'A' = alsó 4 biten a Pitch felso 4 bitje, a felso 4 biten pedig a hangero
+				
+				srl	a			; A hangero dekódolása. 2-vel jobbra toljuk a vezérlo byte értékét
+				srl	a
+				and	$3c			; Majd vesszük a7 5-4-3-2-es biteket. Ez lesz a hangero bithelyes értéke
+				ld	e,a			; ármenetileg 'E'-be rakjuk
+				ld	(qActTvcMixVol),a
+				
+				ld	a,($B13)		; 6-os port tükör
+				and	$c3			; 'A' = port 6 maszkja (Zéró hangero!)
+				or	e			; Ehhez hozzá másoljuk a hangero biteket
+				;out	(6),a			; Majd kiadjuk a hangerot
+				call	SendVolToPort
+				
+				ld	a,d			; 'A'-ba vissza az eredeit adat érték
+				and	15			; most csak az alsó 4 bitre van szükség, mert ez lesz a Pitch felso 4 bitje
+				or	$10			; Beállítjuk még hozzá a hanggenerátor engedélyezését
+				ld	e,a			; átmenetileg 'E'-be tesszük a bithelyes adatot
+				
+				ld	a,($B12)
+				and	$f0			; 'A' = az 5-ös port maszk-ja
+				or	e			; Hozzá tesszük a Pitch biteket
+				out	(5),a			; és kiírjuk a portra. Így a hang minden eleme be van állítva
+				
+				ld	(ix+SND.SndPtr.l),l	; Most már csak a hangsor pointer-t kell vissza írni a struktúrába
+				ld	(ix+SND.SndPtr.h),h
+				jr	@SkipSound
+	@Loop			
+				and	$7f			; Loop-olt hangot a 7. bit jelzi. Most ezt eltávolítjuk a vezérlo byte értékébol
+				ld	e,a			; 'DE' = 'A' = vezérlo byte, ami most azt mutatja mennyit kell kivonni a pounterbol, hogy oda ugorjunk, ahonnan újrta kell játszani
+				ld	d,0
+				or	a
+				sbc	hl,de			; Kivonjuk a pointer-bol a vissza tolás értékét
+				jr	@LoopEntry		; és visszalépünk a feldolgozés elejére
+	@TiltSound		
+				res	7,(ix+SND.Flag)		; A hangeffect tiltása
+	@SkipSound		
+				bit	7,(ix+SND.Flag)		; 'C'-ben számoljuk, hogy hány effekt aktív
+				jr	z,@NotCountActiveSnd
+				inc	c
+	@NotCountActiveSnd	
+				ld	de,sizeof(SND)		; Léptetjük a tömb pointert a következo hangeffekt-re
+				add	ix,de
+				djnz	@Inner
+				
+				ld	a,c			; 'C' tartalmazza az aktív hangeffektek számát
+				or	a			; ha ez 0, akkor akkor nincs kiadva egy hang sem
+				ld	a,(MP_Flag)
+				ret	nz
+				
+				res	2,a
+				ld	(MP_Flag),a		; Nincs hangeffekt.. Újra aktív a mixer
+				
+				; Nincs kiadva egy aktív hangeffekt sem
+				and	129			; Ha szól a zene, akkor nincs hangerő tiltás
+				cp	129
+				ret	z
+				
+				; Hangerő tiltása, mert nem szól a zene
+
+				ld	a,($B13)		; 6-os port tükör
+				and	$c3			; 'A' = port 6 maszkja (Zéró hangero!)
+				ld	(qActTvcMixVol),a
+				;out	(6),a
+				;ret
+				jp	SendVolToPort
+;*	@MusicMixerTilt		
+;*				;set	2,a			; Zene lejátszóban tiltjuk a mixert
+;*				ld	(MP_Flag),a
+;*				ret
+				endp
+		;}
+				
+		;{	SetSoundEffectPointer
+		;	Input:
+		;		'IX' = a hangeffekt SoundArray címe
+		;		'HL' = a hangsor címe
+	SetSoundEffectPointer	
+				di
+				ld	(ix+SND.SndPtr.l),l	; A hangsor pointer-t beírjuk a struktúrába
+				ld	(ix+SND.SndPtr.h),h
+				ei
+				ret
+		;}
+				
+		;{	StartSoundEffectSync, StartSoundEffect				
+		#ifdef	SMALL_C
+	qDbStartSoundEffectSync	
+				pop	bc
+				pop	hl			; 'HL' = a lejátszandó hangsor címe
+				pop	de			; 'DE' = a hangelem tömb indexe
+				push	de
+				push	hl
+				push	bc
+		#endif
+				
+		#ifdef	FAST_C
+			#ifdef	REG_CALL
+    qDbStartSoundEffectSync    
+				;ld    de,(@tInd)   ; tInd is already in 'DE'
+			#else
+	@tInd			dw	0
+	qDbStartSoundEffectSync	
+				ld	de,(@tInd)
+			#endif
+		#endif
+				
+				call	@InitPointer
+				
+				bit	7,(ix+SND.Flag)		; Ellenorizzük aktív-e a hang
+				ret	nz
+				
+		;	Input:
+		;		'IX' = a hangeffekt SoundArray címe
+		;		'HL' = a hangsor címe
+	@StartSoundEffect	
+				call	SetSoundEffectPointer
+				set	7,(ix+SND.Flag)		; és engedélyezzük a hang léptetést
+				ret
+	@InitPointer		
+				ex	de,hl
+				add	hl,hl			; Az SND elem mérete 4 byte. 'HL' = 'HL' * sizeof(SND)
+				add	hl,hl
+				ex	de,hl
+				
+				ld	ix,(SoundArray)
+				add	ix,de
+				ret
+
+		#ifdef	SMALL_C
+	qDbStartSoundEffect	
+				pop	bc
+				pop	hl			; 'HL' = a lejátszandó hangsor címe
+				pop	de			; 'DE' = a hangelem tömb indexe
+				push	de
+				push	hl
+				push	bc
+		#endif
+				
+		#ifdef	FAST_C
+			#ifdef	REG_CALL
+    qDbStartSoundEffect    
+				;ld		de,(@ttInd)  ; ttInd is already in 'DE'
+			#else
+	@ttInd			dw	0
+	qDbStartSoundEffect	
+				ld	de,(@ttInd)
+			#endif
+		#endif
+				
+				call	@InitPointer
+				jr	@StartSoundEffect
+				
+				endp
+		;}
+				
+		;{	DbStopSoundEffect			
+	qDbStopSoundEffect	
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl
+				push	hl
+				push	bc
+				#endif
+				
+				ld	bc,sizeof(SND)
+				add	hl,bc
+				ex	de,hl
+				
+				ld	ix,(SoundArray)
+				add	ix,de
+				res	7,(ix+SND.Flag)
+				ret
+		;}
+				
+		;{	TiltAllSoundEffects
+	qDbTiltAllSoundEffects	
+				ld	ix,(SoundArray)
+				ld	a,(SoundArrayCnt)
+				ld	b,a			; 'B' lesz a ciklus változó
+				ld	de,sizeof(SND)
+	@Inner			
+				res	7,(ix+SND.Flag)
+				add	ix,de
+				djnz	@Inner
+				ret
+				endp
+		;}
+				
+		;{	DbIsEffectPlaying	
+	qDbIsEffectPlaying	
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl
+				push	hl
+				push	bc
+				#endif
+				
+				add	hl,hl
+				add	hl,hl
+				ex	de,hl
+				ld	ix,(SoundArray)
+				add	ix,de
+				ld	hl,0
+				bit	7,(ix+SND.Flag)
+				ret	z
+				inc	l
+				ret
+		;}
+				
+				
+		;{	DbWaitForEffectEnd
+	qDbWaitForEffectEnd	
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl
+				push	hl
+				push	bc
+				#endif
+				
+				add	hl,hl
+				add	hl,hl
+				ex	de,hl
+				ld	ix,(SoundArray)
+				add	ix,de
+	@Inner			
+				bit	7,(ix+SND.Flag)
+				jr	nz,@Inner
+				ret
+				endp
+		;}
+;#end				
+				
+				
+;alnk: qDbGetJoyData
+;hun: Lekérdezi a 'joyIndex'-ben megadott joystick állapotát. Összességében 4db joystick-ot kezel, ha a géphez csatlakoztatva van a 4Joy kártya.||Fontos, hogy ha a 4Joy kártyát használni akarjuk, akkor a joystick adatok kiolvasása előtt
+;hun: inicializáljuk a hang rendszert. (lásd: DbInitSoundSystem(), ugyanis ez az eljárás hozza alap állapotba a hw-hez kapcsolódó munkaváltozókat.
+;hun: Az eljárás nem adja vissza a TVC másodlagos tűz gombjának állapotát!!|
+;hun: Visszakapott byte egyes bitjei jelzik a kiválasztott joystick állapotát:
+;eng: Queries the status of the joystick specified in 'joyIndex'. In total, it handles 4db joysticks if the 4Joy card is connected to the machine.||It is important to initialize the sound system before reading the
+;eng: joystick data (see DbInitSoundSystem(), as this procedure initializes the hw-related worker variables.
+;eng: Each bit of the byte returned indicates the status of the selected joystick:
+;rem:     0. bit:  [h:fel][e:up]
+;rem:     1. bit:  [h:le][e:down]
+;rem:     2. bit:  [h:bal][e:left]
+;rem:     3. bit:  [h:jobb][e:right]
+;rem:     4. bit:  [h:tűz][e:fire]
+;use: {char} result = DbGetJoyData(char joyIndex);
+;aut: Doberdo Brothers
+
+		;{	GetJoyData	
+		;	Input:
+		;		'A' a joystick indexe
+		;	Output:
+		;		'A' = az adott joystick állapota
+		;	b0: Up
+		;	b1: Down
+		;	b2: Left
+		;	b3: Right
+		;	b4: Fire
+				
+	qDbGetJoyData		
+				#ifdef	SMALL_C
+				pop	bc
+				pop	hl
+				push	hl
+				push	bc
+				
+				ld	a,l
+				#endif
+				
+				cp	2
+				jr	nc,@Card
+				
+				ld	l,a
+				ld	h,0
+				ld	bc,$b59
+				add	hl,bc
+				
+				ld	a,(hl)
+				or	a
+				jr	z,@Exit
+				
+				ld	l,a
+				srl	a
+				ld	b,a
+				and	3
+				ld	c,a
+				
+				srl	b
+				ld	a,b
+				rrca			;!!! srl	a
+				rrca			;!!! srl	a
+				and	4
+				or	c
+				ld	c,a
+				
+				ld	a,b
+				and	8
+				or	c
+				ld	c,a
+				
+				ld	a,l
+				sla	a
+				and	$10
+				or	c
+				jr	@Exit
+				
+	@Card			
+				ld	l,a
+				ld	a,(SndCardBaseAddr)
+				or	a
+				jr	z,@Exit
+				
+				add	a,l
+				ld	c,a
+				
+				in	a,(c)
+				cpl
+				and	$1f
+	@Exit			
+				ld	h,0
+				ld	l,a
+				ret
+				endp
+		;}
+;#end				
