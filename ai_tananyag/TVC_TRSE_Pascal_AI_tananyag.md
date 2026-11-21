@@ -24,6 +24,8 @@
 | **[GE.tru]** | `TRSE/GE.tru` (BerySoft, 2023–2026, v. 2026-08-18) | A Game Engine unit **jelenlegi** változata (a [GE] leírás v0.1-nél jóval többet tud). |
 | **[256K]** | `TRSE/TVC256K.tru` (2026.09.03, firmware v0.22) | A „TVC256k++” bővítőkártya unitja. |
 | **[MUSIC]** | `TRSE/music.tru` (Fast&Force – Szalontai Béla, 2024) | 3 csatornás zenelejátszó. |
+| **[TUD]** | `TRSE/TRSE_TVC_Tudastar.md` | A repó tulajdonosának tapasztalati tudástára TRSE-ről és a TVC-ről (6.9 fejezet). |
+| **[BUG]** | `TRSE/TRSE_Forditasi_Hibak_es_Buktatok.md` | Fordítóhibák, rosszul generált assembly, parser-korlátok és javítási minták (6.9 fejezet). |
 | **[BIT]** | `TRSE/TRSE bitwise operations.txt` | A bitműveletek leírása. |
 | **[PITCH]** | `TRSE/TVC sound hangmagasság értékek.txt` | Hangnév → PITCH táblázat. |
 
@@ -246,7 +248,7 @@ end;
 | VAGY | `\|` | `x := x \| $80;` |
 | KIZÁRÓ VAGY | **`xor`** (szóként) | `c := a xor b;` |
 | balra tolás | **`shl`** | `(Slot + 1) shl 4`; `lByte \| (hByte shl 8)` [256K] |
-| jobbra tolás | – | a források `shr`-t nem említenek; a 6502-es `RightBitShift`/`LeftBitShift` metódusok nem Z80-asak |
+| jobbra tolás | `shr` | a [TUD] szerint `x shr 2`; a [BIT]/unitok nem mutatják; a 6502-es `RightBitShift`/`LeftBitShift` metódusok nem Z80-asak |
 | bit lekérdezés/váltás | – | `GetBit`, `ToggleBit` csak 6502/6809 |
 
 - A [RGC] a XOR-t `^`-ként írja (`x := x ^ $FF;`), a [BIT] és a unitok viszont **`xor`** szót használnak – a TRSE-ben a `^` a mutató-típus (`^byte`) jele; **bitmuvelethez a `xor` szót használd** (⚠ lásd 8.).
@@ -525,6 +527,56 @@ Frekvencia: `f = 195312,5 / (4096 − PITCH)`; 4095 = csend. (A [BASIC] hangtáb
 
 ---
 
+### 6.9 Tapasztalati tudástár és ismert fordítóhibák [TUD][BUG] (`TRSE/TRSE_TVC_Tudastar.md`, `TRSE/TRSE_Forditasi_Hibak_es_Buktatok.md`)
+
+Ezt a két dokumentumot a repó tulajdonosa a saját TVC-s TRSE-projektjei (Super Mario, TVC256k, 2dfx, Game Engine, Shikaku, Quoridor, zenelejátszó, demók) tapasztalataiból írta; **a fordítóra vonatkozó állítások a generált Z80 assembly vizsgálatán alapulnak**. Az alábbiak a 2. fejezet nyelvleírását **kiegészítik** (nem szűkítik); ahol eltérnek a nyilvános forrásoktól, a 8. fejezet táblázata jelzi.
+
+**A) Nyelvi szabályok a tapasztalatok szerint**
+
+- **Függvény/eljárás:** a `return` és az `exit;` **nem kulcsszó** (fordítási vagy „ismeretlen változó” hiba). A visszatérési érték a függvény nevéhez rendelt érték, **egyszer**; korai kilépés helyett helyi `res` változó, amit a végén kap meg a függvénynév: `res := false; if (x < 10) then begin res := true; end; IsValid := res;`. Visszatérési típus: `byte`, `integer`, `boolean`. Az eljárás nem ad vissza értéket.
+- **Nincs `var` paraméter** (`procedure P(var px : integer)` hibás). Megoldás: globális segédváltozó, függvény-visszatérés vagy `pointer`.
+- **Modulo:** nincs `%`; `mod(a, b)` függvény, vagy `t := ertek / 10; e := ertek - t * 10;`. Osztás: `/` vagy `div`.
+- **Bitműveletek:** `&` (AND), `|` (OR), `^` (XOR), `shr` (jobbra), `shl` (balra); logikai: `and`, `or`, `not`. ⚠ A [BIT] és a unitok XOR-ra a `xor` szót használják (8. fejezet, 2. sor) – a két írásmód közül a [BIT]/unit-forma a unitokban igazolt.
+- **Feltételek:** a teljes kifejezés külső zárójelben (`while (feltétel) do`, `if (feltétel) then`); összetett feltételnél minden relációs tag külön zárójelben, **az `and`/`or` láncot párosával kell zárójelezni**: `if (((A) and (B)) and (C)) then`; hibás: `if (A and B and C) then`. A `not` figyelmeztetést ad (*NOT used within conditionals will apply to the individual expressions*), ezért logikai változónál `(x = false)`, egyébként `<>` használandó.
+- **Billentyűre várás:** `while (true) do begin GE::GetKeyboard(); if ((GE::Pressed(GE::KEY_SPACE) = true) or (GE::Pressed(GE::KEY_RET) = true)) then begin break; end; end;`. Gombnyomás kezelésekor a **felengedést meg kell várni** (`while (GE::Pressed(GE::KEY_F)) do GE::GetKeyboard();`), különben az akció percenként többszázszor lefut.
+- **Típusok:** csak előjel nélküli egészek (`byte` 0..255, `integer` 0..65535), nincs negatív/tört szám; a kivonás alulcsordul (`7 - 8 = 255` byte-nál, `65535` integernél). Különbség/távolság: `if (a > b) then d := a - b else d := b - a;`. Törtek: fixpontos aritmetika (érték·256 vagy ·100) vagy inline asm.
+- **Tömb:** `array[méret] of típus`, 0-tól; **kezdőérték-listánál a méretet el kell hagyni**: `palya : array[] of byte = (1,2,3);` (`array[16] of byte = (…)` hibás).
+- **String-konstans zárójelben:** `TxtTitle : string = ("SUPER MARIO");` (zárójel nélkül a parser összeomlik: *Fatal error during parsing*). Bájtkódokat tartalmazó (pl. ékezetes) szöveg **nem adható közvetlen paraméterként** (`DrawText(x,y,c,"a",128,"b")` – a vesszőket paraméterhatárnak veszi, „Requires 4 parameters, not 8”): deklaráld a `var` részben, és `#str`-ként add át: `strMenu1 : string = ("1. EMBER vs EMBER (2 J", 128, "t", 129, "kos)"); … DrawTextPix(40, 95, 3, #strMenu1);`.
+- **`case`:** az `else` ág hibát ad (*Expected LPAREN but found ELSE*) – `if / else if / else`-t érdemes használni.
+- **Struktúratömb:** `enemies[i].x := 10;` a fordítót összeomlasztja – párhuzamos tömbök: `enemy_x : array[10] of byte;`. A `pointer` közvetlen indexelése (`p[i]`) a [BUG] szerint nem fordul helyesen; mutatóléptetés vagy `ld a,(hl)` ajánlott (a [TUD] viszont `p := $8000; val := p[0];`-t mutat – ⚠ lásd 8. fejezet).
+- **`for` / `fori`:** a `for` végértéke **nincs benne** (`for i := 0 to 8` → 0..7, a generált kód `inc` után `cp 8 / jr nz`), a `fori` inkluzív (`fori i := 0 to 8` → 0..8). Opcionális: `step`, `unroll`, `break`. 9×9-es tábla bejárása `for r := 0 to 8`-cal kihagyja a 8. sort/oszlopot; a 64 oszlop `for col := 0 to 63` a 63. oszlopot nem rajzolja ki.
+
+**B) Inline assembly és a fordító működése**
+
+- `Asm(" … ");`. Eljárás-paraméter: `localVariable_<Eljárás>_<Paraméter>` (pl. `ld a,(localVariable_DrawTextPix_text_color)`); unit-változó: `<Unit>_<Változó>` (pl. `ld a,(TVCGraph4_Y)`).
+- **Z80-regiszternevet ne adj változónak/paraméternek** (`a b c d e h l af bc de hl sp ix iy`): a TRSE csendben átnevezi (`localVariable_Eljárás_varPrefixed_bc`), így a kézi `localVariable_Eljárás_bc` hivatkozás *Symbol undefined* hibát ad. Használj beszélő neveket (`blockCol`, `targetPtr`).
+- **Paraméter elérése asmből csak `global` paraméterrel megy:** `procedure DrawTextRaw(global textPtr : pointer);` – nélküle a paraméter a veremre kerül, és az asm-ből hivatkozott cím `$0000` lesz.
+- **`IX`/`IY`:** a helyi változós eljárások az `IX`-et (néha `IY`-t) keretmutatóként használják; ha az inline asm vagy egy megszakításrutin módosítja, **mentsd/állítsd vissza** (`push ix / push iy … pop iy / pop ix`), különben az eljárásból visszatérve a helyi változók helyett `$0000`-t olvassa a program.
+- **Az OrgAsm blokkban az operandus nem lehet kifejezés:** `ld bc, 8 * 64`, `ld hl, $8000 + 128` ❌; előre kiszámolt literál: `ld bc, 512`, `ld hl, $8080` ✅.
+- **Az optimalizáló nem látja az `Asm`-ben lévő hívásokat:** az a Pascal-eljárás, amit csak inline asm-ből hívsz (`call _CalcRowAddr`), „halott kódnak” számít és kimarad a binárisból. Megoldás: dummy hívás a főprogram elején (`if (false) then _CalcRowAddr();`) vagy a segédeljárás teljes asm-ben. Az **üres várakozó ciklusokat** (`for i := 0 to 1000 do;`) kitörli – használj hardveres időzítőt (`$0B1D`) vagy `djnz` ciklust.
+
+**C) Ismert kódgenerálási hibák (a TRSE hibaüzenet nélkül hibás gépi kódot készít) [BUG]**
+
+1. **Regiszter-felülírás összetett feltételnél:** `if (mario_y < enemy0_y + enemy0_h - 2) then` – a bal oldal a `B`-be kerül, majd a jobb oldal kiértékelése felülírja a `B`-t; a feltétel szinte mindig igaz. Javítás: a jobb oldalt előre számold ki segédváltozóba (`enemy_bottom := enemy0_y + enemy0_h - 2; if (mario_y < enemy_bottom) …`) vagy írd asm-ben.
+2. **Szorzás bal oldala nullázódik összetett címszámításnál:** `bump_src := $C000 + ((chk_tid - 1) * 64) + (wcol & 3);` – a generált kód `ld hl,0 / call mul_16x8`, így a szorzat 0. Javítás: kézi eltolás asm-ben (·64 = 6× `add hl,hl`).
+3. **Konstans kivonás helyett összeadás** (`add/adc` `sub/sbc` helyett) számlálóknál, pl. fájl-/zenevég vizsgálatánál; ilyenkor a hátralévő méret sosem fogy el. Javítás: közvetlen hardveres bájtszámláló vagy kézi 16 bites kivonás (`or a / sbc hl,de`).
+4. **`peek(cím, lap)` Z80-on nem generál memóriaolvasást** (C64-specifikus), a célváltozó a regiszterben maradt értéket kapja. Javítás: `pointer` (`p := $8000; val := p[0];`) vagy inline asm (`ld a,($0B59) / ld (joy_val),a`).
+5. **`GE::Sprite.Init` – `GE_Size` hiba:** a `Size := Width * Height` elveszett; a `GE.tru` kézi javítást tartalmaz (`ld (GE_Size),HL`).
+
+**D) TVC-specifikus megjegyzések a tudástárból [TUD]**
+
+- **Memória:** alapállapot (`$70`): LAP0 ROM, LAP1 rendszermemória, LAP2 felhasználói RAM/VRAM-hely, LAP3 felhasználói RAM/háttérképernyő. VRAM be: port `$02` = `$50` (VRAM a `$8000..$BBFF` tartományban, 15 360 bájt), ki: `$70`. (Részletek: [ASM] 2. és 4. fejezet.)
+- **G4 (256×240):** 64 bájt/rasztersor; a 8×10 pixeles karakter **2 bájt széles** a VRAM-ban, soronként max. 32 karakter. **Túlcsordulás:** ha `X + hossz*8 > 256`, a szöveg a következő rasztersor bal szélére tér vissza; a szöveg hossza ≤ (256 − X) / 8 (pl. X = 174 → max. 10 karakter).
+- **G4 pixelbitek egy bájtban:** 0. pixel b7+b3, 1. pixel b6+b2, 2. pixel b5+b1, 3. pixel b4+b0. Színmaszk-tábla (4 pixel × 4 szín): `col_tab : array[16] of byte = (0,0,0,0, 128,64,32,16, 8,4,2,1, 136,68,34,17);`.
+- **TVCGraph4:** `HLineDirect(X1, Y, X2, Color)` (az `Y` a 2., az `X2` a 3. paraméter), `VLineDirect(X, Y1, Y2, Color)`; a középső bájtok ciklikus kiírása előtt a maszkot `ld E,A`-val be kell tölteni, különben szaggatott vonal / lyukas körkitöltés lesz. Villogásmentes mozgatás: teljes újrarajzolás helyett csak a régi pozíciót töröld és az újat rajzold.
+- **Paletta (kódok):** `$00` fekete, `$01` sötétkék, `$04` sötétpiros, `$05` sötétmagenta, `$10` sötétzöld, `$11` sötétcián, `$14` sötétsárga, `$15` szürke, `$41` kék, `$44` piros, `$45` magenta, `$50` zöld, `$51` cián, `$54` sárga, `$55` fehér (nevek: `PALETTE_*`, a unitonkénti írásmódhoz lásd a 8. fejezet 5. sorát).
+- **Hang:** `GE::Volume(8); GE::Sound(3909); TVC::Delay(1); GE::SoundOff();`; PITCH-példák: C1 1110, G1 2103, C2 2603, G2 3099, C3 3349, E3 3503, G3 3598, C4 3723, E4 3800, G4 3847, A4 3874, C5 3909, E5 3948, G5 3971, A5 3985, C6 4003, E6 4022, G6 4034.
+- **Digitális hang (`GE`):** `GE::DigiSoundOn(GE::DIGI_FREQ_4_KHZ, GE::DIGI_TYPE_1x4BIT);` indításkor; `sfx : incbin("lepes.bin");` majd `GE::PlayDigiSound(#sfx);`. **A hang-IT 4000 Hz** (50 Hz helyett), ezért a `TVC::Delay` 80-szor gyorsabb – képkockaváráshoz `GE::WaitForDigiSoundSync()` kell (`for i := 0 to frames do GE::WaitForDigiSoundSync();`); a lejátszás végét `GE::IsDigiSoundPlaying()` mutatja.
+- **Nagy hangminta az U2-ben:** `sfx_win : incbin("win.bin", $8000);`, lejátszás előtt `GE::SetMemory(GE::MEM_DEFAULT)` (U2 a `$8000`-on). **Buktató:** a lejárt hang után az árnyék-`HL'` a `$8000..$BFFF` tartomány végére mutat; ha a VRAM-ot visszalapozod, a 4 kHz-es IT a képpontbájtokat kezdi kiküldeni a `$06` portra, és a kép G2 módra ugrik. **Megoldás a visszalapozás előtt:** `di / exx / ld hl, GE_NoDigiSoundIsPlaying / exx / ei`, majd `GE::SetMemory(GE::MEM_48K_VID)`, végül G4 mód: `ld a,1 / out ($06),a`.
+- **Teljes képernyős kép az U3-ban:** `img : incbin("focim.bin", $C000);` (256×240 G4 = 15 360 bájt); `GE::SetMemory(GE::MEM_48K_VID)` (`$90`) mellett a VRAM a `$8000`-on, az U3 a `$C000`-en. Mozaikos megjelenítés: 16 × 15 = 240 darab 16×16-os blokk, két hullámban (páros, majd páratlan sakktábla-mezők); törlés fordított sorrendben.
+- **Magyar ékezetek a `font1280.bin`-ben (8×10):** Á 128, É 129, Í 130, Ó 131, Ö 132, Ő 133, Ú 134, Ü 135, Ű 136; á 144, é 145, í 146, ó 147, ö 148, ő 149, ú 150, ü 151, ű 152.
+- **Bevitel:** TVC-s játékban a fő gomb a `KEY_SPACE` és a `JOY1_FIRE` (az `ENTER` kerülendő); mozgás `KEY_W/S/A/D` vagy `JOY1_UP/DOWN/LEFT/RIGHT`; a nem csatlakoztatott botkormány (pl. 2.) lebegő vonalai hamis jelet adhatnak. Billentyűkonstansok: `KEY_A..KEY_Z`, `KEY_0..KEY_9`, `KEY_SPACE`, `KEY_RET`, `KEY_ESC`, `KEY_CTRL`, `KEY_SHIFT`, `KEY_LOCK`, `KEY_ALT`. **Időzítő:** `$0B1D` (16 bites, ~20,096 ms-onként nő).
+
 ## 7. Mintaprogram (a dokumentált hívásokból összeállítva – **nem futtattam, levezetés**)
 
 ```
@@ -560,7 +612,7 @@ A `@use` sor a unit tényleges elérési útjától függ (a fájlok nem adják 
 | # | Téma | Állítások | Javaslat |
 |---|---|---|---|
 | 1 | **`integer` előjele** | [RGC]: „16-bit signed”; [LS], [RB]: előjel nélküli | **Előjel nélküli (0–65535); a TRSE-ben csak pozitív egész számok vannak** (felhasználói megerősítés). Az `x := -1` jellegű [RGC] példák (és a unitok `< 0` vizsgálatai) emiatt hatástalanok |
-| 2 | **XOR jele** | [RGC]: `^`; [BIT] és a unitok: **`xor`** szó | `xor` |
+| 2 | **XOR jele** | [RGC] és [TUD]: `^`; [BIT] és a unitok: **`xor`** szó | a unitokban és a [BIT]-ben `xor` szerepel (igazolt); a `^` a [TUD]/[RGC] szerint is használható – ha az egyik nem fordul, próbáld a másikat |
 | 3 | **A [BIT] példa kezdőértéke** | `b : byte = $10101010;` (hex), a megjegyzések viszont `%10101010`-et feltételeznek | a bináris `%10101010` a helyes |
 | 4 | **Értékadás a [GE] v0.1 példáiban** | `PlayerSprite.X = …` (`=`) | `:=` (a [GE.tru] példái is `:=`-t írnak) |
 | 5 | **Paletta-konstansok neve** | a TVC.tru-ban `PALETTE_DARK_BLUE`, `PALETTE_DARK_CYAN` (aláhúzással); a GE.tru-ban és a [GE]-ben `PALETTE_DARKBLUE` | **unitonként más**: `TVC::PALETTE_DARK_CYAN`, `GE::PALETTE_DARKCYAN`; a `BORDER_*` mindkettőben aláhúzás nélkül |
@@ -571,12 +623,15 @@ A `@use` sor a unit tényleges elérési útjától függ (a fájlok nem adják 
 | 10 | **Változónév-ütközés hatókörök között** | [RB]: nem engedett | egyedi nevek |
 | 11 | **Hangnevek oktávjelölése** | a [PITCH] fájl A3 = 440 Hz (3652); a [TVC.tru] megjegyzése „octave 4, #A (466,16 Hz) = 3677” (a [PITCH]-ben ez A#3) | a táblázat értékei egyeznek, csak az oktáv-számozás tér el |
 | 12 | **`Joystick` két unitban** | `TVC::Joystick(Nr, KeyCode)` a ROM-mátrixot olvassa (a rendszer-IT kell), `GE::Joystick(Nr, JoyCode)` a `GetJoysticks` után működik, 3–4 = GameCard | `GE::Init` után a GE-s változat |
+| 13 | **`pointer` indexelése** | [TUD]: `p := $8000; val := p[0];` működik (a `peek` helyett); [BUG] 5.4: a `pointer` közvetlen indexelése nem fordul helyesen | a tömb/mutató-használat a 2.4 szerint; ha a `p[i]` hibás kódot ad, mutatóléptetés vagy asm |
+| 14 | **`return`/`exit`, `var` paraméter, `case … else`, `%`** | a [TUD]/[BUG] szerint nincs `return`/`exit`, `var` paraméter, `%`, és a `case … else` hibát ad; a nyilvános források ezt nem tárgyalják | `mod()`, függvénynév-értékadás, `if/else if` |
+| 15 | **Z80 kódgenerálási hibák** | a [BUG] öt hibát dokumentál (6.9/C) | a 6.9 fejezet szerint kerüld ki |
 
 ---
 
 ## 9. Mit NEM dokumentálnak a források (ezért ne feltételezz)
 
-- A **`shr`** (jobbra tolás) és a bitenkénti **NOT** jele – a források csak `&`, `|`, `xor`, `shl`-t mutatnak.
+- A bitenkénti **NOT** jele; a **`shr`**-t csak a [TUD] említi (a [BIT] és a unitok nem mutatják).
 - **`downto`**, **`repeat…until`**, **`goto`**, **`with`**, halmazok, valós számok, rekurzió – a források nem írnak róluk (a 2. fejezetben leírt utasításkészlet viszont teljes érvényű).
 - A Z80-os **kódgenerálás** részletei (integer szorzás/osztás módja, sebesség) az `A`/`HL` visszatérési konvenció kivételével.
 - A kód/adat **elhelyezése a memórialapokon**, a kimeneti fájlformátum és a TVC-s betöltés/indítás módja, a TVC **rendszer-define** neve.
@@ -600,3 +655,4 @@ A `@use` sor a unit tényleges elérési útjától függ (a fájlok nem adják 
 11. **`GE::Init` kikapcsolja a rendszer megszakításkezelőjét**: billentyű/botkormány `GE::GetKeyboard`/`GetJoysticks`-szal, fájlműveletekhez `EnableTVCITHandler`.
 12. **`FastDraw`** letiltja a megszakításokat (használja az `SP`-t).
 13. **Nem dokumentált dolgot ne találgass.**
+14. **Olvasd el a 6.9 fejezetet** (tapasztalati tudástár és ismert fordítóhibák): `global` paraméter az asm-hivatkozáshoz, nincs regiszternevű változó, `IX`/`IY` mentése, összetett feltételnél előre kiszámolt jobb oldal, `peek` helyett `pointer`, string-konstans zárójelben, `array[]` kezdőérték-listánál.

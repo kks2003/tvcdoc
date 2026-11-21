@@ -26,6 +26,7 @@
 | **[FLOPPY]** | `tvcvt-doskompfdiszk.md` – VT-DOS compatible floppy interface (FISH, DISKIO, MDD) |
 | **[UPM]** | `tvc_upm_oprendszer.md`, `upm.md` – UPM (CP/M 2.2 compatible) |
 | **[GE]** | `TVC Game Engine v0.1.md` – TRSE Pascal game engine (sprite format, memory use) |
+| **[MEMC]**, **[PORT]**, **[RST]** | `TVC-Memóriacímek.pdf` (system variables), `TVC_portok.pdf` (I/O ports), `TVC_RST$30_kódok.pdf` (RST 30H function codes) – tabular summaries; they agree with the corresponding parts of this material |
 | **[HBFSRC]** | `hbf/*.asm`, `hbf/RAM_terkep.txt`, `hbf/info.txt` – reverse-engineered source of the floppy interface ROM |
 | **[VTSRC]** | `vtdos/vtdos12.asm`, `vtdos/valtozok.txt` – reverse-engineered source of the VT-DOS 1.2 cartridge |
 | **[CAS]**, **[MON]** | the cassette handling and MONITOR chapters of [OS], [GK] |
@@ -327,6 +328,78 @@ BASIC 2.0 / 64k+ extras (in previously unused places; **do not use them if you w
 | `16AC..16FF` | | reserved for BASIC |
 
 > For the area `0100..06FF`/`0700..073F` [OS] writes 25×64 = 1600 bytes (`0100..073F`), [ROM-L] 24×64 = 1536 + free `0700..073F`. The use is the same in both: the ASCII copy of the editor, the 25th row (`0700..073F`) is unused.
+
+### 3.1.1 Variables of the video, keyboard and cassette blocks (detailed) [MEMC]
+
+The `TVC-Memóriacímek.pdf` (system-variable list) breaks the blocks above down byte by byte; what follows is taken from it. (The "real" coordinate: (0;0) = top left; the "logical" one: (0;0) = bottom left.)
+
+| Address (hex/dec) | Length | Meaning |
+|---|---|---|
+| `0B49H` (2889) | 2 | not used |
+| `0B4BH` (2891) | 1 | **MODE** – overwrite mode of the graphics point |
+| `0B4CH` (2892) | 1 | **STYLE** – line type |
+| `0B4DH` (2893) | 1 | **INK** – ink colour |
+| `0B4EH` (2894) | 1 | **PAPER** – paper colour |
+| `0B4FH` (2895) | 1 | **BORDER** – border colour; its value is **twice the palette colour** |
+| `0B50H` (2896) | 1 | character overwrite flag |
+| `0B51H` (2897) | 10 | **PICTURE** – the last value read of the keyboard matrix |
+| `0B5BH` (2907) | 10 | **OLDPICTURE** – the previous read of the matrix |
+| `0B65H` (2917) | 1 | **DELAY** – auto-repeat delay (×20 ms) |
+| `0B66H` (2918) | 1 | **LOCK** – `01` CAPS LOCK, `02` SHIFT LOCK, `08` ALT LOCK |
+| `0B67H` (2919) | 1 | **RATE** – auto-repeat interval (×20 ms) |
+| `0B68H` (2920) | 1 | **HOLD DIS** – whether the system can be suspended with CTRL+P (`FFH` no, `00` yes) |
+| `0B69H` (2921) | 2 | **BAUD** |
+| `0B6BH` (2923) | 1 | pointer for saving: `FFH` buffered, `00` unbuffered (BUFFER) |
+| `0B6CH` (2924) | 1 | constant `80H` (REMRED default) |
+| `0B6DH` (2925) | 1 | cleared by cassette OUT (PROTECT) |
+| `0B6EH` (2926) | 1 | **EOF** – end-of-file flag (`00` no, `FFH` end of file) |
+| `0B6FH` (2927) | 3 | **MUDDLE** – CRC initial value (the list gives 3 bytes; [OS] gives 2 – ⚠ see chapter 14) |
+| `0B72H` (2930) | 1 | not used |
+
+**Video control block (from `0B73H`):**
+
+| Address | Length | Meaning |
+|---|---|---|
+| `0B73H` (2931) | 1 | the graphics resolution (0, 1 or 2) |
+| `0B74H` (2932) | 1 | beam pointer: `FFH` = line drawing, `00` = point drawing |
+| `0B75H` (2933) | 1 | value derived from the coordinates and the resolution |
+| `0B76H` (2934) | 2 | screen address computed from the coordinates |
+| `0B78H` (2936) | 2 | real X coordinate (0;0 = top left) |
+| `0B7AH` (2938) | 2 | real Y coordinate (0;0 = top left) |
+| `0B7CH` (2940) | 2 | logical X coordinate (0;0 = bottom left) |
+| `0B7EH` (2942) | 2 | logical Y coordinate (0;0 = bottom left) |
+| `0B80H` (2944) | 2 | not used |
+| `0B82H` (2946) | 1 | ??? (the source itself marks it with question marks) |
+| `0B83H` (2947) | 1 | value derived from STYLE |
+| `0B84H` (2948) | 2 | address of the routine that changes X during line drawing |
+| `0B86H` (2950) | 2 | address of the routine that changes Y during line drawing |
+| `0B88H` (2952) | 2 | PAINT stores the value of SP here |
+| `0B8AH` (2954) | 1 | PAINT: the current screen byte value |
+| `0B8BH` (2955) | 8 | area for the PAINT variables |
+| `0B93H` (2963) | 1 | value derived from the paper colour and the resolution |
+| `0B94H` (2964) | 1 | value derived from the ink colour and the resolution |
+| `0B95H` (2965) | 80 | not used |
+
+**Keyboard control block (from `0BE5H`):**
+
+| Address | Length | Meaning |
+|---|---|---|
+| `0BE5H` (3045) | 1 | KEYBOARD STATUS: `00` no character to read, `FFH` there is one |
+| `0BE6H` (3046) | 1 | if `FFH`, the KEYBOARD IRQ and the operation of the system are suspended until a key is pressed |
+| `0BE7H` (3047) | 1 | `FFH` = cursor change disabled (cleared by the KEYBOARD IRQ) |
+| `0BE8H` (3048) | 1 | modifier-key flag: `00` none, `02` CTRL, `04` SHIFT, `08` ALT |
+| `0BE9H` (3049) | 1 | ASCII code of the last key pressed |
+| `0BEAH` (3050) | 1 | the KEYBOARD IRQ stores the DELAY value here |
+| `0BEBH` (3051) | 1 | the KEYBOARD IRQ stores the RATE value here |
+| `0BECH` (3052) | 2 | which byte of the matrix contains the pressed key |
+| `0BEEH` (3054) | 1 | which bit of the byte pointed to by `0BECH` is 1 |
+| `0BEFH` (3055) | 1 | note length for the SOUND IRQ |
+
+**Cassette handling (from `0BF0H`, 600 bytes):** `0BF0H` screen colour code during LOAD/SAVE · `0BF1H` VERIFY indicator · `0BF2H` storage of `PEEK(38H)` (the cassette handling disables interrupt handling) · `0BF3H` `FFH` = LOAD disabled (System error 230) · `0BF4H` the file name searched for LOAD (17 bytes) · `0C05H` the header read (name length + name + `00` + type byte + length (2 B) + auto-run pointer; 256 bytes) · `0D05H` number of bytes read from the tape (2 B) · `0D07H` next element of the header (LOAD, 2 B) · `0D09H` current file length (2 B) · `0D0BH` error code · `0D0CH` `FFH` = SAVE disabled (System error 230) · `0D0DH` number of 256-byte blocks loaded · `0D0EH` EOF (see `0B6EH`).
+
+**Further clarifications from the list:** `0B22H` = the same as `0B21H` · `0B23H` (30 bytes) the RST 30 handler · `0B41H` (8 bytes) the return routine of RST 38 (interrupt) · `0B1FH` **IRQ-STAT**: enabling of the IT sources after the OS IT service (`b0` cursor, `b1` SOUND, `b2..b5` CSTL0..3) · `0B10H` pointer for the interrupt (`[3210]`: the bit that is **0** executes that interrupt: b0 screen, b1 keyboard, b2 editor, b3 sound generator) · `0B14H` `FFH` = a sound is running · `0B15H` `FFH` = sound hold with SOUND · `0000H..0002H` not used · `0008H` RST 08 error generation (the error code from `(SP)`) · `0010H` RST 10 error generation if Z=0 (error code in `A`) · `0018H` RST 18 arithmetic routines · `001BH` OS-routine call in the form `LD (001FH),A / RST 30H / DEFB n` · `0020H` RST 20 not used (`RET`) · `0021H` **USRTAB**: table of the addresses of the EXT routines (7×2 bytes) · `002CH`/`002DH` SOUND stores VOLUME and DURATION here · `0700H..073FH` (64 bytes) unused on 32k/64k machines; on a 64k+ machine BASIC and I/O routines may use it · `0740H..0AFFH` store of the redefinable characters (96×10 = 960 bytes) · `0B00H`/`0B08H` INPUT/OUTPUT TABLE (OS assignment tables).
+
+⚠ The list gives the `0100H` ASCII screen as "24×64 = 1600 bytes" (24×64 is really 1536); see row 11 of chapter 14. The text of RST 38 there: `PUSH AF / LD A,70H / OUT (02H),A / JP C412H` (the ROM address `C412H` is version-dependent – use the RAM entry).
 
 ### 3.2 The RSTs in practice
 
@@ -1222,7 +1295,7 @@ Parameter: `E`/`DE`; result: `A = L`, `B = H` (UPM compatibility). IX, IY and th
 
 ### 13.6 MDD (MOPS Disk Device) – disk from the original OS (RST 30H) side
 
-It can be called exactly like the cassette (`D1H, 51H, D2H, 52H, D3H, 53H, D4H/54H, D5H`; the function number: 1 character, 2 block, 3 open/create, 4 close, 5 verify, 6 file pointer from the start of the file, 7 from the current position, 8 from the end, 9 define the CLI buffer, 10 execute a CLI command, 11 FISH function). `DE` points to a drive/path/file-name string (missing extension → `.CAS`; when reading, a missing name = `START`); at a time 1 reader + 1 writer or 1 writer/reader channel; file pointer: 32-bit `BCDE`; block transfer ~20 kB/s. The FISH call: `DE` → FPB (IX, HL, DE, BC save block), `C` = FISH code. [FLOPPY 5.2]
+It can be called exactly like the cassette (`D1H, 51H, D2H, 52H, D3H, 53H, D4H/54H, D5H`; the function number: 1 character, 2 block, 3 open/create, 4 close, 5 verify, 6 file pointer from the start of the file, 7 from the current position, 8 from the end, 9 define the CLI buffer, 10 execute a CLI command, 11 FISH function). **RST 30H codes** [RST]: `D6H` set the file pointer relative to the start of the file (`BCDE` = offset → `BCDE` = current pointer, `A` = error code; a call with `BCDE=0` returns the current value), `D7H` relative to the current position, `D8H` relative to the end of the file (`BCDE=0` → the file size), `D9H` define the CLI buffer (`DE` = start of the buffer, `BC` = its size; mandatory once before CLI commands), `DAH` execute a CLI command (`DE` = command line: length byte + text; `C` = I/O selection: 0 screen, 1 buffer, 2 printer; output `BC` = number of characters in the buffer, `A` = error code), `DBH` FISH function (`DE` = FPB, `C` = FISH code; output `A` = error code, `DE` unchanged, the FPB is updated). `DE` points to a drive/path/file-name string (missing extension → `.CAS`; when reading, a missing name = `START`); at a time 1 reader + 1 writer or 1 writer/reader channel; file pointer: 32-bit `BCDE`; block transfer ~20 kB/s. The FISH call: `DE` → FPB (IX, HL, DE, BC save block), `C` = FISH code. [FLOPPY 5.2]
 
 ### 13.7 The RAM map of VT-DOS and the floppy ROM (from the reverse-engineered source)
 

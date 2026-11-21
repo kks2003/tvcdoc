@@ -24,6 +24,8 @@
 | **[GE.tru]** | `TRSE/GE.tru` (BerySoft, 2023–2026, v. 2026-08-18) | The **current** version of the Game Engine unit (it does far more than the [GE] v0.1 description). |
 | **[256K]** | `TRSE/TVC256K.tru` (2026.09.03, firmware v0.22) | Unit of the "TVC256k++" expansion card. |
 | **[MUSIC]** | `TRSE/music.tru` (Fast&Force – Béla Szalontai, 2024) | 3-channel music player. |
+| **[TUD]** | `TRSE/TRSE_TVC_Tudastar.md` | Experience knowledge base of the repository owner about TRSE and the TVC (chapter 6.9). |
+| **[BUG]** | `TRSE/TRSE_Forditasi_Hibak_es_Buktatok.md` | Compiler bugs, wrongly generated assembly, parser limitations and workaround patterns (chapter 6.9). |
 | **[BIT]** | `TRSE/TRSE bitwise operations.txt` | Description of the bitwise operations. |
 | **[PITCH]** | `TRSE/TVC sound hangmagasság értékek.txt` | Note name → PITCH table. |
 
@@ -246,7 +248,7 @@ end;
 | OR | `\|` | `x := x \| $80;` |
 | XOR | **`xor`** (as a word) | `c := a xor b;` |
 | shift left | **`shl`** | `(Slot + 1) shl 4`; `lByte \| (hByte shl 8)` [256K] |
-| shift right | – | the sources do not mention `shr`; the 6502 methods `RightBitShift`/`LeftBitShift` are not Z80 methods |
+| shift right | `shr` | per [TUD] `x shr 2`; [BIT]/the units do not show it; the 6502 methods `RightBitShift`/`LeftBitShift` are not Z80 methods |
 | bit test/toggle | – | `GetBit`, `ToggleBit` only on 6502/6809 |
 
 - [RGC] writes XOR as `^` (`x := x ^ $FF;`), while [BIT] and the units use the word **`xor`** – in TRSE `^` is the sign of the pointer type (`^byte`); **use the word `xor` for the bit operation** (⚠ see 8.).
@@ -525,6 +527,56 @@ Frequency: `f = 195312.5 / (4096 − PITCH)`; 4095 = silence. (In the [BASIC] so
 
 ---
 
+### 6.9 Experience knowledge base and known compiler bugs [TUD][BUG] (`TRSE/TRSE_TVC_Tudastar.md`, `TRSE/TRSE_Forditasi_Hibak_es_Buktatok.md`)
+
+These two documents were written by the repository owner from the experience of their own TVC TRSE projects (Super Mario, TVC256k, 2dfx, Game Engine, Shikaku, Quoridor, music player, demos); **the statements about the compiler are based on inspecting the generated Z80 assembly**. What follows **supplements** (does not narrow) the language description of chapter 2; where it differs from the public sources, the table in chapter 8 marks it.
+
+**A) Language rules according to experience**
+
+- **Function/procedure:** `return` and `exit;` are **not keywords** (compile error or "unknown variable" error). The return value is the value assigned to the function name, **once**; instead of an early exit use a local `res` variable that gets assigned to the function name at the end: `res := false; if (x < 10) then begin res := true; end; IsValid := res;`. Return types: `byte`, `integer`, `boolean`. A procedure returns no value.
+- **No `var` parameters** (`procedure P(var px : integer)` is wrong). Workaround: a global helper variable, function return or `pointer`.
+- **Modulo:** there is no `%`; use the `mod(a, b)` function, or `t := value / 10; e := value - t * 10;`. Division: `/` or `div`.
+- **Bitwise operations:** `&` (AND), `|` (OR), `^` (XOR), `shr` (right), `shl` (left); logical: `and`, `or`, `not`. ⚠ [BIT] and the units use the word `xor` for XOR (chapter 8, row 2) – of the two spellings, the [BIT]/unit form is the one proven in the units.
+- **Conditions:** the whole expression in outer parentheses (`while (condition) do`, `if (condition) then`); in a compound condition every relational term in its own parentheses, and **`and`/`or` chains must be parenthesised in pairs**: `if (((A) and (B)) and (C)) then`; wrong: `if (A and B and C) then`. `not` produces a warning (*NOT used within conditionals will apply to the individual expressions*), so for a boolean variable use `(x = false)`, otherwise `<>`.
+- **Waiting for a key:** `while (true) do begin GE::GetKeyboard(); if ((GE::Pressed(GE::KEY_SPACE) = true) or (GE::Pressed(GE::KEY_RET) = true)) then begin break; end; end;`. When handling a key press you **must wait for the release** (`while (GE::Pressed(GE::KEY_F)) do GE::GetKeyboard();`), otherwise the action runs hundreds of times a second.
+- **Types:** only unsigned integers (`byte` 0..255, `integer` 0..65535), no negative/fractional numbers; subtraction underflows (`7 - 8 = 255` for byte, `65535` for integer). Difference/distance: `if (a > b) then d := a - b else d := b - a;`. Fractions: fixed-point arithmetic (value·256 or ·100) or inline asm.
+- **Array:** `array[size] of type`, from 0; **with an initial-value list the size must be omitted**: `palya : array[] of byte = (1,2,3);` (`array[16] of byte = (…)` is wrong).
+- **String constant in parentheses:** `TxtTitle : string = ("SUPER MARIO");` (without parentheses the parser crashes: *Fatal error during parsing*). Text containing byte codes (e.g. accented letters) **cannot be given directly as a parameter** (`DrawText(x,y,c,"a",128,"b")` – the commas are taken as parameter boundaries, "Requires 4 parameters, not 8"): declare it in the `var` part and pass it as `#str`: `strMenu1 : string = ("1. EMBER vs EMBER (2 J", 128, "t", 129, "kos)"); … DrawTextPix(40, 95, 3, #strMenu1);`.
+- **`case`:** the `else` branch gives an error (*Expected LPAREN but found ELSE*) – it is advisable to use `if / else if / else`.
+- **Array of structures:** `enemies[i].x := 10;` crashes the compiler – use parallel arrays: `enemy_x : array[10] of byte;`. Direct indexing of a `pointer` (`p[i]`) does not compile correctly according to [BUG]; pointer stepping or `ld a,(hl)` is recommended (the [TUD] however shows `p := $8000; val := p[0];` – ⚠ see chapter 8).
+- **`for` / `fori`:** the end value of `for` is **not included** (`for i := 0 to 8` → 0..7, the generated code is `inc` then `cp 8 / jr nz`), `fori` is inclusive (`fori i := 0 to 8` → 0..8). Optional: `step`, `unroll`, `break`. Walking a 9×9 board with `for r := 0 to 8` skips the 8th row/column; with 64 columns `for col := 0 to 63` does not draw column 63.
+
+**B) Inline assembly and how the compiler works**
+
+- `Asm(" … ");`. Procedure parameter: `localVariable_<Procedure>_<Parameter>` (e.g. `ld a,(localVariable_DrawTextPix_text_color)`); unit variable: `<Unit>_<Variable>` (e.g. `ld a,(TVCGraph4_Y)`).
+- **Do not give a variable/parameter a Z80 register name** (`a b c d e h l af bc de hl sp ix iy`): TRSE silently renames it (`localVariable_Procedure_varPrefixed_bc`), so a manual `localVariable_Procedure_bc` reference gives a *Symbol undefined* error. Use descriptive names (`blockCol`, `targetPtr`).
+- **A parameter can be reached from asm only if it is a `global` parameter:** `procedure DrawTextRaw(global textPtr : pointer);` – without it the parameter goes onto the stack and the address referenced from asm becomes `$0000`.
+- **`IX`/`IY`:** procedures with local variables use `IX` (sometimes `IY`) as a frame pointer; if inline asm or an interrupt routine modifies it, **save/restore it** (`push ix / push iy … pop iy / pop ix`), otherwise after returning from the procedure the program reads `$0000` instead of the local variables.
+- **In an OrgAsm block an operand cannot be an expression:** `ld bc, 8 * 64`, `ld hl, $8000 + 128` ❌; precomputed literal: `ld bc, 512`, `ld hl, $8080` ✅.
+- **The optimiser does not see calls inside `Asm`:** a Pascal procedure that you call only from inline asm (`call _CalcRowAddr`) counts as "dead code" and is left out of the binary. Solution: a dummy call at the start of the main program (`if (false) then _CalcRowAddr();`) or write the helper completely in asm. It deletes **empty wait loops** (`for i := 0 to 1000 do;`) – use a hardware timer (`$0B1D`) or a `djnz` loop.
+
+**C) Known code-generation bugs (TRSE produces wrong machine code without an error message) [BUG]**
+
+1. **Register stomping in a compound condition:** `if (mario_y < enemy0_y + enemy0_h - 2) then` – the left side goes into `B`, then the evaluation of the right side overwrites `B`; the condition is almost always true. Fix: precompute the right side into a helper variable (`enemy_bottom := enemy0_y + enemy0_h - 2; if (mario_y < enemy_bottom) …`) or write it in asm.
+2. **The left side of a multiplication becomes zero in a compound address computation:** `bump_src := $C000 + ((chk_tid - 1) * 64) + (wcol & 3);` – the generated code is `ld hl,0 / call mul_16x8`, so the product is 0. Fix: manual shifting in asm (·64 = 6× `add hl,hl`).
+3. **Addition instead of constant subtraction** (`add/adc` instead of `sub/sbc`) in counters, e.g. when testing the end of a file/music; the remaining size then never runs out. Fix: a direct hardware byte counter or a manual 16-bit subtraction (`or a / sbc hl,de`).
+4. **`peek(address, page)` generates no memory read on Z80** (C64-specific); the target variable gets whatever value is left in the register. Fix: `pointer` (`p := $8000; val := p[0];`) or inline asm (`ld a,($0B59) / ld (joy_val),a`).
+5. **`GE::Sprite.Init` – the `GE_Size` bug:** `Size := Width * Height` was lost; `GE.tru` contains a manual fix (`ld (GE_Size),HL`).
+
+**D) TVC-specific notes from the knowledge base [TUD]**
+
+- **Memory:** default state (`$70`): LAP0 ROM, LAP1 system memory, LAP2 user RAM/VRAM place, LAP3 user RAM/back screen. VRAM on: port `$02` = `$50` (VRAM in the range `$8000..$BBFF`, 15 360 bytes), off: `$70`. (Details: [ASM] chapters 2 and 4.)
+- **G4 (256×240):** 64 bytes/raster line; the 8×10-pixel character is **2 bytes wide** in VRAM, at most 32 characters per row. **Overflow:** if `X + length*8 > 256`, the text wraps to the left edge of the next raster line; text length ≤ (256 − X) / 8 (e.g. X = 174 → at most 10 characters).
+- **G4 pixel bits in a byte:** pixel 0 b7+b3, pixel 1 b6+b2, pixel 2 b5+b1, pixel 3 b4+b0. Colour-mask table (4 pixels × 4 colours): `col_tab : array[16] of byte = (0,0,0,0, 128,64,32,16, 8,4,2,1, 136,68,34,17);`.
+- **TVCGraph4:** `HLineDirect(X1, Y, X2, Color)` (`Y` is the 2nd, `X2` the 3rd parameter), `VLineDirect(X, Y1, Y2, Color)`; before the loop writing the middle bytes the mask must be loaded with `ld E,A`, otherwise you get a dashed line / hollow circle fill. Flicker-free movement: instead of a full redraw, erase only the old position and draw the new one.
+- **Palette (codes):** `$00` black, `$01` dark blue, `$04` dark red, `$05` dark magenta, `$10` dark green, `$11` dark cyan, `$14` dark yellow, `$15` grey, `$41` blue, `$44` red, `$45` magenta, `$50` green, `$51` cyan, `$54` yellow, `$55` white (names: `PALETTE_*`; for the per-unit spelling see row 5 of chapter 8).
+- **Sound:** `GE::Volume(8); GE::Sound(3909); TVC::Delay(1); GE::SoundOff();`; PITCH examples: C1 1110, G1 2103, C2 2603, G2 3099, C3 3349, E3 3503, G3 3598, C4 3723, E4 3800, G4 3847, A4 3874, C5 3909, E5 3948, G5 3971, A5 3985, C6 4003, E6 4022, G6 4034.
+- **Digital sound (`GE`):** `GE::DigiSoundOn(GE::DIGI_FREQ_4_KHZ, GE::DIGI_TYPE_1x4BIT);` at start-up; `sfx : incbin("lepes.bin");` then `GE::PlayDigiSound(#sfx);`. **The sound IT is 4000 Hz** (instead of 50 Hz), so `TVC::Delay` becomes 80 times faster – for frame waiting use `GE::WaitForDigiSoundSync()` (`for i := 0 to frames do GE::WaitForDigiSoundSync();`); the end of playback is shown by `GE::IsDigiSoundPlaying()`.
+- **Large sound sample in U2:** `sfx_win : incbin("win.bin", $8000);`, before playing `GE::SetMemory(GE::MEM_DEFAULT)` (U2 at `$8000`). **Pitfall:** after the sound has finished, the shadow `HL'` points to the end of the `$8000..$BFFF` range; if you page the VRAM back, the 4 kHz IT starts sending pixel bytes to port `$06` and the picture jumps to G2 mode. **Solution before paging back:** `di / exx / ld hl, GE_NoDigiSoundIsPlaying / exx / ei`, then `GE::SetMemory(GE::MEM_48K_VID)`, finally G4 mode: `ld a,1 / out ($06),a`.
+- **Full-screen picture in U3:** `img : incbin("focim.bin", $C000);` (256×240 G4 = 15 360 bytes); with `GE::SetMemory(GE::MEM_48K_VID)` (`$90`) VRAM is at `$8000` and U3 at `$C000`. Mosaic display: 16 × 15 = 240 blocks of 16×16, in two waves (even, then odd chessboard squares); erasing in the reverse order.
+- **Hungarian accents in `font1280.bin` (8×10):** Á 128, É 129, Í 130, Ó 131, Ö 132, Ő 133, Ú 134, Ü 135, Ű 136; á 144, é 145, í 146, ó 147, ö 148, ő 149, ú 150, ü 151, ű 152.
+- **Input:** in a TVC game the main button is `KEY_SPACE` and `JOY1_FIRE` (avoid `ENTER`); movement `KEY_W/S/A/D` or `JOY1_UP/DOWN/LEFT/RIGHT`; the floating lines of an unconnected joystick (e.g. the 2nd) can give a false signal. Key constants: `KEY_A..KEY_Z`, `KEY_0..KEY_9`, `KEY_SPACE`, `KEY_RET`, `KEY_ESC`, `KEY_CTRL`, `KEY_SHIFT`, `KEY_LOCK`, `KEY_ALT`. **Timer:** `$0B1D` (16-bit, increments every ~20.096 ms).
+
 ## 7. Sample program (assembled from the documented calls – **not run, derived**)
 
 ```
@@ -560,7 +612,7 @@ The `@use` line depends on the actual path of the unit (the files do not give it
 | # | Topic | Statements | Recommendation |
 |---|---|---|---|
 | 1 | **Sign of `integer`** | [RGC]: "16-bit signed"; [LS], [RB]: unsigned | **Unsigned (0–65535); in TRSE there are only positive integers** (user confirmation). Examples like `x := -1` in [RGC] (and the `< 0` tests in the units) are therefore ineffective |
-| 2 | **XOR symbol** | [RGC]: `^`; [BIT] and the units: the word **`xor`** | `xor` |
+| 2 | **XOR symbol** | [RGC] and [TUD]: `^`; [BIT] and the units: the word **`xor`** | `xor` appears in the units and [BIT] (proven); `^` is also usable according to [TUD]/[RGC] – if one does not compile, try the other |
 | 3 | **Initial value in the [BIT] example** | `b : byte = $10101010;` (hex), but the comments assume `%10101010` | binary `%10101010` is correct |
 | 4 | **Assignment in the [GE] v0.1 examples** | `PlayerSprite.X = …` (`=`) | `:=` (the [GE.tru] examples also write `:=`) |
 | 5 | **Name of the palette constants** | in TVC.tru `PALETTE_DARK_BLUE`, `PALETTE_DARK_CYAN` (with underscore); in GE.tru and in [GE] `PALETTE_DARKBLUE` | **differs per unit**: `TVC::PALETTE_DARK_CYAN`, `GE::PALETTE_DARKCYAN`; `BORDER_*` has no underscore in either |
@@ -571,12 +623,15 @@ The `@use` line depends on the actual path of the unit (the files do not give it
 | 10 | **Name clashes between scopes** | [RB]: not allowed | unique names |
 | 11 | **Octave numbering of note names** | the [PITCH] file has A3 = 440 Hz (3652); the comment in [TVC.tru] says "octave 4, #A (466.16 Hz) = 3677" (in [PITCH] this is A#3) | the table values agree, only the octave numbering differs |
 | 12 | **`Joystick` in two units** | `TVC::Joystick(Nr, KeyCode)` reads the ROM matrix (the system IT is needed), `GE::Joystick(Nr, JoyCode)` works after `GetJoysticks`, 3–4 = GameCard | after `GE::Init` use the GE version |
+| 13 | **Indexing a `pointer`** | [TUD]: `p := $8000; val := p[0];` works (instead of `peek`); [BUG] 5.4: direct indexing of a `pointer` does not compile correctly | array/pointer use as in 2.4; if `p[i]` gives wrong code, use pointer stepping or asm |
+| 14 | **`return`/`exit`, `var` parameter, `case … else`, `%`** | per [TUD]/[BUG] there is no `return`/`exit`, `var` parameter, `%`, and `case … else` gives an error; the public sources do not discuss this | `mod()`, function-name assignment, `if/else if` |
+| 15 | **Z80 code-generation bugs** | [BUG] documents five bugs (6.9/C) | avoid them as in chapter 6.9 |
 
 ---
 
 ## 9. What the sources do NOT document (so do not assume)
 
-- The symbol for **`shr`** (shift right) and for bitwise **NOT** – the sources show only `&`, `|`, `xor`, `shl`.
+- The symbol for bitwise **NOT**; **`shr`** is mentioned only by [TUD] (neither [BIT] nor the units show it).
 - **`downto`**, **`repeat…until`**, **`goto`**, **`with`**, sets, real numbers, recursion – the sources do not write about them (the statement set described in chapter 2, however, is fully valid).
 - Details of **Z80 code generation** (how integer multiplication/division is done, speed), except for the `A`/`HL` return convention.
 - The **placement of code/data in the memory pages**, the output file format and the way of loading/starting on the TVC, the name of the TVC **system define**.
@@ -600,3 +655,4 @@ The `@use` line depends on the actual path of the unit (the files do not give it
 11. **`GE::Init` switches off the system interrupt handler**: keyboard/joystick via `GE::GetKeyboard`/`GetJoysticks`, for file operations `EnableTVCITHandler`.
 12. **`FastDraw`** disables interrupts (it uses `SP`).
 13. **Do not guess undocumented things.**
+14. **Read chapter 6.9** (experience knowledge base and known compiler bugs): a `global` parameter for asm references, no variables named after registers, saving `IX`/`IY`, a precomputed right side in compound conditions, `pointer` instead of `peek`, string constants in parentheses, `array[]` with initial-value lists.

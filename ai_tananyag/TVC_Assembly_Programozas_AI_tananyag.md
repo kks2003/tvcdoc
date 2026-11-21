@@ -26,6 +26,7 @@
 | **[FLOPPY]** | `tvcvt-doskompfdiszk.md` – VT-DOS kompatibilis floppy illesztő (FISH, DISKIO, MDD) |
 | **[UPM]** | `tvc_upm_oprendszer.md`, `upm.md` – UPM (CP/M 2.2 kompatibilis) |
 | **[GE]** | `TVC Game Engine v0.1.md` – TRSE Pascal játékmotor (sprite-formátum, memóriahasználat) |
+| **[MEMC]**, **[PORT]**, **[RST]** | `TVC-Memóriacímek.pdf` (rendszerváltozók), `TVC_portok.pdf` (I/O portok), `TVC_RST$30_kódok.pdf` (RST 30H funkciókódok) – táblázatos összefoglalók; a tananyag megfelelő részeivel egyeznek |
 | **[HBFSRC]** | `hbf/*.asm`, `hbf/RAM_terkep.txt`, `hbf/info.txt` – a floppy illesztő ROM-jának visszafejtett forrása |
 | **[VTSRC]** | `vtdos/vtdos12.asm`, `vtdos/valtozok.txt` – a VT-DOS 1.2 cartridge visszafejtett forrása |
 | **[CAS]**, **[MON]** | az [OS], [GK] kazettakezelési, ill. MONITOR fejezetei |
@@ -327,6 +328,78 @@ BASIC 2.0 / 64k+ többlet (korábban használatlan helyeken; **ne használd őke
 | `16AC..16FF` | | a BASIC részére lefoglalva |
 
 > A `0100..06FF`/`0700..073F` területről [OS] 25×64 = 1600 bájtot (`0100..073F`) ír, [ROM-L] 24×64 = 1536 + szabad `0700..073F`. A használat mindkettőben ugyanaz: az editor ASCII-másolata, a 25. sor (`0700..073F`) nem használt.
+
+### 3.1.1 A video-, billentyűzet- és magnóblokk változói (részletes) [MEMC]
+
+A `TVC-Memóriacímek.pdf` (rendszerváltozó-lista) a fenti blokkokat bájtonként bontja; az alábbiak ebből valók. (A „valós” koordináta: (0;0) = bal felső sarok; a „logikai”: (0;0) = bal alsó sarok.)
+
+| Cím (hex/dec) | Hossz | Jelentés |
+|---|---|---|
+| `0B49H` (2889) | 2 | nem használt |
+| `0B4BH` (2891) | 1 | **MODE** – a grafikus pont felülírási módja |
+| `0B4CH` (2892) | 1 | **STYLE** – vonaltípus |
+| `0B4DH` (2893) | 1 | **INK** – tintaszín |
+| `0B4EH` (2894) | 1 | **PAPER** – papírszín |
+| `0B4FH` (2895) | 1 | **BORDER** – keretszín; az értéke **a palettaszín kétszerese** |
+| `0B50H` (2896) | 1 | karakter-felülírási flag |
+| `0B51H` (2897) | 10 | **PICTURE** – a billentyűzetmátrix utoljára leolvasott értéke |
+| `0B5BH` (2907) | 10 | **OLDPICTURE** – a mátrix előző leolvasása |
+| `0B65H` (2917) | 1 | **DELAY** – auto-repeat késleltetés (×20 ms) |
+| `0B66H` (2918) | 1 | **LOCK** – `01` CAPS LOCK, `02` SHIFT LOCK, `08` ALT LOCK |
+| `0B67H` (2919) | 1 | **RATE** – auto-repeat ismétlési idő (×20 ms) |
+| `0B68H` (2920) | 1 | **HOLD DIS** – CTRL+P-vel felfüggeszthető-e a rendszer (`FFH` nem, `00` igen) |
+| `0B69H` (2921) | 2 | **BAUD** |
+| `0B6BH` (2923) | 1 | mutató kimentéshez: `FFH` pufferelt, `00` nem pufferelt (BUFFER) |
+| `0B6CH` (2924) | 1 | konstans `80H` (REMRED alapérték) |
+| `0B6DH` (2925) | 1 | a kazetta-OUT nullázza (PROTECT) |
+| `0B6EH` (2926) | 1 | **EOF** – fájlvég-jelző (`00` nincs, `FFH` fájl vége) |
+| `0B6FH` (2927) | 3 | **MUDDLE** – CRC kezdőérték (a lista 3 bájtot ad; a [OS] 2 bájtot – ⚠ lásd 14. fejezet) |
+| `0B72H` (2930) | 1 | nem használt |
+
+**Video-ellenőrző blokk (`0B73H`-tól):**
+
+| Cím | Hossz | Jelentés |
+|---|---|---|
+| `0B73H` (2931) | 1 | a grafikus felbontás (0, 1 vagy 2) |
+| `0B74H` (2932) | 1 | sugár-mutató: `FFH` = vonalhúzás, `00` = pontrajzolás |
+| `0B75H` (2933) | 1 | a koordináták és a felbontás alapján képzett érték |
+| `0B76H` (2934) | 2 | a koordináták alapján számolt képernyőcím |
+| `0B78H` (2936) | 2 | valós X koordináta (0;0 = bal felső) |
+| `0B7AH` (2938) | 2 | valós Y koordináta (0;0 = bal felső) |
+| `0B7CH` (2940) | 2 | logikai X koordináta (0;0 = bal alsó) |
+| `0B7EH` (2942) | 2 | logikai Y koordináta (0;0 = bal alsó) |
+| `0B80H` (2944) | 2 | nem használt |
+| `0B82H` (2946) | 1 | ??? (a forrás is kérdőjelezi) |
+| `0B83H` (2947) | 1 | a STYLE alapján képzett érték |
+| `0B84H` (2948) | 2 | vonalhúzásnál az X-et változtató rutin címe |
+| `0B86H` (2950) | 2 | vonalhúzásnál az Y-t változtató rutin címe |
+| `0B88H` (2952) | 2 | a PAINT az SP értékét tárolja itt |
+| `0B8AH` (2954) | 1 | PAINT: a pillanatnyi képernyőbájt értéke |
+| `0B8BH` (2955) | 8 | a PAINT változóinak területe |
+| `0B93H` (2963) | 1 | a papírszín és a felbontás alapján képzett érték |
+| `0B94H` (2964) | 1 | a tintaszín és a felbontás alapján képzett érték |
+| `0B95H` (2965) | 80 | nem használt |
+
+**Billentyűzet-ellenőrző blokk (`0BE5H`-tól):**
+
+| Cím | Hossz | Jelentés |
+|---|---|---|
+| `0BE5H` (3045) | 1 | KEYBOARD STATUS: `00` nincs beolvasható karakter, `FFH` van |
+| `0BE6H` (3046) | 1 | ha `FFH`, a KEYBOARD IRQ és a rendszer működése billentyűlenyomásig felfüggesztve |
+| `0BE7H` (3047) | 1 | `FFH` = kurzorváltás tiltva (a KEYBOARD IRQ nullázza) |
+| `0BE8H` (3048) | 1 | segédbillentyű-flag: `00` nincs, `02` CTRL, `04` SHIFT, `08` ALT |
+| `0BE9H` (3049) | 1 | az utoljára lenyomott billentyű ASCII kódja |
+| `0BEAH` (3050) | 1 | a KEYBOARD IRQ itt tárolja a DELAY értékét |
+| `0BEBH` (3051) | 1 | a KEYBOARD IRQ itt tárolja a RATE értékét |
+| `0BECH` (3052) | 2 | a mátrix melyik bájtja tartalmazza a lenyomott billentyűt |
+| `0BEEH` (3054) | 1 | a `0BECH` által mutatott bájt melyik bitje 1 |
+| `0BEFH` (3055) | 1 | hanghossz a SOUND IRQ-hoz |
+
+**Magnókezelés (`0BF0H`-tól, 600 bájt):** `0BF0H` a képernyő színkódja LOAD/SAVE közben · `0BF1H` VERIFY jelzése · `0BF2H` a `PEEK(38H)` mentése (a magnókezelés tiltja a megszakításkezelést) · `0BF3H` `FFH` = LOAD tiltva (System error 230) · `0BF4H` a keresett fájlnév LOAD-hoz (17 bájt) · `0C05H` a beolvasott fejléc (névhossz + név + `00` + típusbájt + hossz (2 B) + auto-run mutató; 256 bájt) · `0D05H` a szalagról beolvasott bájtok száma (2 B) · `0D07H` a fejléc következő eleme (LOAD, 2 B) · `0D09H` pillanatnyi fájlhossz (2 B) · `0D0BH` hibakód · `0D0CH` `FFH` = SAVE tiltva (System error 230) · `0D0DH` a betöltött 256 bájtos blokkok száma · `0D0EH` EOF (lásd `0B6EH`).
+
+**További, a listában szereplő pontosítások:** `0B22H` = ugyanaz, mint `0B21H` · `0B23H` (30 bájt) az RST 30 kezelés · `0B41H` (8 bájt) az RST 38 (megszakítás) visszatérési rutinja · `0B1FH` **IRQ-STAT**: az IT-források engedélyezése az OS IT kiszolgálása után (`b0` cursor, `b1` HANG, `b2..b5` CSTL0..3) · `0B10H` mutató a megszakításhoz (`[3210]`: amelyik bit **0**, azt a megszakítást hajtja végre: b0 képernyő, b1 billentyűzet, b2 editor, b3 hanggenerátor) · `0B14H` `FFH` = van futó hang · `0B15H` `FFH` = van hangkitartás SOUND-nál · `0000H..0002H` nem használt · `0008H` RST 08 hibagenerálás (a hibakód `(SP)`-ről) · `0010H` RST 10 hibagenerálás Z=0 esetén (hibakód `A`-ban) · `0018H` RST 18 aritmetikai rutinok · `001BH` OS-rutinhívás `LD (001FH),A / RST 30H / DEFB n` formában · `0020H` RST 20 nem használt (`RET`) · `0021H` **USRTAB**: az EXT-rutinok címeinek táblázata (7×2 bájt) · `002CH`/`002DH` a SOUND a VOLUME, ill. DURATION értékét tárolja · `0700H..073FH` (64 bájt) 32k/64k gépen nem használt; 64k+ gépen a BASIC és I/O rutinok használhatják · `0740H..0AFFH` az átdefiniálható karakterek tára (96×10 = 960 bájt) · `0B00H`/`0B08H` INPUT/OUTPUT TABLE (OS hozzárendelési táblázatok).
+
+⚠ A lista a `0100H` ASCII-képernyőt „24×64 = 1600 bájt”-ként adja (24×64 valójában 1536); lásd a 14. fejezet 11. sorát. A `0038H` RST 38 szövege itt: `PUSH AF / LD A,70H / OUT (02H),A / JP C412H` (a `C412H` ROM-cím verziófüggő – használd a RAM-beli belépést).
 
 ### 3.2 Az RST-ek a gyakorlatban
 
@@ -1222,7 +1295,7 @@ Paraméter: `E`/`DE`; eredmény: `A = L`, `B = H` (UPM-kompatibilitás). Az IX, 
 
 ### 13.6 MDD (MOPS Disk Device) – lemez az eredeti OS (RST 30H) felől
 
-Ugyanúgy hívható, mint a kazetta (`D1H, 51H, D2H, 52H, D3H, 53H, D4H/54H, D5H`; a funkciószám: 1 karakter, 2 blokk, 3 megnyitás/létrehozás, 4 lezárás, 5 verify, 6 fájlmutató a fájl elejétől, 7 az aktuálistól, 8 a végétől, 9 CLI-puffer definiálása, 10 CLI-parancs végrehajtása, 11 FISH-funkció). A `DE` meghajtó/útvonal/fájlnév-stringre mutat (hiányzó kiterjesztés → `.CAS`; olvasásnál a hiányzó név = `START`); egyszerre 1 olvasó + 1 író vagy 1 író/olvasó csatorna; fájlmutató: 32 bites `BCDE`; blokk-átvitel ~20 kB/s. A FISH-hívás: `DE` → FPB (IX, HL, DE, BC mentési blokk), `C` = FISH-kód. [FLOPPY 5.2]
+Ugyanúgy hívható, mint a kazetta (`D1H, 51H, D2H, 52H, D3H, 53H, D4H/54H, D5H`; a funkciószám: 1 karakter, 2 blokk, 3 megnyitás/létrehozás, 4 lezárás, 5 verify, 6 fájlmutató a fájl elejétől, 7 az aktuálistól, 8 a végétől, 9 CLI-puffer definiálása, 10 CLI-parancs végrehajtása, 11 FISH-funkció). **RST 30H kódok** [RST]: `D6H` fájlmutató beállítása a fájl elejéhez képest (`BCDE` = eltolás → `BCDE` = aktuális mutató, `A` = hibakód; `BCDE=0` hívásnál az aktuális érték jön vissza), `D7H` az aktuális helyhez képest, `D8H` a fájl végéhez képest (`BCDE=0` → a fájl mérete), `D9H` CLI puffer definiálása (`DE` = puffer eleje, `BC` = mérete; a CLI parancsok előtt 1× kötelező), `DAH` CLI parancs végrehajtása (`DE` = parancssor: hossz-bájt + szöveg; `C` = I/O választás: 0 képernyő, 1 puffer, 2 nyomtató; kimenet `BC` = pufferben lévő karakterek száma, `A` = hibakód), `DBH` FISH-funkció (`DE` = FPB, `C` = FISH-kód; kimenet `A` = hibakód, `DE` nem változik, az FPB frissül). A `DE` meghajtó/útvonal/fájlnév-stringre mutat (hiányzó kiterjesztés → `.CAS`; olvasásnál a hiányzó név = `START`); egyszerre 1 olvasó + 1 író vagy 1 író/olvasó csatorna; fájlmutató: 32 bites `BCDE`; blokk-átvitel ~20 kB/s. A FISH-hívás: `DE` → FPB (IX, HL, DE, BC mentési blokk), `C` = FISH-kód. [FLOPPY 5.2]
 
 ### 13.7 A VT-DOS és a floppy-ROM RAM-térképe (a visszafejtett forrásból)
 
