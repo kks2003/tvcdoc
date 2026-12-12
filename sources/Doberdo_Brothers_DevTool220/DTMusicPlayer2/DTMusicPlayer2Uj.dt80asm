@@ -1,0 +1,899 @@
+; ===============================================================================================================
+;	Ez a forráskód csak a TVCDeveloperTool 2.20 utáni verziójával fordítható!
+; ===============================================================================================================
+				org	6639			;A program kezdőcíme
+				
+				db	$0F,$0A,0,$DD
+				db	' USR'
+				db	$96,'6659'
+				db	$95,$FF,0,0,0,0,0	; 20 byte-os fej
+				
+				jp	MainPrg			; Start     
+				
+		;{ 	InitInterrupt
+				
+	@ItVectorSave		ds	3,0
+				
+	InitInterrupt		
+				di
+				
+				ld	hl,$38
+				ld	de,@ItVectorSave
+				ldi
+				ldi
+				ldi
+				
+				ld	hl,$38
+				ld	(hl),$c3		; JP kódja
+				inc	hl
+				ld	de,MyInterruptEntry
+				ld	(hl),e
+				inc	hl
+				ld	(hl),d
+				
+				ld	a,($b12)		; Hang megszakítás letiltása
+				res	5,a
+				out	(5),a
+				
+				ei
+				ret
+				
+	DeinitInterrupt		
+				di
+				
+				ld	hl,@ItVectorSave
+				ld	de,$38
+				ldi
+				ldi
+				ldi
+				
+				ld	a,($b12)		; Az eredeti megszakítási rendszer engedélyezése
+				out	(5),a
+				
+				ld	hl,$0b51
+				ld	b,10
+				xor	a
+	@DeinitInner		
+				ld	(hl),a
+				inc	hl
+				djnz	@DeinitInner
+				
+				ei
+				ret
+				
+				free	labels
+		;}				
+				
+				
+		;{	MyInterrupt	
+				
+	MyInterruptEntry	
+				push	af
+				
+				ld	a,$70
+				out	(2),a
+				
+				push	bc
+				push	de
+				push	hl
+				push	ix
+			;	push	iy
+				ex	af,af'
+				push	af
+				exx
+				push	bc
+				push	de
+				push	hl
+				
+				call	MyInterrupt
+				
+				pop	hl
+				pop	de
+				pop	bc
+				exx
+				pop	af
+				ex	af,af'
+			;	pop	iy
+				pop	ix
+				pop	hl
+				pop	de
+				pop	bc
+				
+				ld	a,(3)
+				out	(2),a
+				
+				pop	af
+				ei
+				ret
+				
+	MyInterrupt		
+				ld	a,$ff
+				ld	($0b20),a		; Megszakítás futásának jelzése
+				
+				ld	hl,($0b1d)		; Timer léptetése
+				inc	hl
+				ld	($0b1d),hl
+				
+				in	a,($59)			; Az IT forrás lekérdezése (alsó 5 bit 0 értékkel jelzi a forrást)
+				out	(7),a
+				
+				; A billentyűmátrix beolvasása
+				ld	a,($0b11)		; A 3-as port kópiája
+				and	$f0
+				ld	c,a
+				
+				ld	hl,$0b51		; Ez a billenytű PICTURE mátrix kezdőcíme
+				ld	b,10
+	@KbdInner		
+				ld	a,c
+				out	(3),a			; Billentyű sor kiválasztása
+				in	a,($58)
+				cpl
+				ld	(hl),a
+				inc	hl
+				inc	c
+				djnz	@KbdInner
+				
+				; Ide jöhet bármi más feladat, amit a mexakításnak meg kell csinálnia
+				call	MusicPlayerIT
+				
+				ld	a,0
+				ld	($b20),a		; Megszakítás futásának jelzésének törlése
+				
+				ret
+				
+				free	labels
+		;}
+				
+				
+		;{	MainPrg			
+	MainPrg			
+				push	iy
+				
+				ld	hl,MusicData
+				ld	b,MUSIC_TEMPO
+				call	InitMusic
+				call	StartMusicLoop
+				
+				call	InitInterrupt
+	@MainInner		
+;				call	WaitForMusicEnd
+				ld	a,($b58)		; Billentyűzet figyelés. Megvárja, míg 'ESC'-t nyomnak.. (WinTVC-n 'End' billentyű)
+				bit	3,a
+				jr	z,@MainInner
+				
+				call	DeinitInterrupt
+				
+				ld	a,(MP_MaskPort6)	; Hang letiltás
+				out	(6),a
+	@Vege			
+				pop	iy
+				ret
+				free	labels
+		;}
+				
+				
+				#define	LOOP_MIXER 1
+				
+	EMPTY_SOUND		equ	72
+				
+	MUSIC_TEMPO		equ	6
+	MUSIC_MIXER		equ	1
+				
+	; A következő változók sorrendje nem módosítható, mert közvetkenül kapcsolódik a zene adatok fejlécében definiált adatokhoz!!!			
+	AddrFreqTable		dw	0			; A FreqTable címe
+	AddrEnvelopes		dw	0			; Az Envelopes táblázat címe
+	AddrTrack0		dw	0			; A 0-ás track lista címe
+	AddrTrack1		dw	0			; Az 1-es track lista címe
+	AddrPatternOffs		dw	0			; A PatternOffs táblázat címe
+	AddrPatterns		dw	0			; A Pattern-ek kezdetének a címe
+				
+	MP_EnvelopeNr		db	0			; Ennyi "hangszer" (burkoló görbe) van a zenében
+				
+	MP_MaskPort5		db	0
+	MP_MaskPort6		db	0
+	MP_TempoCounter		db	0			; Tempó számláló
+	MP_MixerCounter		db	MUSIC_MIXER		; Mixer számláló
+				
+	; Az MP_Flag egyes bitjeinek jelentése:
+	; 	0. bit:	 	engedélyezi a zene léptetését, ez jelzi, ha a zene lájátszás alatt áll
+	;	1. bit:		jelzi, hogy a zene loop-olt (StartMusicLoop rutin állítja)
+	;	2. bit:		ha meg akarjuk állítani a zenéz, akkor 1-be kell állítani
+	;	7. bit:		jelzi melyik csatorna szól a mixerben
+				
+	MP_Flag			db	0
+				
+		;{	InitMusic
+		;	Meghívásakor 'HL' a zene adatokra mutat, 'B' pedig a tempo
+				
+	@MusicDataAddr		
+	InitMusic		
+				; első körben a zene alap adataiból előállítjuk az egyes részek címeit
+				xor	a
+				ld	(MP_Flag),a
+				ld	(@MusicDataAddr),hl
+				
+				ld	a,b
+				ld	(MP_Tempo+1),a		; A tempo beállítása
+				
+				ld	hl,(@MusicDataAddr)	; 'HL'-lel a zene adatok elejére állunk 	(forrás pointer)
+				ld	de,AddrFreqTable	; 'DE'-vel meg az alap változótömb első elemére (cél pointer)
+				ld	b,6
+	@Inner1			
+				push	bc			; Elmentjük a ciklus számlálót
+				
+				ld	c,(hl)			; 'BC'-be kerül az aktuális zene adat rész eltolási értéke
+				inc	hl
+				ld	b,(hl)
+				inc	hl
+				
+				push	hl			; Mivel 'HL' a következő alap adatra mutat ezért elmentjük
+				
+				ld	hl,(@MusicDataAddr)	; 'HL' = MusicData + 'BC' (MusicData + eltolás)
+				add	hl,bc
+				
+				ld	c,l			; 'BC' = 'HL'
+				ld	b,h
+				
+				ex	de,hl			; Ez a rész lényegében a következő - nem létező - utasításnak felel meg: LD (DE),BC
+				ld	(hl),c
+				inc	hl
+				ld	(hl),b
+				inc	hl
+				ex	de,hl
+				
+				pop	hl			; Visszatöltjük a 'HL'-be a forrás pointer értékét
+				pop	bc			; 'B'-be meg a ciklusváltozót
+				djnz	@Inner1
+				
+				; Ezután letároljuk a két csatorna track tömbjeinek a hosszát ill. a végcímét				
+				ld	a,(hl)
+				dec	a
+				ld	(ChannelA+CHAN.TrackSize),a
+				inc	hl
+				
+				ld	a,(hl)
+				dec	a
+				ld	(ChannelB+CHAN.TrackSize),a
+				
+				inc	hl
+				ld	d,(hl)			; 'D' = EnvelopeNr
+				inc	hl
+				ld	e,(hl)			; 'E' = Envelope shift
+				
+				ld	hl,(AddrTrack0)
+				ld	(ChannelA+CHAN.TrackAddr),hl
+				ld	hl,(AddrTrack1)
+				ld	(ChannelB+CHAN.TrackAddr),hl
+				
+				ld	a,d
+				ld	(MP_EnvelopeNr),a
+				
+				; A GetNenvelopeAddr rutinban beállítjuk a szorzó értékhez tartozó eltolást. Lásd: GetEnvelopeAddr rutin!!!
+				ld	hl,GetEnvAddrMod
+	@InnerEnvelope		dec	hl
+				dec	e
+				jr	nz,@InnerEnvelope
+				ld	(GetEnvelopeAddr+2),hl
+				
+				; A Port6 maszkját is előállítjuk, ezzel az értékkel kel majd OR-olni a hangerőt a kiírás előtt
+				ld	a,($b13)		; Port6 tükör
+				and	$c3
+				ld	(MP_MaskPort6),a
+				
+				; Ugyan így előállítjuk a hangmagasság felső 4 bitjének a maszkját is. Ezzel az értékkel kell majd OR-olni a hangmagasság érték felső 4 bitjét
+				ld	a,($b12)		; Port5 tükör
+				and	$c0
+				or	16
+				ld	(MP_MaskPort5),a
+				
+				ret
+		;}
+				
+				; A zene alap elemei a patternek. Ezek mutatják meg milyen (zenei) hang kerül leütésre, melyik "hangszer" szól és, hogy ez a hang meddig érvényes.
+				; A pattern hossza változó lehet. Legtöbbször a hossz 8, 16, 32 vagy 64 pozíció 
+				; A patternen belül a zenei hang egy index, mégpedig a FreqTable adott elemének indexe
+				; A "hangszer" - nagyon nagyzolósan hangszer!! :) - nem más, mint egy burkoló görbe táblázat indexe A táblázat minden byte-ja egy-egy hangerő értéket jelöl, és ezeket az értékeket
+				; a mixer ciklikusan léptetve küldi ki majd a 6-os portra 
+				
+				; A pattern felépítése:
+				; Az első byte a pattern teljes hossza
+				; Ez után következnek a leütések, mely szerkezete:
+				;	FreqTableIndex: 	a ferkvencia tábla adott elemét jelöli
+				;	Hangszer:		Megmutatja, hogy az 'Envelopes' táblából melyik tábla az aktuális
+				;	Delay:			Ez egy számláló. Megmutatja, hogy a következő hangszerig hány pattern pozíciót kell lépni
+				
+				; A zene másik eleme az un. Track lista. Mindkét csatornához külön track lista tartozik. Ezek byte-jai mutatják, hogy mely pattern-t kell sorrendben lejátszani.
+				; Így nagyon hatékony módon tudjuk tárolni az ismétléseket. (Pl: 1,1,1,1,2,2 track lista azt jelenti, hogy először lejátszuk négyszer az 1-es majd utána kétszer a 2-es patternt)
+				
+				; Mivek a struktúra egyes elemei az 'IX' regiszter segítségével lesznek kezelve, ezért a következő felsorolás az egyes elemek címzését segíti elő
+;				enum	CH_TrackSize, CH_TrackPtr, CH_TrackAddrL, CH_TrackAddrH, CH_PatternPtrL, CH_PatternPtrH, CH_PatternSize, CH_PatternSizeCnt, CH_PatternDelay, CH_PitchL, CH_PitchH, CH_Volume,
+;					CH_EnvelopePtrL, CH_EnvelopePtrH
+				
+	; Csatorna strukturák. Figyelem, a sorrendjét nem célszerű megváltoztatni vagy ha mégis, akkor az előző felsorolást is megfelelően módosítani kell!!!				
+				
+				struct	CHAN,
+					TrackSize,			; A Track leíró mérete. Ehhez a csatornához összesen ennyi track tartozik (ennyi byte-ból áll).
+					TrackPtr,			; Track mutató: megmutatja, hogy éppen melyik pattern van lejátszás alatt. Érteéke 0 és TrackSize-1 között változik  
+					TrackAddr.w,			; Mutatja az adott csatorna track listájának az első elemének a címét
+					PatternPtr.w,			; A pattern adott pozíciójának a címe.
+					PatternSize,			; Ez a változó tartalmazza a pattern méretét (Tipikusan 8, 16, 32 v. 64)
+					PatternSizeCnt,			; Ebben a változóban összegezzük majd a PatternDelay elemek értékét. Mikor ez az érték elérte a PatternSize értékét, akkor vége a patternnek
+					PatternDelay,			; Ez lényegében egy visszafelé számláló. Minden új leütéskor feltöltődik. A pattern pozíció léptetésekor csökken az értéke 1-el. Mikor 0-ra ér, akkor kell feldolgozni a következő leütést
+					Pitch.w,			; Az adott csatorna hangmagassága..
+					Volume,				; és hangereje 
+					EnvelopePtr.w			; A burkoló görbe adott elemére mutat. Figyelem!! A Pitch, a Volume és az EnvelopePtr sorrendje nem megcserélhető!!
+				
+	ChannelA		ds	sizeof(CHAN)
+	ChannelB		ds	sizeof(CHAN)
+				
+;	CHANNEL_STRUCT_SIZE	equ	14
+				
+;	Ch0_Structure		
+;	Ch0_TrackSize		db	0			; A Track leíró mérete. Ehhez a csatornához összesen ennyi track tartozik (ennyi byte-ból áll).
+;	Ch0_TrackPtr		db	0			; Track mutató: megmutatja, hogy éppen melyik pattern van lejátszás alatt. Érteéke 0 és TrackSize-1 között változik  
+;	Ch0_TrackAddr		dw	0			; Mutatja az adott csatorna track listájának az első elemének a címét
+;	Ch0_PatternPtr		dw	0			; A pattern adott pozíciójának a címe.
+;	Ch0_PatternSize		db	0			; Ez a változó tartalmazza a pattern méretét (Tipikusan 8, 16, 32 v. 64)
+;	Ch0_PatternSizeCnt	db	0			; Ebben a változóban összegezzük majd a PatternDelay elemek értékét. Mikor ez az érték elérte a PatternSize értékét, akkor vége a patternnek
+;	Ch0_PatternDelay	db	0			; Ez lényegében egy visszafelé számláló. Minden új leütéskor feltöltődik. A pattern pozíció léptetésekor csökken az értéke 1-el. Mikor 0-ra ér, akkor kell feldolgozni a következő leütést
+;	Ch0_Pitch		dw	0			; Az adott csatorna hangmagassága..
+;	Ch0_Volume		db	0			; és hangereje 
+;	Ch0_EnvelopePtr		dw	0			; A burkoló görbe adott elemére mutat. Figyelem!! A Pitch, a Volume és az EnvelopePtr sorrendje nem megcserélhető!!
+				
+;	Ch1_Structure		
+;	Ch1_TrackSize		db	0
+;	Ch1_TrackPtr		db	0
+;	Ch1_TrackAddr		dw	0
+;	Ch1_PatternPtr		dw	0
+;	Ch1_PatternSize		db	0
+;	Ch1_PatternSizeCnt	db	0
+;	Ch1_PatternDelay	db	0
+;	Ch1_Pitch		dw	0
+;	Ch1_Volume		db	0
+;	Ch1_EnvelopePtr		dw	0
+				
+		;{	StartMusic / StartMusicLoop
+		;	Elindítja a zenét				
+	StartMusic		
+				call	@InitMusic
+				
+				ld	a,1			; MP_Flag 0. bitje beáll: mehet a zene léptetése
+				ld	(MP_Flag),a
+				
+				ret
+				
+	StartMusicLoop		
+				call	@InitMusic
+				
+				ld	a,3			; MP_Flag 0. bitje beáll: mehet a zene léptetése, és beállítja a zene loop-olását
+				ld	(MP_Flag),a
+				
+				ret
+	@InitMusic		
+				push	ix
+				
+				; Első lépésben nullázza a TempoCounter-t és a két csatorna TrackPtrjét
+				xor	a
+				ld	(MP_TempoCounter),a
+				ld	(ChannelA+CHAN.TrackPtr),a
+				ld	(ChannelB+CHAN.TrackPtr),a
+				
+				; Majd feltöltjük a 2 csatorna Pattern címeit a legelső track adataival
+				ld	ix,ChannelA
+				call	SetPatternOfTrack
+				
+				ld	ix,ChannelB
+				call	SetPatternOfTrack
+				
+				; És nullázzuk az EnvelopePtr értékét azaz nincs érvényes hangszer!!!
+				ld	hl,0
+				ld	(ChannelA+CHAN.EnvelopePtr),hl
+				ld	(ChannelB+CHAN.EnvelopePtr),hl
+				
+				pop	ix
+				ret
+				free	labels
+		;}
+				
+		;{	StopMusic				
+	StopMusic		
+				ld	a,(MP_Flag)
+				set	6,a
+				ld	(MP_Flag),a
+				ret
+		;}
+				
+		;{	WaitForMusicEnd				
+	WaitForMusicEnd		
+				ld	a,(MP_Flag)
+				bit	0,a
+				jr	nz,WaitForMusicEnd
+				ret
+		;}
+				
+		;{	SetPatternOfTrack	
+		;	Híváskor 'IX' a csatorna struktúra adott elemének kezdőcímét tartalmazza. Track váltáskor hívódik meg
+	SetPatternOfTrack	
+				ld	l,(ix+CHAN.TrackAddr.l)	; 'HL' = TrackAddr
+				ld	h,(ix+CHAN.TrackAddr.h)
+				ld	c,(ix+CHAN.TrackPtr)
+				
+				ld	b,0
+				add	hl,bc			; 'HL' mostmár a konkrét Track címét tartalmazza, amire a TrackPtr mutat
+				
+				ld	a,(hl)			; 'A'-ba betöltjük az adott csatorna patternjét
+				add	a,a			; Mivel az PatternOffset tábla 2 byte-os, ezért 'A'-r szorozzuk 2-vel
+				
+				ld	hl,(AddrPatternOffs)	; 'HL' a PatternOffset tábla kezdőcíme
+				ld	c,a			; 'BC' = 'A'
+				ld	b,0
+				add	hl,bc			; 'HL' a pattern eltolási címe a PatternOffset táblában
+				
+				ld	c,(hl)			; 'BC'-be betöltjük a táblázatból az első patternhez képesti eltolási címet
+				inc	hl
+				ld	b,(hl)
+				
+				ld	hl,(AddrPatterns)	; Ehhez méh hozzá kell adni az első pattern elejét
+				add	hl,bc			; 'HL' a pattern adatok elejére mutat!!!
+				
+				ld	a,(hl)			; 'A' az adott pattern teljes hossza
+				inc	hl
+				
+				ld	(ix+CHAN.PatternPtr.l),l; Letároljuk a pattern címét
+				ld	(ix+CHAN.PatternPtr.h),h
+				ld	(ix+CHAN.PatternSize),a	; és a hosszát
+				xor	a
+				ld	(ix+CHAN.PatternSizeCnt),a; majd nullázzuk a PatternSizeCnt-t és a PatternDelayt
+				ld	(ix+CHAN.PatternDelay),a
+				ret
+		;}
+				
+		;{	MusicPlayerIT				
+	MusicPlayerIT		
+				ld	a,(MP_Flag)		; Az MP_Flag 0. bitje engedélyezi a zene léptetését
+				bit	0,a			; ha a 0. bit nincs beállítva..
+				ret	z			; .. akkor egyszerűen csak kilépünk
+				
+				bit	6,a			; Ellenőrizzük, hogy be van-e állítva a StopMusic flag
+				jp	nz,@StopMusicIT		; ha ige, akkor leállítjuk a zenét
+				
+				ld	a,(MP_TempoCounter)	; 'A'-ba töltjük a tempo számlálót
+				or	a
+				jr	z,@StepPattern0		; Ha a tempo számláló (MP_TempoCounter) akkor kell léptetni tovább a zenét
+				inc	a			; Ha a tempo számláló nem 0 volt, akkor noveljük eggye az értékét
+	MP_Tempo		cp	MUSIC_TEMPO		; Megvizsgáljuk, hogy a növelt érték elérte-e a zene temó értékét
+				jr	nz,@StoreTempoCounter	; Ha nem, egyszerűen csak letároljuk az új értéket
+				xor	a			; Ha elérte a zene tempo értékét, akkor a tempo számlálót nullázzuk
+	@StoreTempoCounter	
+				ld	(MP_TempoCounter),a	; Majd letároljuk az új értéket..
+				jp	@Mixer			; .. és léünk a Mixerre
+				
+	@StepPattern0		
+				; Léptetni kell a zenét..
+				inc	a			; 'A' a tempo számlátló, hozzá kell adni egyet a továbbiakhoz
+				ld	(MP_TempoCounter),a	; és le is kell tárolni az értékét
+				
+				ld	ix,ChannelA		; 'IX' a 0-ás track struktúrájára mutat
+				call	StepPattern		; és meghívjuk a csatorna léptetését
+				
+				ld	ix,ChannelB		; 'IX' most az 1-es track struktúrájára mutat
+				call	StepPattern		; és léptetjük a csatit
+				
+				; A mixer feladata kettős:
+				; Egyrészt ez gondoskodik felváltva a két hangcsatorna hang adatainak (Hangmagasság, Hangerő) kiküldésére a portokra
+				; Másrészt mindkét csatornán lépteti a burkoló görbe mutatót (EnvelopePointer-t). 
+				; Ez határozza meg, hogy az adott pillanatban az adott csatornán mi az érvényes hangerő. (Az Envelopes táblázat megfelelő elemére mutat)
+				
+				; (Feltételes fordítással lehet loop-olt vagy nem loop-olt mixert fordítani. Csak a loop-olt, tehát a bonyolultabb mixer rutin lesz magyarázva alább)
+				
+	@Mixer			
+				#ifdef	LOOP_MIXER
+				
+				; Ide jön a két csatorna envelope léptetése. Ezt praktikusan egy ciklusba foglaltuk				
+				ld	b,2
+				ld	hl,ChannelA+CHAN.EnvelopePtr; 'HL' az első csatorna struktúra 'EnvelopePointer" címére mutat
+	@EnvInner		
+				
+				push	hl
+				
+				ld	e,(hl)			; 'DE'-be betöltjük az EnvelopePointer értékét
+				inc	hl
+				ld	d,(hl)
+				
+				ld	a,d			; ha 'DE' = 0, akkor nincs envelope léptetés
+				or	e
+				jr	z,@Ok
+				
+				dec	hl			; 'HL' = 'HL' - 2, így 'HL' most a csatorna 'Volume' változójára mutat
+				dec	hl
+				
+				ld	a,(de)			; Betöltjük 'A'-ba az Envelopes táblából az adott hangerőt
+				ld	c,a			; és letároljuk későbbre 'C'-ben
+				and	15			; Vesszük az alsó 4 bitet
+				jr	nz,@NotEnvEnd		; Ha eu az érték nem 0, akkor még nem értünk a burkoló görbe hangerős sorának a végére
+				
+				; hangerő sor vége: 'A' = 0, 'HL' most az adott csatorna Volume változóját mutatja
+				ld	(hl),a			; Nullázzuk a Volume értékét
+				inc	hl
+				ld	(hl),a			; Majd nullázzuk az EnvelopePtr értékét is, így jelezzük, hogy a burkológörbe teljesen le van játszva
+				inc	hl
+				ld	(hl),a
+				jr	@Ok
+	@NotEnvEnd		
+				ld	(hl),a			; Nem értünk a burkológörbe sor végére, le kell tárolni 'A'-t a Volume ('HL' mutatja) változóba
+				inc	hl			; 'HL'-t növeljük, így 'HL' már az EnvelopePtr címét tartalmazza
+				
+				ld	a,c			; 'A'-ba visszatöltjük 'C'-ből az eredeti Envelope értéket
+				
+				srl	a			; Vesszük 'A'-nak a felső 4 értékét, és áttoljuk ezeket az alsó 4 bitbe
+				srl	a
+				srl	a
+				srl	a
+				or	a			; Ha a felső 4 bit 0, akkor nincs loop
+				jr	nz,@Loop
+				
+				; Nincs loop... Növeljük az EnvelopePtr-t, majd letároljuk az értékét (A címét 'HL' jelöli!)
+				inc	de
+				jr	@StoreEnvPtr		; .. majd letároljuk az EnvelopePtr értékét
+	@Loop			
+				; A loop-ot mindig az Envelope táblázat utolsó hangerő adatának a felső 4 bitje jelöli. Ez a felső 4 bit megadja, hogy mennyivel kell vissza ugranunk az EnvelopePtr-rel
+				; 'A' alsó 4 bitje regiszter itt már azt jelöli mennyivel kell visszaugranunk, 'DE' pedig az EnvelopePtr. A következő rész egy kis bűvészkedés:
+				; A következő műveletet valósítja meg: 'DE' = 'DE' - 'A'
+				push	bc
+				ld	c,a
+				ld	b,0
+				ex	de,hl
+				or	a
+				sbc	hl,bc
+				ex	de,hl
+				pop	bc
+	@StoreEnvPtr		
+				ld	(hl),e			; Az EnvelopePtr ('DE') letárolása a 'HL' által mutatott címre.
+				inc	hl
+				ld	(hl),d
+	@Ok			
+				pop	hl
+				
+				; Végezetül 'HL'-t növeljük a csatorna struktúra méretével, így lépünk a következő csatornára
+				ld	de,sizeof(CHAN)
+				add	hl,de
+				djnz	@EnvInner
+	@SkipEnvelopeStep	
+				#else
+				; Ide jön a két csatorna envelope léptetése				
+				ld	b,2
+				ld	hl,ChannelA+CHAN.EnvelopePtr
+	@EnvInner		
+				
+				push	hl
+				
+				ld	e,(hl)
+				inc	hl
+				ld	d,(hl)
+				
+				ld	a,d
+				or	e
+				jr	z,@Ok
+				
+				dec	hl
+				dec	hl
+				
+				ld	a,(de)
+				or	a
+				jr	nz,@NotEnvEnd
+				
+				ld	(hl),a
+				inc	hl
+				ld	(hl),a
+				inc	hl
+				ld	(hl),a
+				jr	@Ok
+	@NotEnvEnd		
+				inc	de
+				ld	(hl),a
+				inc	hl
+				ld	(hl),e
+				inc	hl
+				ld	(hl),d
+	@Ok			
+				pop	hl
+				
+				ld	de,sizeof(CHAN)
+				add	hl,de
+				djnz	@EnvInner
+	@SkipEnvelopeStep	
+				#endif
+				
+				; A mixer előző része a két csatorna struktúrájában állította be az aktuálisan érvényes hangerőt
+				; A mixer következő részének ehhez képest egyszerű a működése. Felváltva kiköldi a két csatorna struktúrájából Pitch és Volume értékét a portokra
+				
+				ld	a,(MP_MixerCounter)	; Mixer számlálót csökkentjük
+				dec	a
+				jr	z,@ChangeMixer
+				ld	(MP_MixerCounter),a	; Ha még nem érte el a 0-t, akkor letároljuk az új értéket, nem váltuk a kiküldenő csatornák közt és kilépünk
+				ret
+	@ChangeMixer		
+				ld	a,MUSIC_MIXER		; Elérte a 0-át, újra be kell álljtani a késleltetést a következő váltáshoz
+				ld	(MP_MixerCounter),a	; Le is tároljuk az új értéket
+				
+				ld	a,(MP_Flag)		; 'A'-ba betöltjük az MP_Flag értékét
+				bit	7,a
+				jr	nz,@SetMixCh0		; a 7-es bit mondja meg, hogy a 0-ás vagy az 1-es csatorna hang paramétereit kell a portokra küldeni
+				ld	hl,ChannelA+CHAN.Pitch	; enne függvényében 'HL'-lel ráállunk a 0-ás csatorna ..
+				jr	@OutSoundParams
+	@SetMixCh0		
+				ld	hl,ChannelB+CHAN.Pitch	; .. vagy az 1-es csatorna Pitch változójára
+	@OutSoundParams		
+				xor	128			; majd ellentétesre állítjuk az MP_Flag 7-es bitjét
+				ld	(MP_Flag),a
+	@OutSoundParams2	
+				ld	a,(hl)			; 'A'-ba töltjük a pitch érték alsó felét, és ki is küldjük a 4-es portra
+				inc	hl
+				out	(4),a
+				
+				ld	b,(hl)			; 'B'-be töltjük a pitch érték felső 4 bitjét
+				inc	hl
+				
+				ld	a,(MP_MaskPort5)	; 'A'-ba pedig az 5-ös port maszkját
+				or	b			; 'A'-t és 'B't OR-oljuk, így nem fog megváltozni a portra küldésnél a port felső 4 bitje
+				out	(5),a
+				
+				ld	a,(hl)			; 'A'-ba most a volume értékét töltjük ..
+				and	15			; .. és vesszük az alsó 4 bitjét ..
+				add	a,a			; .. majd szorozzuk 4-gyel (feltoljuk 2 bittel)
+				add	a,a
+				ld	b,a			; 'B' most már a bit helyes hangerő érték
+				ld	a,(MP_MaskPort6)	; 'A'-ba jön a 6-os port maszkja
+				or	b			; OR-oljuk a hangerő ill a maszk értékét
+				out	(6),a			; majd kiküldjük a portra
+				ret
+	@StopMusicIT		
+				ld	a,(MP_MaskPort5)
+				out	(5),a
+				
+				ld	a,(MP_MaskPort6)
+				out	(6),a
+				
+				xor	a
+				ld	(MP_Flag),a
+				ret
+				
+				
+				free	labels
+		;}
+				
+				
+		;{	StepPattern			
+		; Ez a rész hivatott a zene sorait léptetni. Belépéskor 'IX' az adott csatorna struktúrájára mutat
+	StepPattern		
+				ld	a,(ix+CHAN.PatternDelay); 'A'-ba tesszük a PatternDelay értékét
+				or	a
+				jr	z,@NewSound		; Ha 'A'=0, akkor léptetni kell a pattern pozíciót
+				dec	(ix+CHAN.PatternDelay)	; Ha nem 0, akkor csökkentjük a PatternDelay-t és nincs több dolgunk
+				ret
+	@NewSound		
+				ld	a,(ix+CHAN.PatternSize)
+				cp	(ix+CHAN.PatternSizeCnt)
+				jr	nz,@LoadSound		; Nincs vége -> Betöltjük az új hang adatokat és léptetjük a PatternPtr-t
+				
+				;Track léptetése	
+				ld	a,(ix+CHAN.TrackPtr)	; 'L'=TrackSize, 'H'=TrackPtr
+				cp	(ix+CHAN.TrackSize)	; Megnézzük, hogy elértük-e a track lista végét
+				jr	nz,@NotEndCh		; Még nem értük el, ugrunk a léptetésre
+				
+				ld	a,(MP_Flag)		; Az MP_Flag 0. bitje engedélyezi a zene léptetését
+				bit	1,a
+				jr	nz,@LoopMusic
+				
+				ld	a,(MP_Flag)		; 'A' = MP_Falg
+				set	6,a			; Beállítjük a "Zene vége" fleg-et
+				ld	(MP_Flag),a		; Majd vissza tesszük a módosított értéket
+				ret
+				
+	@LoopMusic		
+				xor	a			; Elértük a végét (újra kezdődik a zene!!)
+				jr	@StoreTrackPtr
+	@NotEndCh		
+				inc	a			; Növeljük a TrackPtr-t, vesszük a következőn lejátszandó patternt
+	@StoreTrackPtr		
+				ld	(ix+CHAN.TrackPtr),a	; Letároljuk az új TrackPtr értéket
+				call	SetPatternOfTrack	; Majd beállítjuk az újonnan lejátszandó pattern alap adatait
+	@LoadSound		
+				; Új hang megszólaltatása
+				ld	l,(ix+CHAN.PatternPtr.l); 'HL'-be tesszük a lejátszandó pattern adatot
+				ld	h,(ix+CHAN.PatternPtr.h)
+				
+				ld	b,(hl)			; 'B' a megszólaltatandó hang soundId-je
+				inc	hl
+				ld	c,(hl)			; 'C' az envelope index
+				inc	hl
+				ld	a,(hl)			; 'A' a PatternDelay
+				inc	hl
+				ld	(ix+CHAN.PatternPtr.l),l; És le is tároljuk a PatternPtr-be a következő pattern sor címét
+				ld	(ix+CHAN.PatternPtr.h),h
+				ld	d,a			; 'D' = Pattern delay
+				dec	a			; 'A' = PatternDelay - 1
+				ld	(ix+CHAN.PatternDelay),a
+				
+				ld	a,(ix+CHAN.PatternSizeCnt); 'A'-ba most a PaternSizeCnt kerül. Ehhez hozzá adjuk a PatternDelay értéktét (lényegében a PatternSizeCnt számolja, hogy összesen hányat léptünk eddig a patternben)
+				add	a,d
+				ld	(ix+CHAN.PatternSizeCnt),a
+				
+				ld	a,b			; 'A' = soundId
+				add	a,a			; 'A' = soundId * 2 (mert a FreqTable 2 byte-os elemekből áll)
+				
+				ld	e,a
+				ld	d,0
+				ld	hl,(AddrFreqTable)
+				add	hl,de			; 'HL' a FreqTable aktuális elemére mutat
+				
+				ld	d,(hl)			; 'DE'-be betöltjük a FreqTable-ból a PITCH értéket
+				inc	hl
+				ld	(ix+CHAN.Pitch.l),d	; Majd ezt le is tároljuk a struktúrába
+				ld	d,(hl)
+				ld	(ix+CHAN.Pitch.h),d
+				
+				; Ide kerülne az envelope inicializálása. Itt 'C' mutatja az EnvelopeID-t
+				
+				ld	hl,0			; 'HL'-be 0-t teszünk a későbbiekre
+				cp	EMPTY_SOUND*2		; Ha a soundID (hang index ) =  EMPTY_SOUND * 2  -> Azért kell az EMPTY_SOUND * 2-vel hasonlítani, mert előzőleg 'A' szorozva volt már 2-vel
+				ld	a,0			; 'A'-ba is 0-t teszünk a későbbiekre (XOR A nem használható, mert állítaná a Z flag-et!!!)
+				ld	(ix+CHAN.Volume),a	; Ideiglenesen a Volume értékét is nullázzuk
+				jr	z,@Mute			; És végül itt dolgozzuk fel az előző összehasonlítás eredményét: ha soundId = EMPTY_SOUND * 2, akkor lekapcsoljuk a hangot ('HL' ugye már 0!)
+				
+				call	GetEnvelopeAddr		; Ha nincs lehalkítás, akkor viszont 'HL'-be töltjük az aktuális Envelope elem címét
+	@Mute			
+				ld	(ix+CHAN.EnvelopePtr.l),l; és le is tároljuk
+				ld	(ix+CHAN.EnvelopePtr.h),h
+				
+				ret
+				free	labels
+		;}
+				
+		;{	GetEnvelopeAddr				
+		; 	Belépéskor a 'C' regiszter mondja meg, melyik Envelope elemet kell kiválasztanunk, melyik "hangszer" szól
+		; 	Visszatéréskor 'HL'-be az adott Envelope elem kezdőcíme kerül
+				
+		; 	Az Envelopes tábla minden eleme 2,4,8,16 vagy 32 hosszú - azaz minden "hangszer" ugyan annyi byte-on (max 32 byte-on) van letárolva függetlenül a hosszuktól.
+		; 	Gyakorlatilag a leghosszabb hangszer határozza meg hány byte-on van letárolva egy-egy "hangszer"
+	GetEnvelopeAddr		
+				ld	a,c
+				jp	GetEnvAddrMod		; Ezt a címet az InitMusicPlayer álljtja be. Lényegében ez az ugrás függvényében lesz a következő ADD A,A utasításból a megfelelő darabszámú végrehajtva
+				
+				add	a,a			; lényegében 'A'='A'*2 vagy 'A'='A'*4 vagy 'A'='A'*8 vagy 'A'='A'*16 vagy 'A'='A'*32
+				add	a,a
+				add	a,a
+				add	a,a
+				add	a,a
+	GetEnvAddrMod		
+				ld	c,a			; 'BC' = 'A'
+				ld	b,0
+				ld	hl,(AddrEnvelopes)	; 'HL'-be berakjuk az Envelopes tábla kezdőcímét (InitMusicPlayer állítja be)
+				add	hl,bc			; 'HL' = 'HL' + 'BC' ('HL = 'HL' + 'A')
+				
+				ret
+		;}
+				
+				
+	MusicData						; EZ A CÍMKE MÉG KELL!! A zene adatait ez alá kell másolni!
+				
+	OffsetFreqTable		dw	16
+	OffsetEnvelopes		dw	162
+	OffsetTrack0		dw	242
+	OffsetTrack1		dw	259
+	OffsetPatternOffs	dw	282
+	OffsetPatterns		dw	308
+	SizeTrack0		db	17
+	SizeTrack1		db	23
+	EnvelopeNr		db	5
+	EnvelopeShift		db	4
+				
+	FreqTable		
+				dw	1110,1277,1436,1585,1726,1859,1984,2103,2215,2320,2420,2514
+				dw	2603,2687,2766,2840,2911,2977,3040,3099,3155,3208,3258,3305
+				dw	3349,3391,3431,3468,3503,3537,3568,3598,3626,3652,3677,3701
+				dw	3723,3744,3763,3782,3800,3816,3832,3847,3861,3874,3887,3898
+				dw	3909,3920,3930,3939,3948,3956,3964,3971,3978,3985,3991,3997
+				dw	4003,4008,4013,4018,4022,4026,4030,4034,4037,4041,4044,4047
+				dw	4095
+				
+	Envelopes		
+				db	15,11,8,7,6,5,4,3,3,0,0,0,0,0,0,0,15,12,10,9,8,7,6,5,4,3,2,49,0,0,0,0
+				db	8,4,8,4,2,1,0,0,0,0,0,0,0,0,0,0,4,3,2,49,0,0,0,0,0,0,0,0,0,0,0,0
+				db	15,8,6,4,3,2,1,0,0,0,0,0,0,0,0,0
+				
+	Tracks0			
+				db	0,0,0,0,1,1,0,2,2,3,2,3,2,2,3,2,3
+	Tracks1			
+				db	10,8,8,8,9,4,4,5,5,4,10,6,7,6,7,8,8,8,9,11,12,11,12
+				
+	PatternOffsets		
+				dw	0,97,194,315,436,542,648,694,746,762,784,788,888
+	Patterns		
+				db	64
+				db	0,0,2,0,0,2,3,0,2,3,0,2,5,0,2,5,0,2,6,0,2,7,0,2
+				db	0,0,2,0,0,2,3,0,2,3,0,2,5,0,2,5,0,2,6,0,2,7,0,2
+				db	0,0,2,0,0,2,3,0,2,3,0,2,5,0,2,5,0,2,6,0,2,7,0,2
+				db	0,0,2,0,0,2,3,0,2,3,0,2,5,0,2,5,0,2,6,0,2,7,0,2
+				
+				db	64
+				db	5,0,2,5,0,2,8,0,2,8,0,2,10,0,2,10,0,2,11,0,2,12,0,2
+				db	5,0,2,5,0,2,8,0,2,8,0,2,10,0,2,10,0,2,11,0,2,12,0,2
+				db	5,0,2,5,0,2,8,0,2,8,0,2,10,0,2,10,0,2,11,0,2,12,0,2
+				db	5,0,2,5,0,2,8,0,2,8,0,2,10,0,2,10,0,2,11,0,2,12,0,2
+				
+				db	64
+				db	0,0,2,0,0,2,3,0,2,3,0,2,5,0,2,5,0,2,6,0,1,7,0,1
+				db	5,0,1,3,0,1,0,0,2,0,0,2,3,0,2,3,0,2,5,0,2,5,0,2
+				db	6,0,1,7,0,1,5,0,1,3,0,1,0,0,2,0,0,2,3,0,2,3,0,2
+				db	5,0,2,5,0,2,6,0,1,7,0,1,5,0,1,3,0,1,0,0,2,0,0,2
+				db	3,0,2,3,0,2,5,0,2,5,0,2,6,0,1,7,0,1,5,0,1,3,0,1
+				
+				db	64
+				db	5,0,2,5,0,2,8,0,2,8,0,2,10,0,2,10,0,2,11,0,1,12,0,1
+				db	10,0,1,8,0,1,5,0,2,5,0,2,8,0,2,8,0,2,10,0,2,10,0,2
+				db	11,0,1,12,0,1,10,0,1,8,0,1,7,0,2,7,0,2,10,0,2,10,0,2
+				db	12,0,2,12,0,2,13,0,1,14,0,1,13,0,1,10,0,1,7,0,2,7,0,2
+				db	10,0,2,10,0,2,12,0,2,12,0,2,13,0,1,14,0,1,13,0,1,10,0,1
+				
+				db	64
+				db	36,1,4,48,4,1,36,3,3,24,4,1,36,3,1,31,1,2,32,1,2,29,1,2
+				db	31,1,4,48,4,1,31,3,3,24,4,1,31,3,1,27,1,2,29,1,2,26,1,2
+				db	27,1,4,48,4,1,27,3,3,24,4,1,27,3,1,24,1,2,26,1,2,23,1,2
+				db	24,1,4,48,4,1,24,3,3,24,4,1,24,3,1,24,4,1,24,3,1,48,4,1
+				db	24,3,1,48,4,1,24,3,1
+				db	64
+				db	41,1,4,53,4,1,41,3,3,29,4,1,41,3,1,36,1,2,37,1,2,34,1,2
+				db	36,1,4,53,4,1,36,3,3,29,4,1,36,3,1,32,1,2,34,1,2,31,1,2
+				db	32,1,4,53,4,1,32,3,3,29,4,1,32,3,1,29,1,2,31,1,2,28,1,2
+				db	29,1,4,53,4,1,29,3,3,29,4,1,29,3,1,29,4,1,29,3,1,53,4,1
+				db	29,3,1,53,4,1,29,3,1
+				db	64
+				db	43,1,18,42,1,2,43,1,2,44,1,2,43,1,2,41,1,2,39,1,2,36,1,2
+				db	38,1,8,36,1,14,39,1,2,38,1,2,36,1,2,30,1,2,31,1,2
+				db	64
+				db	34,1,8,32,1,14,35,1,2,34,1,2,32,1,2,29,1,2,27,1,2,26,1,3
+				db	30,1,1,31,1,4,31,1,3,33,1,1,35,1,4,35,1,3,36,1,1,38,1,4
+				db	38,1,8
+				db	16
+				db	24,4,4,48,4,4,24,4,2,24,4,2,48,4,4
+				db	16
+				db	24,4,4,48,4,2,24,4,2,24,4,2,24,4,2,48,4,2,48,4,2
+				db	64
+				db	72,0,64
+				db	64
+				db	43,1,4,48,4,1,43,3,3,24,4,1,43,3,1,24,4,1,43,3,1,48,4,1
+				db	43,3,5,42,1,2,43,1,2,44,1,2,43,1,2,41,1,2,39,1,2,36,1,2
+				db	38,1,4,48,4,1,38,3,3,36,1,2,24,4,1,36,3,1,48,4,1,36,3,3
+				db	24,4,1,36,3,3,48,4,1,36,3,1,39,1,2,38,1,2,36,1,2,30,1,2
+				db	31,1,2
+				db	64
+				db	34,1,4,53,4,1,34,3,3,32,1,2,29,4,1,32,3,1,53,4,1,32,3,3
+				db	29,4,1,32,3,3,53,4,1,32,3,1,35,1,2,34,1,2,32,1,2,29,1,2
+				db	27,1,2,26,1,3,30,1,1,31,1,4,31,1,2,31,4,1,33,1,1,35,1,4
+				db	35,1,3,36,1,1,38,1,4,38,1,2,31,4,1,38,3,1,55,4,1,38,3,1
+				db	55,4,1,38,3,1
+				
+				end				; A program vége. Elhagynató!
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
+				
