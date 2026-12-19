@@ -1,0 +1,90 @@
+HYPER CARS
+TV-Computer játék
+2026. December 17.
+(hypercar.cas)
+
+A Hyper Cars nyolcautós hiperautó-verseny Videoton TV-Computerre. Hátulnézetből vezeted a vörös hiperautót öt különböző pályán, hét gépi ellenféllel szemben. Versenyezhetsz egyetlen futamon, vagy végigmehetsz egy ötversenyes bajnokságon, amelynek a végén díjátadó vár.
+
+A játék a TVC 64k és a TVC 64k+ gépen is fut. Minden pályának saját égboltja, tája és alaprajza van, a versenyt kétcsatornás zene, motorhang és hangeffektek kísérik.
+
+
+IRÁNYTÁS, KEZELÉS
+=================
+Gáz 		JOY FEL 	vagy	W
+Fék 		JOY LE  	vagy 	S
+Balra		JOY BALRA 	vagy 	A
+JOBBRA		JOY JOBBRA 	vagy 	D
+Indítás		JOY TŰZ 	vagy 	SZÓKÖZ
+
+Hang ki / be 				M
+A verseny megszakítása 			ESC
+
+
+MENÜ
+====
+MODE 		SINGLE RACE (verseny) vagy CHAMPIONSHIP (bajnokság)
+TRACK 		pályaválasztó
+LAPS 		a körök száma (1–9)
+LEVEL 		a nehézség: EASY (könnyű), MEDIUM (közepes), HARD (nehéz)
+QUALI 		időmérő kör a verseny előtt: YES (igen) vagy NO (nem)
+
+
+PÁLYÁK
+======
+Öt pálya van, mindegyik saját égbolttal, tájjal és alaprajzzal. A pálya térképe verseny közben az égen, jobbra fent látszik, rajta pöttyként mind a nyolc autó. SILVERTON és IMOLARA a két leghosszabb pálya. SILVERTONBAN gyors kanyarok vannak, és az autók az
+óramutató járásával megegyező irányban haladnak; IMOLARA az óramutató járásával ellentétes irányú, egy-egy éles kanyarral a két végén. VALDORA, KORVAL RING és MONTE ROVO rövidebb pályák, sok egymást követő kanyarral.
+
+
+PILÓTÁK
+=======
+Nyolc autó áll rajthoz, négy csapatban, csapatonként két azonos színű autóval. A pilóták neve a táblákon és a pöttyük a térképen a csapat színében látszik. A játékban valódi hiperautó-pilóták nevei szerepelnek.
+
+
+IDŐMÉRŐ
+=======
+Ha a QUALI sorban YES áll, a verseny előtt egy időmérő kört teljesítesz, egyedül a pályán. A kijelzőn a helyezés helyén kötőjel áll. A célban a QUALIFYING tábla mutatja a köridődet; ez dönti el, hányadik helyről indulsz a versenyen (1–8.).
+
+
+VERSENY
+=======
+A lámpák fölött RACE (verseny) felirat áll. Másodpercenként kigyullad egy vörös lámpa, mély sípszóval; a negyedik másodperc végén mind a három zöldre vált, magas sípszóval. Addig a gáz hatástalan, utána mindenki egyszerre indul.
+
+Az égen balra a pálya neve, bajnokságban alatta CHAMPIONSHIP, legalul a nehézség áll. Jobbra a pálya térképe látszik, rajta a nyolc autó pöttye, a fehér vonal a rajt- és célvonal.
+
+Kanyarban a kormánnyal tartsd az autót az úton. Az éles kanyarokat csak kb. 225 km/h-ig lehet teljes kormánnyal bevenni, ezért előttük érdemes fékezni vagy elvenni a gázt. Gáz nélkül az autó a légellenállás miatt magától is lassul.
+
+A rázókő (a vörös-fehér szegély) lassít: amíg az autó hozzáér, fehér por száll, és a sebesség kb. 80 km/h-ig csökkenhet. Ha hátulról vagy elölről ütközöl egy ellenféllel, szikrák repülnek, és az autód lelassul; oldalról érintve visszatolódsz.
+
+
+BAJNOKSÁG
+=========
+A MODE sorban CHAMPIONSHIP-et választva öt verseny jön egymás után, mind az öt pályán. A
+helyezésekért pont jár.
+
+Minden verseny RACE RESULTS táblája után a bajnokság állása jön (CHAMPIONSHIP STANDINGS), az ötödik után a végeredmény (CHAMPIONSHIP FINAL RESULT). Egyenlő pontszámnál az utolsó versenyen elért jobb helyezés dönt.
+
+
+Zene és hangok
+==============
+A menüben és az eredménytáblák alatt kétcsatornás zene szól (két külön szám). 
+
+Verseny közben a motorhang hallatszik: hat fokozattal, gázadásra felpörög, felváltáskor egy pillanatra elhalkul. A hangeffektek: rajtlámpa hangja, kettős csippanás új körnél, és dallam célba éréskor. Hangeffektek vannak előzéskor, ütközéskor, oldalérintés, rázókő, és erős fékezés estén.
+
+
+Technikai információk
+=====================
+- fájl: hypercar.cas, mérete: 37 812 byte
+- program: Z80 gépi kód
+- grafika: GRAPHICS 16 mód: 128 × 240 képpont, 16 szín
+- képfrissítés: verseny közben kb. 50 kép másodpercenként
+- Memória: a játék a 64 KB-os memória szinte egészét kihasználja. A képek, pályák és zenék egy része ZX0 tömörítéssel van a fájlban
+- zene: két csatorna (dallam és basszus, közte dob- és cintányérhangok); 640 órajelenként egy hangmegszakítás, kb. 4 877 minta másodpercenként, 4 bites hangerővel
+- hang: egy csatorna: motorhang, a fontosabb effekt rövid időre megszakítják
+- fejlesztés: a játék 3 nap alatt, 81 prompt alapján készült, összesen 17 óra munkával; ebből 13 órát csak a Claude dolgozott
+
+
+Készítők
+========
+Claude Opus 5.5		Kód, grafika, hangok, zene 
+GPT-6			Címkép
+Bery			ötlet, promptolás
