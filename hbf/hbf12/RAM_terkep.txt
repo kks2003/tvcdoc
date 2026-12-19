@@ -1,0 +1,347 @@
+
+	VT-DOS 1.2 RAM kiosztása
+
+
+
+;
+;-----------------------------------------------------------------------------------
+;	Diszk RAM kiosztása (0D000h - 0DFFFh)
+;-----------------------------------------------------------------------------------
+;
+
+---- Kívülrõl is elérhetõ VT-DOS rendszerváltozók ----
+
+0D000h	- VT-DOS tranziens programok számára hozzáférhetõ terület (11 bájt)
+0D00Bh	- fenntartva a VT-DOS számára (10 bájt)
+0D015h	- SER_OK (1 bájt)
+0D016h	- FORM   (1 bájt)
+0D017h	- BAUD   (1 bájt)
+0D018h	- nem dokumentált és nem használt (1 bájt)
+0D019h	- RATE_KEY  (1 bájt)
+0D01Ah	- LOCK_KEY  (1 bájt)
+0D01Bh	- DLY_KEY   (1 bájt)
+0D01Ch	- DSK_ERR   (1 bájt)
+0D01Dh	- ECHO      (1 bájt)
+0D01Eh	- CD_PROMPT (1 bájt) (CLI)
+0D01Fh	- DTFORM    (1 bájt)
+0D020h	- BOOT_DRV  (1 bájt)
+0D021h	- DEF_UNIT: aktuális (default) meghajtó sorszáma (1 bájt)
+0D022h	- STEP_RATE: meghajtók fejléptetési sebesség kódja (1 bájt)
+0D023h	- DSK_CHK: lemezazonosító ellenõrzése fájlmûveleteknél (1 bájt)
+0D025h	- VERIFY: írás után legyen-e ellenõrzés (1 bájt)
+0D026h	- ABB_ERR: a legutolsó .ABORT hibát okozó diszkhiba kódja (1 bájt)
+0D027h	- RND_0: 28 bites véletlenszám elsõ     7 bitje (a 7. bit mindig 0) (1 bájt)
+0D028h	- RND_1: 28 bites véletlenszám második  7 bitje (a 7. bit mindig 0) (1 bájt)
+0D029h	- RND_2: 28 bites véletlenszám harmadik 7 bitje (a 7. bit mindig 0) (1 bájt)
+0D02Ah	- RND_3: 28 bites véletlenszám negyedik 7 bitje (a 7. bit mindig 0) (1 bájt)
+
+
+---- DISKIO és egységkezelõ változói ----
+
+0D02Bh	- alap I/O port cím (10h, 20h, 30h, 40h értékkel megadva) (1 bájt)
+0D02Ch	- a paraméter regiszter (port cím: x4h) másolata (1 bájt)
+0D02Dh	- 1. meghajtó aktuális sáv sorszáma (0FFh-> határozatlan) (1 bájt)
+0D02Eh	- 2. meghajtó aktuális sáv sorszáma (1 bájt)
+0D02Fh	- 3. meghajtó aktuális sáv sorszáma (1 bájt)
+0D030h	- 4. meghajtó aktuális sáv sorszáma (1 bájt)
+0D031h	- DISKIO lementett parancskódja (1 bájt)
+0D032h	- flag-ek az 1..6. parancsokhoz
+	    0.bit: 1- fej felemelve 0- fej letéve
+	    2.bit: 1- a fej még nem volt a megadott sávon (bekapcsolja a 15ms-os késleltetést a parancs végrehajtásánál)
+	    6.bit: 1- motor bekapcsolva
+
+0D033h	- oldal száma
+0D034h	- sáv száma
+0D035h	- szektor száma
+0D036h	- SEL_TIME: a DISKIO belsõ idõzítõje (induláskor: 110) (1 bájt)
+0D037h	- véletlenszámgenerátor címszámlálója (RND_0 .. RND_3) (1 bájt)
+0D038h  - az egységkezelõ lementett parancskódja (0..8) (1 bájt)
+0D039h	- 6 bájtos szektorfej buffer "cím olvasása" parancsnál (DISKIO) (pdf. 101-102.oldal)
+            +0 - lemezrõl olvasott sávszám        (1 bájt) (ld. pdf 102. oldal) (0D039h)
+            +1 - lemezrõl olvasott oldalszám      (1 bájt) (ld. pdf 102. oldal)
+            +2 - lemezrõl olvasott szektorsorszám (1 bájt) (ld. pdf 102. oldal)
+            +3 - lemezrõl olvasott szektor hossza (1 bájt) (ld. pdf 102. oldal)
+            +4 - lemezrõl olvasott CRC alsó bájt  (1 bájt) (ld. pdf 102. oldal)
+            +5 - lemezrõl olvasott CRC felsõ bájt (1 bájt) (ld. pdf 102. oldal)
+
+0D03Fh	- 0,1,2,3 meghajtót kiválasztó kód (1,2,4,8) (ld. pdf 96.oldal) (4* 1 bájt)
+0D043h	- 0,1,2,3 meghajtó paraméter bájtja (4* 1 bájt)
+	    0.bit: sávszám ellenõrzöttség jelzése (?)
+	    1.bit: 40 sávos lemez van a meghajtóban
+	    2.bit: 80 sávos lemez van a meghajtóban
+	    3.bit: UPB bit:  0- nincs UPB  1- érvényes az UPB
+
+0D047h	- 0,1,2,3 meghajtóban lévõ lemez sávonkénti szektorszáma (4* 1 bájt)
+0D04Bh	- 0,1,2,3 meghajtóban lévõ lemez sáv száma (4* 1 bájt)
+0D04Fh	- 0,1,2,3 meghajtóban lévõ lemez oldalainak száma (1 vagy 2) (4* 1 bájt)
+0D053h	- 0,1,2,3 meghajtóban lévõ lemez legnagyobb szektorsorszám alsó bájtja  (4* 1 bájt)
+0D057h	- 0,1,2,3 meghajtóban lévõ lemez legnagyobb szektorsorszám felsõ bájtja (4* 1 bájt)
+0D05Bh	- 0,1,2,3 meghajtóban lévõ lemez rejtett szektorok (a lemez elején), alsó bájt  (4* 1 bájt)
+0D05Fh	- 0,1,2,3 meghajtóban lévõ lemez rejtett szektorok (a lemez elején), felsõ bájt (4* 1 bájt)
+0D063h	- 0,1,2,3 meghajtóban lévõ lemez média azonosító (v. "hordozó") bájtja (4* 1 bájt)
+
+0D067h	- elsõ szektorbuffer címe  (2 bájt)
+0D069h	- aktuális szektorbuffer címe (2 bájt)
+0D06Bh	- veremmutató értéke FISH funkció belépésekor, az elmentett regiszterkészletre mutat (2 bájt)
+0D06Dh	- IGNORE válasz felajánlásának lehetõsége hibakezelésnél: 0 - lehet 0FFh - nem lehet
+0D06Eh	- fizikai meghajtó sorszáma (1 bájt) ???
+
+
+---- Könyvtárkezelés ----
+
+0D06Fh	- aktuális könyvtár klasztersorszáma (ha a 7. bit=1 akkor a fõkönyvtár) (2 bájt)
+0D071h	- alkönyvtár: aktuális klaszter  / fõkönyvtár: B= 0FFh C= szabad bejegyzések (?) (2 bájt)
+0D073h	- alkönyvtár: következõ klaszter / fõkönyvtár: B= 0FFh C= szabad bejegyzések (?) (2 bájt)
+0D075h	- könyvtár aktuális szektorának sorszáma (2 bájt)
+0D077h	- hátrelévõ szektorok a fõkönyvtárból vagy az alkönyvtár aktuális klaszterébõl (1 bájt)
+0D078h	- hátralévõ bejegyzések az aktuális könyvtárszektorban (1 bájt)
+0D079h	- bejegyzések száma az aktuális könyvtárszektorban /010h vagy 0D07Ah-ból másolt érték/ (1 bájt)
+0D07Ah	- szabad bejegyzések száma az utolsó (használt fõkönyvtári) szektorban (1 bájt)
+0D07Bh	- a könyvtárkezelési változók (0D06Fh..0D07Ah) elmentésére szolgáló terület (12 bájt)
+
+0D080h	- ide mutat IY a FISH funkció indulásakor
+
+0D087h	- fájlkezelési flag bájt: pl. fájl olvasásánál (FISH_00Fh) értéke 1 (1 bájt) /iy+007h/
+            0.bit: írás 0/olvasás 1
+	    1.bit: 1 - írás esetén 0-val kell kitölteni a nem használt területeket
+	    2.bit: 1 - alkönyvtár klaszter létehozása (a "." és ".." bejegyzések elkészítése)
+	    6.bit: 1 - fájlmutató következõ szektorra léptetésének engedélyezése
+	    7.bit: 1 - olvasásnál új hossz értéket számolt (többet akartunk olvasni a fájl hosszánál)
+
+0D088h	- lemezes átvitel (írás/olvasás) kezdõ memóriacíme (2 bájt)
+0D08Ah	- lemezes átvitel (írás/olvasás) hossza (2 bájt)
+0D08Ch	- ténylegesen átvitt (írt/olvasott) hossz (2 bájt)
+0D08Eh	- aktuális FCB-hez tartozó fájlmutató klaszter sorszáma a file FAT láncolatában (2 bájt)
+0D090h	- aktuális FCB-hez tartozó fájlmutató szektorsorszáma a klaszteren belül (1 bájt)
+0D091h	- aktuális FCB-hez tartozó fájlmutató szektoron belüli bájtcíme (<512) (2 bájt)
+0D093h	- klaszterenkénti szektorszám (1 bájt)
+0D094h	- aktuális FCB-hez tartozó fájlmutató tényleges klaszterazonosítója (2 bájt)
+0D096h	- aktuális FCB-hez tartozó fájlmutató (v. aktuális átvitt szektor) abszolút szektorcíme (2 bájt)
+0D098h	- íráshoz szükséges fájlméret-növelés bájtokban (2 bájt)
+0D09Ah	- útvonalnév elemzés aktuális pozíciója (2 bájt)
+0D09Ch	- könyvtárkezelési flag-ek (1 bájt) /iy+01Ch/
+            0.bit: 1 - ha már elmentette a keresés közben talált elsõ üres vagy törölt bejegyzés címét
+	    4.bit: 1 - könyvtár létrehozása
+	    6.bit: 1 - 0D06Fh és 0D09Dh tartalma megegyezik (két klasztersorszám)
+	    7.bit: 1 - elsõ és következõ keresés FISH funkcióknál
+
+0D09Dh	- (?) áthelyezendõ alkönyvtár elsõ klasztere (hurok elkerülésére: saját alkönyvtárába ne lehessen mozgatni) (2 bájt)
+0D09Fh	- (?) meghajtó sorszáma (?)(1 bájt)
+0D0A0h	- (?) megnyitott fájl elsõ klasztere (?) klasztersorszám (2 bájt)
+0D0A2h	- (?) flag-ek (1 bájt) /iy+022h/
+            0.bit: 1- az aktuális FAT elem átlóg a szektorhatáron
+	    2.bit: 0- könyvtárban való keresés során a DE reg. által mutatott cím helyes, a könyvtárszektort tartalmazó buffer adatterületén belülre mutat
+	           1- frissíteni kell a szektorbuffert és DE-t
+
+0D0A3h	- FAT szektor sorszámának tárolására (2 bájt)
+0D0A5h	- szektorhatáron átlógó FAT elem ideiglenes tárolására (2 bájt)
+0D0A7h	- (használható) FAT példányok száma (?) (1 bájt)
+0D0A8h
+0D0A9h
+0D0AAh	- (?) melyik meghajtó egységben melyik fizikai lemez van (igazából csak az elsõ 4 bejegyzésnek lenne értelme) (17 bájt)
+0D0BBh	- fizikai meghajtók táblázatcímei (17*2bájt) (ld. 0D0EEh, 0D14Eh, 0D1AEh, 0D20Eh)
+0D0DDh	- logikai meghajtók hozzárendelési táblázata (fizikai meghajtó azonosítókat ad) (17 bájt)
+0D0EEh	- 1. meghajtó adattáblázata (egységleíró) (96 bájt)
+0D14Eh	- 2. meghajtó adattáblázata (egységleíró) (96 bájt)
+0D1AEh	- 3. meghajtó adattáblázata (egységleíró) (96 bájt)
+0D20Eh	- 4. meghajtó adattáblázata (egységleíró) (96 bájt)
+0D26Eh	- belsõ, fix diszk átviteli terület (512 bájt)
+0D46Eh	- belsõ FCB puffer (48 bájt)
+0D49Eh	- belsõ név puffer (11 bájt)
+0D4A9h	-
+0D4AAh	- egy '\' kerül ide az elsõ (al)könyvtárba való belépéskor (1 bájt)
+0D4ABh	- aktuális útvonalnév string puffer (64 bájt)
+0D4EBh	- egy ':' karaktert tartalmaz, ez jelzi az útvonalnév puffer végét (1 bájt)
+
+0D4FAh	- 1. szektorbuffer (512 + 11 bájt)
+0D705h	- 2. szektorbuffer (512 + 11 bájt)
+0D910h	- 3. szektorbuffer (512 + 11 bájt)
+0DB1Bh	- FISH funkció hívásakor ide menti A  reg.-et (1 bájt)
+0DB1Ch	- FISH funkció hívásakor ide menti DE reg.-et (2 bájt)
+0DB1Eh	- STOP_FLAG másolata, mindig a legutoljára bemásolt értéket tartalmazza, ha eltér a rendszer flag-étõl, akkor az ISR frissíti 0DFF4h-t is (1 bájt)
+0DB1Fh	- év (1980-hoz képest relatív) (0..99)
+0DB20h	- nap (1..31)
+0DB21h	- hónap (1..12)
+0DB22h	- rendszeridõ perc (0..59)
+0DB23h	- rendszeridõ óra (0..23)
+0DB24h	- rendszeridõ századmásodperc (0..99)
+0DB25h	- rendszeridõ másodperc (0..59)
+0DB26h	- USRTAB-ban lévõ EXT2-be írandó címet tárolja, ami a kártya azonosító neve (VT-DOS) utáni bájt címe az U0 RAM eljén lévõ "kártyapufferben" (2 bájt)
+
+
+---- RAM-ba másolt programkódok ----
+
+0DB28h	- memória lapozó rutin meghívása FISH funkciók belépésekor (0DB2B-n a lapozandó cím) (6 bájt)
+0DB2Eh	- memória lapozó rutin (hossz: 0EAh)
+0DB62h	- .db	02Eh,02Eh				; ".."
+	  .db	020h,020h,020h,020h,020h		; összesen 10 db. SPACE karakter
+	  .db	020h,020h,020h,020h,020h
+0DB6Eh	- .db	00h					; nulla hosszúságú útvonalstring
+0DB6Fh  - VT-DOS megszakításkiszolgáló rutin
+0DB99h	- MOPS megszak. rutin -> kártya inicializálása és MOPS funkciók végrehajtása alatt aktív
+0DBC1h	- MOPS megszakításkezelõ rutin (0.funkció)
+0DC0Fh  - BASIC CLI külsõ hibakezelõ rutinja
+
+
+---- MDD (MOPS DISK DEVICE) adatterület ----
+
+0DC12h	- olvasásra megnyitott fájl FCB-je (48 bájt)
+0DC42h	- a bufferben hátralévõ karakterek száma (1 bájt)
+0DC43h	- aktuális karakter címe a bufferben (1 bájt)
+0DC44h	- a bufferben lévõ karakterek száma (1 bájt)
+0DC45h	- olvasási puffer (256 bájt), ide mutat IX input mûveletek esetén
+
+0DD45h	- írásra megnyitott fájl FCB-je (48 bájt)
+0DD75h	- a bufferben hátralévõ karakterek száma (1 bájt)
+0DD76h	- aktuális karakter címe a bufferben (1 bájt)
+0DD77h	- a bufferben lévõ karakterek száma (1 bájt)
+0DD78h	- írási puffer (256 bájt), ide mutat IX output mûveletek esetén
+
+---- MDD (MOPS DISK DEVICE) adatterület vége ----
+
+
+0DE78h	- MOPS által nem használt terület (377 bájt)
+...
+0DFF1h	- DISK_RAM_OK: ha inicializáláskor értéke nem nulla és a RAM terület sem sérült, akkor nem törli a RAM-ot (1 bájt)
+0DFF2h	- VT-DOS flag: DOS-ból 000h-ra állítva BASIC-ben indul újra a rendszer; ha BASIC-ben kiolvasva 0FFh az értéke, az azt jelenti, hogy nincs VT-DOS cartridge (1 bájt)
+0DFF3h	- fájl önmagára másolás elleni védelme: ha 0FFh, akkor a fájl létrehozási funkció nem hoz létre fájlt, ha az megegyezik a legutoljára megnyitottal (FISH kilépésekor nullázódik, CLI állítja be) (1 bájt)
+0DFF4h	- STOP_FLAG másolata (ha 0FFh: CTRL-ESC-t nyomtak) (1 bájt)
+0DFF5h	- floppy SW belsõ változóinak báziscíme (IY-ba kerül, értéke 0D080h) (2 bájt)
+0DFF7h	- FSH_PG: a 3. memórialap lapozása: 0-> felhasználói RAM   bármi más-> belsõ RAM (ld. pdf 94. oldal) (1 bájt)
+0DFF8h	- ERV_ADDR: külsõ hibakezelõ függvény címe (ld. pdf 94. oldal) (2 bájt)
+0DFFAh	- a lemezvezérlõ ROM aktuális lapozóértéke (a lapregiszter másolata)(1 bájt)
+0DFFBh	- paraméter regiszter (port cím: x4h) másolata (csak a DISKIO használja) (1 bájt)
+0DFFCh	- Port 6 másolata (1 bájt)
+0DFFDh  - Port 5 másolata (1 bájt) (floppy SW nem használja)
+0DFFEh	- Port 3 másolata (1 bájt)
+0DFFFh	- P_SAVE másolata (Port 2 másolatának a másolata) (1 bájt)
+
+
+
+
+
+
+;
+;-----------------------------------------------------------------------------------
+;	BASIC CLI változói az U0 RAM-ban a kazetta munkaterületen (00BF0h - 00D8Fh)
+;-----------------------------------------------------------------------------------
+;
+
+00BF0h	- CLI puffer kezdõcímét tartalmazó változó (2 bájt)
+00BF2h	- CLI puffer mérete (2 bájt)
+00BF4h	- MOPS által utoljára megnyitott fájl neve (hossz + fájlnév, átfedésben a CLI parancssorral)
+00BF5h	- CLI interaktív módban a beolvasott parancssor-string hossza (1 bájt)
+00BF6h	- CLI interaktív módban a beolvasott parancssor-string (max. 128 karakter)
+00C75h	- 4 bájtos puffer bináris->decimális konverzióhoz, LSB->MSB bájtsorrend (4 bájt)
+00C79h	- FCB1 (pl. meghatározott vagy használatlan FCB a kereséshez) (48 bájt)
+00CA9h	- FCB2 (pl. kereséshez -> hely az FCB számára) (48 bájt)
+00CD9h	- FCB3 (pl. átnevezéshez) (48 bájt)
+00D09h	- FCB4 (pl. COPY-nál a létrehozott cél fájl) (48 bájt)
+00D39h	- FCB5 (pl. COPY-nál ha csak a cél könyvtár van megadva, az alkönyvtár keresési FCB-je) (48 bájt)
+00D69h	- a könyvtárban talált fájlokat számlálja (2 bájt)
+00D6Bh	- flag-ek: 4.bit: pl.könyvtár törlésnél 1 (1 bájt)
+00D6Ch	- flag bájt:                              (1 bájt)
+	   6.bit: 1-"COPY"-nál már egyszer megpróbálta létrehozni a cél fájlt (kétszer próbálkozik .DIRX hiba esetén)
+	   5.bit: 0-"TYPE" 1-"COPY"
+00D6Dh	- CLI karakteres output választás:        (1 bájt)
+	   00h - képernyõ a kimenet
+	   01h - a definiált CLI pufferbe kerülnek a kiírandó karakterek
+	   02h - a nyomtatóra kerül a kimenet
+00D6Eh	- módosított opcionális flag-eket tartalmazó bájt (pl. DIR parancsnál) (1 bájt)
+00D6Fh	- parancssorban megadott opcionális paraméterek flagbájtja (minden paraméterhez egy bit tartozik)
+	  WxxxSTHv  x: ismeretlen/ nem használt  v: valid flag (?) 4.bit: könyvtártörlés (nem tartozik paraméterhez) (1 bájt)
+00D70h	-
+00D71h	- saját '>' karakter mátrixa (10 bájt)
+00D7Bh	- saját ':' karakter mátrixának utolsó bájtja (az elsõ 9 átfedésben van 0D72..0D7A-n) (1 bájt)
+00D7Ch	- 
+00D7Dh	- 0FFh ha CLI parancs végrehajtás volt (nem interaktív mód) (1 bájt)
+00D7Eh	- veremmutató regiszter (SP) értéke a CLI indulásakor (2 bájt)
+00D80h	- a CLI pufferbe írt karakterek száma (2 bájt)
+00D82h
+00D83h	- "COPY"-nál FCB3-ban felülírandó joker karaktereket is tartalmazó fájlnév és még az utána következõ 2 bájt másolata (13 bájt)
+00D90h	- /az elsõ már nem használt bájt/
+
+
+
+
+
+;
+;-----------------------------------------------------------------------------------
+;	Adatstruktúrák és táblázatok felépítése
+;-----------------------------------------------------------------------------------
+;
+
+
+Meghajtó vagy lemez adattáblázata (0D0BBh címen tárolt pointerek által mutatott táblázatok) (ld. pdf 84. oldal, doksihoz képes +8-as címek):
+
++06h	- egységszám az egységkezelõnek (0..3)
++07h	- aktuális egységszám (0..16) (0D0AAh táblázaton belüli elem sorszáma)
++08h	- fizikai meghajtó sorszáma (0..16)
++09h	- meghajtó idõzítõje: a megszakítási rutin csökkenti eggyel, amíg nagyobb 2-nél (általában 100-ról indul)
+	  00h - egyáltalán nem volt még beolvasva a lemez UPB-je és azonosítója (?)
+	  01h - (?)
+	  02h - (?)
++0Ah	- alapegység maszk (klaszter szektorszám - 1)
++0Bh	- klaszterenkénti szektorszám 2 alapú logaritmusa
++0Ch,0Dh- az elsõ FAT szektor szektorszáma
++0Eh	- FAT példányok száma
++0Fh	- szabad bejegyzések száma az utolsó (használt fõkönyvtári) szektorban
++10h	- fõkönyvtár szektorainak száma
++11h	- egy FAT példány szektorainak száma
++12h,13h- fõkönyvtár kezdõ szektora
++14h,15h- adatterület kezdete
++16h,17h- max. klaszter szám
++18h	- "piszkos diszk" jelzõ: 0-tiszta / 1-piszkos
++19h	- 4 bájtos kötetazonosító (4 darab 0FFh ha nincs érvényes azonosító száma a lemeznek)
++1Dh	- média azonosító ("hordozóbájt")
++1Eh,1Fh- 00h (?)/ (1Fh - 7. bit (?)) (?) aktuális könyvtár klasztere / ha 7. bit=1 -> fõkönyvtár
++20h	- aktuális útvonal string (00h-val lezárva) (65 bájt)
+
+
+
+
+Szektorbuffer (ld. pdf 91. oldal):
+
+00h,01h	- következõ szektorbuffer címe, ha nincs következõ, akkor 0000h (2 bájt)
+02h	- 6..0 bit: fizikai egységszám, amihez a buffer tartozik
+	  7.bit: (?)
+03h	- flag bájt (1 bájt)
+	  0.bit: szektorbuffer-lánc mûveleteknél használt, 1 ha a buffer a keresett meghajtóhoz tartozik
+	  1.bit: IGNORE engedélyezett hibakezelés esetén
+	  6.bit: az összes FAT példányt állítani kell (?)
+	  7.bit: a buffert módosították ("piszkos")
+04h,05h - (abszolút) szektorsorszám (2 bájt)
+06h	- (használható) FAT példányok száma (?) (0D0A7h-bõl átmásolva) (1 bájt)
+07h	- egy FAT példány szektorainak száma (1 bájt)
+08h     - ismeretlen funkciójú bájt, vagy nem használt (1 bájt)
+09h,0Ah	- meghajtó (vagy lemez) adattáblázat címe (2 bájt)
+0Bh     - buffer terület (512 bájt)
+
+
+
+
+Nyitott FCB (nem dokumentált bájtok):
+
+13h	- a CLI ide menti az útvonalnévelemzés visszatérési jelzõbitjeit (? esetleg csak meghatározott FCB-nél) (1 bájt)
+14h	- CLI "COPY"-nál: 7.bit: 0-a cél fájl már létrehozva és megnyitva  1-(pl. TYPE és COPY útvonalnév elemzés után 1-re állítja) (1 bájt)
+
+1Fh	- fájlt tartalmazó könyvtár klasztersorszáma (alsó 8 bit)
+20h	- 0..3 bit: fájlt tartalmazó könyvtár klasztersorszáma (felsõ 4 bit)
+	  5.bit: csak olvasható fájl
+	  6.bit: a fájlba írás történt (fájl megnyitásakor 0)
+	  7.bit: az aktuális könyvtár a fõkönyvtár (?)
+21h,22h	- a fájl elsõ klasztere (2 bájt)
+23h,24h	- (?) fájl aktuális klasztere (2 bájt)
+25h,26h	- (?) fájl aktuális klaszterének sorszáma (a fájl FAT láncolatában) (2 bájt)
+
+
+
+
+Belsõ flag-ek C regiszterben könyvtármûveleteknél:
+0.bit - 0-fájlnév másolása az FCB-be  1-fájlnév az útvonalban marad
+1.bit - FISH 01h esetén belépéskor 0 / kötetnév feldogozásánál 1-re állítja
+2.bit - (?) az aktuális könyvtár klaszterét összehasonlítja 0D09Dh tartalmával és állítja (iy+01Ch)-t ha megegyeznek
+7.bit - (?) a meghajtó aktuális könyvtárklasztere megfelel az útvonalstringnek / 1 ha a megh.tábl. aktuális könyvtár klasztere = 0000h / nem lép be az alkönyvtárba, csak az útvonalstringet módosítja
+
+
+

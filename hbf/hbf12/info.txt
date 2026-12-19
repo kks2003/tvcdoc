@@ -1,0 +1,55 @@
+VT-DOS kompatibilis floppy diszk illesztõ ver.1.2
+=================================================
+
+Néhány információ a forráskódokról:
+
+A teljes 16KB-os ROM 4 darab egyenként 4KB-os lapból áll.
+Minden lap a 0C000h...0CFFFh címtartományban helyezkedik el, a
+hozzájuk tartozó forrás külön ASM fájlban található.
+
+A forrásfájlokban az egyes label-ek nevei tartalmazzák az
+adott utasítás tényleges hexadecimális címét.
+Ha más utasítások címére is szükség van, a BAT fájl futtatásával
+a fordítás során elõálló .LST fájlok tartalmazni fogják azokat.
+
+A lefordított teljes bináris állomány (HBF.ROM) csak az utolsó
+néhány bájtban tér el az eredeti VT-DOS-os bináris fájltól.
+Az eltérést az eredeti ROM fájl végén található "szemét" okozza,
+ami lényegében, a kódban már elõrébb szereplõ néhány blokk
+ismétlõdése.
+
+A leírásoknál hivatkozott PDF fájl a tvcvt-doskompfdiszk.pdf -
+VT-DOS kompatibilis flopp diszk c. könyv.
+Ez tartalmaz minden további szükséges ismeretet a kódok értelmezéséhez.
+Ahol eltérés tapasztalható, ott a kódban lévõ állítások tekintendõk
+a valósnak.
+
+A kódban a bizonytalan részeknél (?) szerepel.
+A programozási hiba gyanús helyeket a "bug" szó jelöli.
+
+Az egyes ROM lapok között szubrutinhívások vannak. Ilyenkor a hívó
+rutin a RAM-ban lévõ segédrutin segítségével lapozza át a ROM-ot a
+hívott funkció eléréséhez. A hívott cím a RAM lapozó rutint meghívó
+utasítást követõ 2 bájton helyezkedik el, egy "lineáris" címzéssel megadva.
+Pl.:
+	call	LDB2E			; RAM lapozó rutin hívása
+;
+	.dw	0EEC0h			; hívandó rutin "lineáris" címe
+;
+
+A fenti példában a RAM-ban lévõ lapozó rutin címe DB2Eh. A ténylegesen
+hívandó rutin címe pedig 0EEC0h. A ROM csak a 0C000h...0CFFFh
+címtartományban érhetõ el, ezért a hívandó rutin valós címe:
+0CEC0h a 2. ROM lapon.
+
+Mivel a hívott rutin címe közvetlen adatként szerepel, ha az adott lap
+forráskódjában ez a cím változik, akkor minden más lapon lévõ hivatkozást
+utólag hozzá kell igazítani.
+
+
+A forrás-állományok tartalma:
+
+hbf_p0.asm - 0. ROM lap: inicializálások, MDD, egységkezelõ, FISH funkciók
+hbf_p1.asm - 1. ROM lap: FISH segédfunkciók, hibakezelõ rutinok, szövegkonstansok
+hbf_p2.asm - 2. ROM lap: FISH funkciók, DISKIO, ISR fõrutin
+hbf_p3.asm - 3. ROM lap: BASIC CLI (Command Line Interpreter)
