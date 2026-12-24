@@ -1,6 +1,6 @@
 # A VT-DOS 1.2 lemez programjai
 
-Ez a leírás a `16.DSK` lemezkép `UTILS` könyvtárában lévő programokról szól. A lemez felépítése a [LEMEZ.md](LEMEZ.md)-ben van. A CONVERT.COM leírása külön készült el: [CONVERT.md](../convert/CONVERT.md).
+Ez a leírás a `16.DSK` lemezkép `UTILS` könyvtárában lévő programokról szól. A lemez felépítése a [LEMEZ.md](LEMEZ.md)-ben van. A CONVERT.COM leírása külön készült el: [CONVERT.md](CONVERT.md).
 
 Minden program Videoton TVC-re, VT-DOS alá készült, „Copyright (1987) IS Systems Ltd.” felirattal, 1.2-es verziószámmal. A betöltési cím 0100h.
 
@@ -8,7 +8,7 @@ Minden program Videoton TVC-re, VT-DOS alá készült, „Copyright (1987) IS Sy
 |---|---|---|---|---|
 | BACKUP.COM | 14336 | `23664d743e3ebcde3fbeff2b451cf138` | fájlok és könyvtárak mentése | [BACKUP.asm](BACKUP.asm) |
 | CHKDSK.COM | 5888 | `a812210049ae1cec12a354f96a295397` | lemezellenőrzés és javítás | [CHKDSK.asm](CHKDSK.asm) |
-| CONVERT.COM | 10368 | `21a0d20dcb63f69fa0af7e2f243f6859` | másolás CP/M és VT-DOS között | [CONVERT.asm](../convert/CONVERT.asm) |
+| CONVERT.COM | 10368 | `21a0d20dcb63f69fa0af7e2f243f6859` | másolás CP/M és VT-DOS között | [CONVERT.asm](CONVERT.asm) |
 | DISKCOPY.COM | 13184 | `f6347cf0d1e0706c001fcaae6675ac18` | teljes lemez másolása | [DISKCOPY.asm](DISKCOPY.asm) |
 | EDFORM.COM | 5760 | `c04b2c306045e626f460556cfb870fad` | a CONVERT formátumfájljának szerkesztése | [EDFORM.asm](EDFORM.asm) |
 | TRANS.COM | 3328 | `fdc87b1be835dd204ee47f183f0e3425` | másolás karakterek cseréjével | [TRANS.asm](TRANS.asm) |
@@ -149,7 +149,7 @@ A FAT-munkatábla alapegységenként egy 16 bites szó. Az alsó 12 bit a követ
 EDFORM
 ```
 
-Az aktuális könyvtárból tölti be a `FORMDATA.DAT`-ot, amelyből a CONVERT a CP/M lemezformátumokat veszi. A fájl szerkezete a [CONVERT.md](../convert/CONVERT.md)-ben van leírva. A menü: `1` új formátum, `2` szerkesztés, `3` törlés, `4` mentés és kilépés, `5` kilépés mentés nélkül. (A kézikönyv és a súgó még betűs menüt ír le.)
+Az aktuális könyvtárból tölti be a `FORMDATA.DAT`-ot, amelyből a CONVERT a CP/M lemezformátumokat veszi. A fájl szerkezete a [CONVERT.md](CONVERT.md)-ben van leírva. A menü: `1` új formátum, `2` szerkesztés, `3` törlés, `4` mentés és kilépés, `5` kilépés mentés nélkül. (A kézikönyv és a súgó még betűs menüt ír le.)
 
 ### Fő lépések
 
