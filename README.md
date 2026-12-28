@@ -35,6 +35,7 @@ felismerési hibák lehetnek.
 - [TVC_portok.pdf](TVC_portok.pdf): ki- és bemeneti portok
 - [TVC_RST$30_kódok.pdf](TVC_RST$30_kódok.pdf): rendszerhívások kódjai
 - [tvc_karakterkeszlet_ekezetes.md](tvc_karakterkeszlet_ekezetes.md): az ékezetes betűk kódjai
+- [tvc_billentyuzet.md](tvc_billentyuzet.md): a billentyűzet kiosztása fényképpel, és melyik billentyű a mátrix melyik sora és bitje
 
 ### Grafika, hang és hardver
 

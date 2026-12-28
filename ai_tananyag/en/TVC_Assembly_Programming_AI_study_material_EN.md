@@ -753,18 +753,18 @@ Memory allocation for machine code: `POKE 2841,255 : POKE 2842,124` (HI_MEM = `7
 
 | Row | b7 | b6 | b5 | b4 | b3 | b2 | b1 | b0 |
 |---|---|---|---|---|---|---|---|---|
-| 0 | `!` 4 | `'` 1 | £(?)| `/` 6 | `&` 0 | `"` 2 | `+` 3 | `%` 5 |
-| 1 | `=` 7 | Ö | Ó | `#` `*` | Ü | `)` 9 | `(` 8 | `^` |
-| 2 | R | Q | `@` | Z | `$` `:` | W | E | T |
-| 3 | U | P | Ú | `{` `[` | Ő | O | I | `}` `]` |
-| 4 | F | A | `>` `<` | H | `\` | S | D | G |
+| 0 | `4` `!` | `1` `'` | Í | `6` `/` | `0` `&` | `2` `"` | `3` `+` | `5` `%` |
+| 1 | `7` `=` | Ö | Ó | `*` `#` | Ü | `9` `)` | `8` `(` | `^` `~` |
+| 2 | R | Q | `@` `` ` `` | Z | `;` `$` | W | E | T |
+| 3 | U | P | Ú | `[` `{` | Ő | O | I | `]` `}` |
+| 4 | F | A | `<` `>` | H | `\` `\|` | S | D | G |
 | 5 | J | É | Ű | RETURN | Á | L | K | DEL |
 | 6 | V | Y | LOCK | N | SHIFT | X | C | B |
-| 7 | M | `=`(`-`) | SPACE | CTRL | ESC | `.` `:` | `,` `?` | ALT |
+| 7 | M | `-` `_` | SPACE | CTRL | ESC | `.` `:` | `,` `?` | ALT |
 | 8 | – | LEFT | RIGHT | ACC | FIRE | DOWN | UP | INS |
 | 9 | – | LEFT | RIGHT | ACC | FIRE | DOWN | UP | – |
 
-(In the sources the printed symbol of b5 of row 0 and b3 of row 5 is OCR-faulty/contradictory: [GK]/[PG] give them differently. **Rows 8 and 9** – the joysticks – are unambiguous.) Row 8 = the built-in joystick **and** the front (right) external connector; row 9 = the rear (left) external joystick. ACC = accelerator ring ("second fire"). [OS 9.1, Appendix 13]
+(The first symbol is the unshifted, the second the SHIFTed one. The table comes from the ROM's decoding tables [`D7BFH`, `D80FH`]; photo of the machine and explanation (in Hungarian): [tvc_billentyuzet.md](../../tvc_billentyuzet.md). Several symbols are wrong in the figures of the scanned books.) Row 8 = the built-in joystick **and** the front (right) external connector; row 9 = the rear (left) external joystick. ACC = accelerator ring ("second fire"). [OS 9.1, Appendix 13]
 
 ### 6.3 The PICTURE system variable (filled by the ROM IT)
 
@@ -1296,7 +1296,7 @@ It can be called exactly like the cassette (`D1H, 51H, D2H, 52H, D3H, 53H, D4H/5
 | 13 | Unit of the screen start address | [PG]: "+1 → 4 pixel rows" vs. examples (256 → row 16) | **+64 = 4 TV lines** (examples) |
 | 14 | The `6659` `USR` header | [GRAF]: 5 zeros (text) vs. `DB 0,0,0,0` | 6639+15+5 = 6659 |
 | 15 | L_STYLE type count | 14 ([PG],[BSEG]) vs. 16 ([UPM]) / 0..16 ([OS] appx.) | the values of BASIC `SET STYLE` |
-| 16 | Some signals of the keyboard matrix | differ by OCR/publication (row 0 b5, row 1 b5, row 5 b3, etc.) | rows 8 and 9 (joystick) are unambiguous; otherwise use the BASIC key codes |
+| 16 | Some signals of the keyboard matrix | differ by OCR/publication (row 0 b5, row 1 b5, row 5 b3, etc.) | **settled** from the ROM decoding tables and a photo of the machine, see 6.2 and [tvc_billentyuzet.md](../../tvc_billentyuzet.md) |
 | 17 | ROM IT address (`C412H`), ROM addresses of the RSTs | "not guaranteed address" | use the RAM entries `0038H`/`0030H` |
 | 18 | Floppy-ROM and VT-DOS source | `info.txt`: in case of a discrepancy the statements in the code are the real ones; some comments carry `?`/`bug` | the code |
 

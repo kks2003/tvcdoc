@@ -752,18 +752,18 @@ Az `IN_TABLE` (`0B00H`) és `OUT_TABLE` (`0B08H`) osztályonként 1 bájtot tart
 
 | Sor | b7 | b6 | b5 | b4 | b3 | b2 | b1 | b0 |
 |---|---|---|---|---|---|---|---|---|
-| 0 | `!` 4 | `'` 1 | £(?)| `/` 6 | `&` 0 | `"` 2 | `+` 3 | `%` 5 |
-| 1 | `=` 7 | Ö | Ó | `#` `*` | Ü | `)` 9 | `(` 8 | `^` |
-| 2 | R | Q | `@` | Z | `$` `:` | W | E | T |
-| 3 | U | P | Ú | `{` `[` | Ő | O | I | `}` `]` |
-| 4 | F | A | `>` `<` | H | `\` | S | D | G |
+| 0 | `4` `!` | `1` `'` | Í | `6` `/` | `0` `&` | `2` `"` | `3` `+` | `5` `%` |
+| 1 | `7` `=` | Ö | Ó | `*` `#` | Ü | `9` `)` | `8` `(` | `^` `~` |
+| 2 | R | Q | `@` `` ` `` | Z | `;` `$` | W | E | T |
+| 3 | U | P | Ú | `[` `{` | Ő | O | I | `]` `}` |
+| 4 | F | A | `<` `>` | H | `\` `\|` | S | D | G |
 | 5 | J | É | Ű | RETURN | Á | L | K | DEL |
 | 6 | V | Y | LOCK | N | SHIFT | X | C | B |
-| 7 | M | `=`(`-`) | SPACE | CTRL | ESC | `.` `:` | `,` `?` | ALT |
+| 7 | M | `-` `_` | SPACE | CTRL | ESC | `.` `:` | `,` `?` | ALT |
 | 8 | – | LEFT | RIGHT | ACC | FIRE | DOWN | UP | INS |
 | 9 | – | LEFT | RIGHT | ACC | FIRE | DOWN | UP | – |
 
-(A forrásokban a nyomtatott 0. sor b5 és az 5. sor b3 jele OCR-hibás/ellentmondó: [GK]/[PG] eltérően ad. A **8. és 9. sor** – a botkormányok – egyértelmű.) Sor 8 = beépített botkormány **és** az elülső (jobb) külső csatlakozó; sor 9 = hátsó (bal) külső botkormány. ACC = gyorsító gyűrű („második tűz”). [OS 9.1, Függ. 13]
+(Az első jel az alap, a második a SHIFT-es. A táblázat a ROM dekódoló tábláiból [`D7BFH`, `D80FH`] készült; fénykép a gépről és magyarázat: [tvc_billentyuzet.md](../tvc_billentyuzet.md). A beolvasott könyvek ábráiban több jel hibás.) Sor 8 = beépített botkormány **és** az elülső (jobb) külső csatlakozó; sor 9 = hátsó (bal) külső botkormány. ACC = gyorsító gyűrű („második tűz”). [OS 9.1, Függ. 13]
 
 ### 6.3 A PICTURE rendszerváltozó (a ROM-IT tölti)
 
@@ -1295,7 +1295,7 @@ Ugyanúgy hívható, mint a kazetta (`D1H, 51H, D2H, 52H, D3H, 53H, D4H/54H, D5H
 | 13 | Képkezdő cím egysége | [PG]: „+1 → 4 pixelsor” vs. példák (256 → 16. sor) | **+64 = 4 TV-sor** (példák) |
 | 14 | `6659`-es `USR` fejléc | [GRAF]: 5 nulla (szöveg) vs. `DB 0,0,0,0` | 6639+15+5 = 6659 |
 | 15 | L_STYLE típusszám | 14 ([PG],[BSEG]) vs. 16 ([UPM]) / 0..16 ([OS] függ.) | a BASIC `SET STYLE` értékei |
-| 16 | Billentyű-mátrix egyes jelei | OCR/kiadványonként eltérő (0. sor b5, 1. sor b5, 5. sor b3 stb.) | a 8., 9. sor (joystick) egyértelmű; a többi esetben használd a BASIC kulcskódokat |
+| 16 | Billentyű-mátrix egyes jelei | OCR/kiadványonként eltérő (0. sor b5, 1. sor b5, 5. sor b3 stb.) | **eldöntve** a ROM dekódoló táblái és egy gép fényképe alapján, lásd 6.2 és [tvc_billentyuzet.md](../tvc_billentyuzet.md) |
 | 17 | ROM-IT cím (`C412H`), RST-ek ROM-címei | „nem garantált cím” | használd a RAM-beli `0038H`/`0030H` belépést |
 | 18 | Floppy-ROM és VT-DOS forrás | `info.txt`: eltérés esetén a kódban lévő állítások a valósak; néhány kommentnél `?`/`bug` | a kód |
 
