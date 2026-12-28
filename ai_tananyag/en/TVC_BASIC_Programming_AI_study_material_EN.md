@@ -6,6 +6,8 @@
 > **Language.** English translation of the Hungarian original; the BASIC keywords and the names of the system variables are the originals.
 > **Companion document.** For the assembly side (ports, paging, video memory, RST 30H calls) see `TVC_Assembly_Programozas_AI_tananyag.md` (English: `en/TVC_Assembly_Programming_AI_study_material_EN.md`). This document repeats from it only what is needed for access from BASIC (POKE/PEEK/OUT/IN/USR/EXT).
 
+> **Example programs.** BASIC listings: `csupajatektvc.md`, `tvcbiblia.md`. Commented sources of larger, pure BASIC games (with hardware scrolling and music) are in the external Fast&Force repo: [sources/Kulso_forrasok.md](../../sources/Kulso_forrasok.md) (Hungarian). `tvcbiblia.md` and the other books are scans, so the listings may contain recognition errors.
+
 ---
 
 ## 0. Source key

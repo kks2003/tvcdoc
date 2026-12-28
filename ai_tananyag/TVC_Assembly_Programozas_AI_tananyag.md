@@ -5,6 +5,7 @@
 > **Alapelv.** Minden állítás a `tvcdoc` repó dokumentumaiból származik (lásd a forráskódokat lent). Ahol a források **ellentmondanak egymásnak**, ott `⚠ ELLENTMONDÁS` jelölés van és megadom, melyiket tekintsük mérvadónak, és miért. Ahol valami **nincs dokumentálva**, ott ezt kimondom, nem találok ki semmit.
 > **Nyelv.** A leírás magyar; az assembly mnemonikok, regiszternevek, a rendszerváltozók eredeti nevei változatlanok.
 > **Hangsúly.** Azokra a tulajdonságokra, amelyek a TVC-ben **eltérnek más Z80-as gépektől** (pl. ZX Spectrum): lapozott memória, a RAM-ban lévő RST-vektorok, bitmap videómemória 3 üzemmóddal és palettával, CRTC 6845, portmásolatok, hang, billentyűzetmátrix, az RST 30H-s "funkcióhívások".
+> **Működő példakód.** A repó `sources/` mappájában van: feladatonként ajánlott minta a [sources/README.md](../sources/README.md#ajánlott-minta-feladatonként) fájlban, rövid lista a 11.8. fejezetben.
 
 ---
 
@@ -567,6 +568,7 @@ SET_SCREEN_START:
 ```
 - `HL = 0`: a kép a VRAM 1. sorától indul; `HL = 256` → a 16. TV-sortól; `HL = 640` → a 40. TV-sortól [PG]. A példákból: **a képkezdő cím egysége a CRTC-karakter (=bájt) cím, a 64-gyel való léptetés 4 TV-sornyi (1 karaktersornyi) eltolást ad.**
 - ⚠ A [PG] szövege szerint „a cím egyesével növelve folytonos függőleges scrollt kapunk, minden lépés 4 pixelsornyi”; ez ellentmond a saját példáinak (256 → 16. sor). A példák/CRTC-szervezés (MA6..MA11 = karaktersor) alapján a **+64 = 4 TV-sor**; a +1 értelmezése (bájtos eltolás) a forrásokban nincs kifejtve – a [GE] szerint a **vízszintes hardveres scroll még nincs megvalósítva**, csak a függőleges (ScrollUp/ScrollDown).
+- **Vízszintes görgetés a gyakorlatban:** a repó forrásai szerint a képkezdő cím +1 léptetése a képet 1 bájttal (G16-ban 2 képponttal) oldalra tolja. Minden lépésnél új oszlopot kell rajzolni, és a tartalom soronként átcsúszik, ezért a sprite-ok sorvégi átlógását kezelni kell. Minta: `sources/Fuss!-source-2020-jan-29/Fuss.tvcasm` (`SCROLL`), leírással: `sources/PrisonBreed_ScrollSprite/`.
 
 #### 4.7.3 Mind a 256 sor / a 25. sor megjelenítése
 
@@ -1121,6 +1123,23 @@ wait:   ld   a, $C0         ; minden olvasas elott ujra!
 
 Részletek, tiltott műveletek és ellenőrző lista: [TVC256k_fuggvenyhivas_varakozas.md](../TVC256k_fuggvenyhivas_varakozas.md).
 
+### 11.8 Működő példakód a repóban
+
+Ezek valódi programok forrásai (`sources/`), nem ennek a tananyagnak a levezetései. Átvétel előtt nézd meg a feltételeiket: [sources/README.md](../sources/README.md#ajánlott-minta-feladatonként).
+
+| Téma (fejezet) | Fájl a `sources/` alatt | Keresendő címke |
+|---|---|---|
+| Programváz, alaprutinok (9, 11) | `TVCAsmStarterKit/TVC-asm-rutinok.tvcasm` | `INIT`, `PUT_SPRITE`, `DRAW_SPRITE` |
+| Függőleges görgetés (4.7.2) | ugyanott | `SCROLL_UP`, `SET_CRTC_SCREEN_START` |
+| Vízszintes görgetés (4.7.2) | `Fuss!-source-2020-jan-29/Fuss.tvcasm` | `SCROLL` |
+| 8 irányú görgetés, sprite-ok | `PrisonBreed_ScrollSprite/README.md` | `pbSetCrtc`, `pbSprDraw` |
+| 256 látható képsor (4.7.3) | `TVCAsmStarterKit/TVC-asm-rutinok.tvcasm` | `SET_CRTC_256_LINES` |
+| Háttérpuffer, változott részek másolása (11.5) | `Game alap v1/Game Alap.dt80asm` | `Render`, `GenerateRenderRects` |
+| Két képernyő 16 KB-ban | `TVC-DoubleBuffer/dbuffer.tvcasm` | `SET_SCREEN_1`, `SET_SCREEN_2` |
+| Saját megszakításkezelő (7) | `TVCAsmStarterKit/TVC-asm-rutinok.tvcasm` | `SET_SELF_INTERRUPT` |
+| Többcsatornás zene megszakításból (10) | `3 csatornás asm lejátszó/` | `IT_HANDLER`, `START_MUSIC_MIXER` |
+| Digitális hang (10.5) | `TVC-digi-hang/DigiHang.dt80asm` | `DIGI_PLAY_LOOP` |
+
 ---
 
 ## 12. Kazetta, nyomtató, soros vonal
@@ -1336,9 +1355,9 @@ Joystick-kódok: elülső (jobb) csatlakozó UP `05`, DOWN `18`, RIGHT `04`, LEF
 ### D. Mit NEM dokumentálnak a források (és ezért ne feltételezz)
 
 - Pontos ciklusidők a VRAM-hozzáféréshez (csak az, hogy 1–4 fél-órajelnyi nyújtás van).
-- Hardveres vízszintes scroll működése (a [GE] szerint még nincs megvalósítva).
+- Hardveres vízszintes scroll: a könyvek nem írják le (a [GE] szerint még nincs megvalósítva), de a `sources/` mappában van rá működő forrás, lásd 4.7.2 és 11.8.
 - Pixel-szintű (bájton belüli eltolású) sprite-kirakás: a források csak bájt-pontos pozícionálást tárgyalnak.
-- A hang-IT-vel megvalósított digitális hang játék közbeni változata („majd egy másik dokumentumban”).
+- A hang-IT-vel megvalósított digitális hang játék közbeni változata („majd egy másik dokumentumban”); megvalósítása a `TRSE/GE.tru`-ban olvasható (`DigiSoundOn`, `PlayDigiSound`).
 - Az L_STYLE vonalminták pontos bitmintái (a rajzok a forrásban elmosódottak).
 - A ROM-rutinok címei (kifejezetten „nem garantált”); a Ludányi/Kaszanyiczki ROM-listák részletesen leírják, de a címek verziófüggők.
 

@@ -8,6 +8,9 @@
 > **Nyelv.** Magyar; a kulcsszavak, azonosítók eredetiek.
 > **Társdokumentumok.** A TVC hardver (lapozás, videó, portok): `TVC_Assembly_Programozas_AI_tananyag.md` [ASM]; a TVC BASIC: `TVC_BASIC_Programozas_AI_tananyag.md`.
 
+> **Működő példaprogramok.** A `sources/` mappában: legrövidebb az `OsztottKep/osztottkep.ras`, kis játék a `Jimmy-source/Jimmy.ras`, nagyobb az `Axis-source-TVC/Axis.ras`, a motor képességei a `GameEngineDemo/gedemo.ras`-ban. Leírás és unit-változatok: [sources/README.md](../sources/README.md#trse-turbo-rascal-programok).
+> **Ismert fordítóhibák:** [TRSE_Forditasi_Hibak_es_Buktatók.md](../TRSE/TRSE_Forditasi_Hibak_es_Buktatók.md).
+
 ---
 
 ## 0. Forráskulcs

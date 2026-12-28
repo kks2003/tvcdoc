@@ -66,6 +66,34 @@ A leírás a fájlok átnézésével készült (2026. december), a programokat e
 | Dicsőséglista névbeírással | IK+ (`EditName`, `DrawHighScoreTable`), Puckman, Ecliptic |
 | Véletlenszám | IK+ és Puckman (`Randomize`, `Rnd8`) |
 
+## Ajánlott minta feladatonként
+
+Egy-egy javasolt kiindulópont, azzal együtt, amire átvételkor figyelni kell. Ha ez nem illik a feladathoz,
+a fenti kereső ad további mintákat.
+
+| Feladat | Ebből indulj ki | Feltételek, amiket ellenőrizz |
+|---|---|---|
+| Önindító program váza | `TVCAsmStarterKit/TVC-asm-rutinok.tvcasm` eleje | `ORG 6639`, 20 byte-os BASIC fejléc, a kód a 6659-es (`$1A03`) címen kezdődik |
+| Egyszerű képdarab kirakása | ugyanott `PUT_SPRITE` | HL = adat, DE = képcím, BC = szélesség byte-ban, A = magasság. Nincs maszk, és nem kezeli a képmemória végén az átfordulást |
+| Maszkolt sprite háttérmentéssel | ugyanott `DRAW_SPRITE` | rögzített méretre írva: a sorokban annyi `LDI` van, ahány byte széles a sprite; más mérethez át kell írni |
+| Sok sprite villogás nélkül | `Game alap v1/Game Alap.dt80asm` (`Render`) | 16 színű mód; 64K kell: a `$C000`-tól lévő 16 KB a háttérpuffer, oda más nem kerülhet |
+| Függőleges görgetés | `TVCAsmStarterKit` (`SCROLL_UP`, `SET_CRTC_SCREEN_START`) | lépés: 4 képsor; a sprite-címeket és a kurzor-megszakítás helyét is léptetni kell; képcím után `RES 6,H` |
+| Vízszintes görgetés | `Fuss!-source-2020-jan-29/Fuss.tvcasm` (`SCROLL`) | lépés: 1 byte (16 színű módban 2 képpont); minden lépésnél új oszlopot kell rajzolni; a sorvégi átlógást kezelni kell |
+| Görgetés 8 irányba | `PrisonBreed_ScrollSprite` (`src/alap/`) | 16 színű mód; önálló programként nem fordul, a rutinok közti sorrend és időzítés is lényeges |
+| Osztott kép | TRSE: `OsztottKep/osztottkep.ras` | a kurzor-megszakítás ne kerüljön a kép látható részén kívülre, mert akkor a várakozás nem ér véget |
+| Dupla képpuffer 64K+ nélkül | `TVC-DoubleBuffer/dbuffer.tvcasm` | csak 128 képsor magas képpel; bármelyik grafikus módban |
+| Zene játék közben, effektekkel | `3 csatornás asm lejátszó/2ch-fx-crtc.dt80asm` | legfeljebb 29% gépidő; foglalt: AF', BC', DE', HL'; a zenét a főciklus lépteti (`MUSIC_PROCESSOR`) |
+| Zene főcímhez | ugyanott `3ch_adsr.dt80asm` | ~77% gépidő; foglalt: IX, IY, AF', BC', DE', HL'; a frekvenciatábla 256-tal osztható címen legyen |
+| Digitális hang, közben áll a program | `TVC-digi-hang/DigiHang.dt80asm` | a sebesség várakozó ciklustól függ (`DIGI_DELAY`) |
+| Digitális hang játék közben | TRSE: `../TRSE/GE.tru` (`DigiSoundOn`, `PlayDigiSound`) | 4 kHz-en a unit szerint a gépidő 12,6–20%-a; letiltja a raszter-megszakítást, várakozni a `WaitForDigiSoundSync`-kel kell |
+| Kitömörítés | `TVCAsmStarterKit` (`ZX7_DECOMPRESS`) | HL = tömörített adat, DE = cél; ZX7-hez való, ZX0-hoz nem |
+| Saját megszakításkezelő | `TVCAsmStarterKit` (`SELF_INTERRUPT`, `SET_SELF_INTERRUPT`) | a ROM kezelője helyett fut: a billentyűzetet beolvassa, de a rendszeridőt és a keretet nem frissíti; a lapozáshoz nem nyúl, ezért a rutin maradjon mindig belapozott memóriában |
+| Teljes TRSE játék | `Jimmy-source/Jimmy.ras`, nagyobb: `Axis-source-TVC/Axis.ras` | a Jimmy mellett nincs GE unit; az általa hívott eljárások megvannak a `../TRSE/GE.tru`-ban, de a fordítást nem próbáltuk |
+
+**A három csatornás zenelejátszók mellett tilos** a megszakítás tartós letiltása, a veremmutatóval végzett gyors másolás
+és a `RST $38`; ROM-rutin csak nagyon óvatosan hívható. A hang és a grafikus mód közös porton (`$06`) van, ezért a lejátszóban a
+módnak megfelelő értéket kell beállítani: 2 színhez `or 0`, 4 színhez `or 1`, 16 színhez `or 2`.
+
 ## Fejlesztőeszközök kiterjesztés szerint
 
 | Kiterjesztés | Eszköz |
@@ -130,8 +158,8 @@ képtörléssel (a veremmutatóval ír) és szorzótáblával.
 
 Bertók Zsolt, 2020 – TVC Studio. Oldalra görgetett, ugrálós játék.
 
-- `Fuss.tvcasm`: byte-onkénti hardveres görgetés, a beúszó csempeoszlop kirajzolása, a játékos
-  2 bittel eltolt fázisokkal rajzolt sprite-ja (`PLAYER_SHIFTED_DRAW`), kétszólamú zene.
+- `Fuss.tvcasm`: byte-onkénti hardveres görgetés, a beúszó csempeoszlop kirajzolása, kétszólamú zene.
+  A `PLAYER_SHIFTED_DRAW` azt oldja meg, hogy a görgetés miatt a játékos sprite-ja átlóghat a képmemória sorának végén.
 - `olvass ell.txt`: mi hogyan működik, és mi maradt a kódban kihasználatlanul
   (a saját megszakítást végül nem kötötte be).
 - `Gfx/`: az összes eredeti rajz, `Music/`: a két zene szerkeszthető formában.
@@ -339,6 +367,13 @@ Ezekből csak a forrás van meg, a futtatható programot le kell fordítani: `3 
 `Doberdo_Brothers_DevTool220`, `Ecliptic`, `Game alap v1`, `orgona3_forrás`, `puckman_source`,
 `SIDBasicTVC_Source`, `SOTET_KASTELY_2_FORRAS`, `TVC_PIC_SID`. Az `IK Plus source` mappában csak a zene van `.cas`-ként.
 Az orgona3 lefordítva megvan a [Fast&Force repóban](Kulso_forrasok.md).
+
+## Technikai buktatók
+
+- Windows-1250 kódolású (nem UTF-8): `SOTET_KASTELY_2_FORRAS/olvass_el.txt`, `Arena2024_FORRAS/info.txt`,
+  `SIDBasicTVC_Source/sidbintTVC.src`, `TVC_PIC_SID/sidtvc.src`.
+- Csak CR sorvégek: `tvcsmall/tvcsmall1.asm`.
+- A `.dt80asm` és a `.tvcasm` fájl nem cserélhető fel, a két eszköz szintaxisa eltér.
 
 ## Felhasználás
 

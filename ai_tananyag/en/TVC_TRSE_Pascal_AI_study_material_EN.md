@@ -8,6 +8,9 @@
 > **Language.** English translation of the Hungarian original; keywords and identifiers are the originals.
 > **Companion documents.** TVC hardware (paging, video, ports): `TVC_Assembly_Programozas_AI_tananyag.md` [ASM] (English: `en/TVC_Assembly_Programming_AI_study_material_EN.md`); TVC BASIC: `TVC_BASIC_Programozas_AI_tananyag.md` (English: `en/TVC_BASIC_Programming_AI_study_material_EN.md`).
 
+> **Working example programs.** In the `sources/` directory: the shortest is `OsztottKep/osztottkep.ras`, a small game is `Jimmy-source/Jimmy.ras`, a larger one is `Axis-source-TVC/Axis.ras`, and `GameEngineDemo/gedemo.ras` shows the engine's features. Description and unit versions: [sources/README.md](../../sources/README.md#trse-turbo-rascal-programok) (Hungarian).
+> **Known compiler bugs:** [TRSE_Forditasi_Hibak_es_Buktatók.md](../../TRSE/TRSE_Forditasi_Hibak_es_Buktatók.md) (Hungarian).
+
 ---
 
 ## 0. Source key

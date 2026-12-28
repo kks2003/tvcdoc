@@ -6,6 +6,7 @@ A Videoton TV-Computer (TVC) dokumentációi, forráskódjai és programozási s
 
 | Mit keresel? | Hol van? |
 |---|---|
+| AI-val dolgozol? Ezt adjad neki először | [AGENTS.md](AGENTS.md) (a `CLAUDE.md` ugyanerre mutat) |
 | Játékok, demók, zenelejátszók forrása, téma szerint kereshetően | [sources/README.md](sources/README.md) |
 | Külső TVC forráskód-gyűjtemény (Fast&Force) leírása és linkje | [sources/Kulso_forrasok.md](sources/Kulso_forrasok.md) |
 | Assembly programozás összefoglalva | [ai_tananyag/TVC_Assembly_Programozas_AI_tananyag.md](ai_tananyag/TVC_Assembly_Programozas_AI_tananyag.md) |

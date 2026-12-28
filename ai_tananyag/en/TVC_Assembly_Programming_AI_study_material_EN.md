@@ -6,6 +6,8 @@
 > **Language.** English translation of the Hungarian original; assembly mnemonics, register names and the system variable names are unchanged originals.
 > **Emphasis.** On the properties in which the TVC **differs from other Z80 machines** (e.g. the ZX Spectrum): paged memory, RST vectors in RAM, bitmap video memory with 3 modes and a palette, the CRTC 6845, port mirrors, sound, the keyboard matrix, the RST 30H "function calls".
 
+> **Working example code.** It is in the `sources/` directory of the repo: a recommended sample per task is in [sources/README.md](../../sources/README.md#ajánlott-minta-feladatonként) (Hungarian), a short list is in chapter 11.8.
+
 ---
 
 ## 0. Source codes (for the references)
@@ -567,6 +569,7 @@ SET_SCREEN_START:
 ```
 - `HL = 0`: the picture starts from the 1st line of the VRAM; `HL = 256` → from the 16th TV line; `HL = 640` → from the 40th TV line [PG]. From the examples: **the unit of the display start address is the CRTC character (=byte) address, stepping by 64 gives a shift of 4 TV lines (1 character row).**
 - ⚠ According to the text of [PG] "by increasing the address one by one we get a continuous vertical scroll, each step is 4 pixel lines"; this contradicts its own examples (256 → line 16). Based on the examples/CRTC organisation (MA6..MA11 = character row) **+64 = 4 TV lines**; the meaning of +1 (a byte shift) is not explained in the sources – according to [GE] **horizontal hardware scroll is not yet implemented**, only the vertical one (ScrollUp/ScrollDown).
+- **Horizontal scroll in practice:** according to the sources in the repo, stepping the picture start address by +1 shifts the picture sideways by 1 byte (2 pixels in G16). At every step a new column has to be drawn, and the content slips by one row at the end of the line, so sprites crossing the line end need special handling. Sample: `sources/Fuss!-source-2020-jan-29/Fuss.tvcasm` (`SCROLL`), with explanation: `sources/PrisonBreed_ScrollSprite/`.
 
 #### 4.7.3 Displaying all 256 lines / the 25th line
 
@@ -1121,6 +1124,23 @@ wait:   ld   a, $C0         ; again before every read!
 
 Details, forbidden operations and a checklist (in Hungarian): [TVC256k_fuggvenyhivas_varakozas.md](../../TVC256k_fuggvenyhivas_varakozas.md).
 
+### 11.8 Working example code in the repo
+
+These are sources of real programs (`sources/`), not derivations of this study material. Check their preconditions before reuse: [sources/README.md](../../sources/README.md#ajánlott-minta-feladatonként) (Hungarian).
+
+| Topic (chapter) | File under `sources/` | Label to search for |
+|---|---|---|
+| Program skeleton, basic routines (9, 11) | `TVCAsmStarterKit/TVC-asm-rutinok.tvcasm` | `INIT`, `PUT_SPRITE`, `DRAW_SPRITE` |
+| Vertical scroll (4.7.2) | same file | `SCROLL_UP`, `SET_CRTC_SCREEN_START` |
+| Horizontal scroll (4.7.2) | `Fuss!-source-2020-jan-29/Fuss.tvcasm` | `SCROLL` |
+| 8-way scroll, sprites | `PrisonBreed_ScrollSprite/README.md` | `pbSetCrtc`, `pbSprDraw` |
+| 256 visible lines (4.7.3) | `TVCAsmStarterKit/TVC-asm-rutinok.tvcasm` | `SET_CRTC_256_LINES` |
+| Back buffer, copying only changed areas (11.5) | `Game alap v1/Game Alap.dt80asm` | `Render`, `GenerateRenderRects` |
+| Two screens in 16 KB | `TVC-DoubleBuffer/dbuffer.tvcasm` | `SET_SCREEN_1`, `SET_SCREEN_2` |
+| Own interrupt handler (7) | `TVCAsmStarterKit/TVC-asm-rutinok.tvcasm` | `SET_SELF_INTERRUPT` |
+| Multi-channel music from interrupt (10) | `3 csatornás asm lejátszó/` | `IT_HANDLER`, `START_MUSIC_MIXER` |
+| Digital sound (10.5) | `TVC-digi-hang/DigiHang.dt80asm` | `DIGI_PLAY_LOOP` |
+
 ---
 
 ## 12. Tape, printer, serial line
@@ -1336,9 +1356,9 @@ Joystick codes: front (right) connector UP `05`, DOWN `18`, RIGHT `04`, LEFT `13
 ### D. What the sources do NOT document (so do not assume)
 
 - Exact cycle times for VRAM access (only that there is a 1–4 half-clock stretch).
-- The operation of hardware horizontal scroll (according to [GE] it is not implemented yet).
+- Hardware horizontal scroll: the books do not describe it (according to [GE] it is not implemented yet), but there is working source for it in the `sources/` directory, see 4.7.2 and 11.8.
 - Pixel-level (sub-byte offset) sprite drawing: the sources discuss only byte-exact positioning.
-- The in-game version of digital sound realised with the sound IT ("in another document later").
+- The in-game version of digital sound realised with the sound IT ("in another document later"); an implementation can be read in `TRSE/GE.tru` (`DigiSoundOn`, `PlayDigiSound`).
 - The exact bit patterns of the L_STYLE line patterns (the drawings are blurred in the source).
 - The addresses of the ROM routines (explicitly "not guaranteed"); the Ludányi/Kaszanyiczki ROM listings describe them in detail, but the addresses are version-dependent.
 

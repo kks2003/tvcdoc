@@ -6,6 +6,8 @@
 > **Nyelv.** Magyar; a BASIC kulcsszavak, a rendszerváltozók nevei az eredetiek.
 > **Társdokumentum.** Az assembly-oldalról (portok, lapozás, videómemória, RST 30H hívások) lásd: `TVC_Assembly_Programozas_AI_tananyag.md`. Ez a dokumentum csak annyit ismétel meg belőle, amennyi a BASIC-ből (POKE/PEEK/OUT/IN/USR/EXT) való eléréshez kell.
 
+> **Példaprogramok.** BASIC listák: `csupajatektvc.md`, `tvcbiblia.md`. Nagyobb, tisztán BASIC játékok kommentezett forrása (hardveres görgetéssel, zenével) a külső Fast&Force repóban van: [sources/Kulso_forrasok.md](../sources/Kulso_forrasok.md). A `tvcbiblia.md` és a többi könyv beolvasásból készült, a listákban felismerési hiba lehet.
+
 ---
 
 ## 0. Forráskulcs
