@@ -1103,6 +1103,24 @@ Levels in a small space: you divide the screen into tiles, and the level is a **
 - Direct port/memory access instead of system calls (keyboard: `0B59H`, sound: ports, graphics: VRAM).
 - Tools mentioned in the sources: **TVC Studio** (István Oravecz; assembler + `.cas`/`.wav` production), **TVC Developer Tool v2.26**, **BMPToTVCSprite** (24-bit BMP → sprite binary), **TVCdigi**, emulators **WinTVC**, **PCZ80TVC**, original books at `tvc.hu`. [GRAF 1,3]
 
+### 11.7 TVC256k++ card: always wait for a function call to finish
+
+The card runs its built-in functions (register `$C0` / `$C6`) on its other processor core, **later**, and reads their parameters only when they start. After a call, wait until the same register reads 255; until then do not start another call, and do not change the parameters, register `$C1` or the P2/P3 page. The selected register number advances after every read (the step is 1 by default), so the loop must **select the register again before every read**. An emulator may hide a missing wait; on a real card the picture is corrupted.
+
+```asm
+        ld   a, $C0         ; REG_FUNCTION_EXECUTE
+        out  (CARD), a      ; CARD = $10 + $10 * port
+        ld   a, FUNC
+        out  (CARD+1), a
+wait:   ld   a, $C0         ; again before every read!
+        out  (CARD), a
+        in   a, (CARD+1)
+        inc  a              ; 255 = finished
+        jr   nz, wait
+```
+
+Details, forbidden operations and a checklist (in Hungarian): [TVC256k_fuggvenyhivas_varakozas.md](../../TVC256k_fuggvenyhivas_varakozas.md).
+
 ---
 
 ## 12. Tape, printer, serial line

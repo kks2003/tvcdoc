@@ -1103,6 +1103,24 @@ Pályák kis helyen: a képernyőt csempékre osztod, a pálya egy **csempe-sors
 - Rendszerhívás helyett közvetlen port/memória hozzáférés (billentyűzet: `0B59H`, hang: portok, grafika: VRAM).
 - Eszközök a forrásokban említve: **TVC Studio** (Oravecz István; assembler + `.cas`/`.wav` gyártás), **TVC Developer Tool v2.26**, **BMPToTVCSprite** (24 bites BMP → sprite bináris), **TVCdigi**, emulátorok **WinTVC**, **PCZ80TVC**, eredeti könyvek a `tvc.hu`-n. [GRAF 1,3]
 
+### 11.7 TVC256k++ kártya: a függvényhívást meg kell várni
+
+A kártya a beépített függvényeit (`$C0` / `$C6` regiszter) a másik processzormagján, **késve** futtatja, és a paramétereket csak az induláskor olvassa ki. A hívás után ezért várni kell, amíg ugyanaz a regiszter 255-öt nem ad; addig tilos új hívást indítani, a paramétereket, a `$C1` regisztert vagy a P2/P3 lapot átírni. A regiszterszám minden olvasás után továbblép (a lépésköz alapból 1), ezért a ciklusban **minden olvasás előtt újra ki kell választani**. Emulátorban a hiányzó várakozás rejtve maradhat, valódi kártyán hibás képet ad.
+
+```asm
+        ld   a, $C0         ; REG_FUNCTION_EXECUTE
+        out  (CARD), a      ; CARD = $10 + $10 * port
+        ld   a, FUNC
+        out  (CARD+1), a
+wait:   ld   a, $C0         ; minden olvasas elott ujra!
+        out  (CARD), a
+        in   a, (CARD+1)
+        inc  a              ; 255 = kesz
+        jr   nz, wait
+```
+
+Részletek, tiltott műveletek és ellenőrző lista: [TVC256k_fuggvenyhivas_varakozas.md](../TVC256k_fuggvenyhivas_varakozas.md).
+
 ---
 
 ## 12. Kazetta, nyomtató, soros vonal
