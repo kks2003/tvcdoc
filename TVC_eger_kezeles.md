@@ -7,7 +7,11 @@ program, amelyik közben fájlokat is tölt.
 [Ep128web](https://github.com/kks2003/Ep128web) emulátorra (a kártya firmware-kódjának egy
 részét is futtatja), és egy mindkét egeret kezelő játék, a TVC-s *Lemmings* (Anystone Games)
 visszafejtett viselkedésére. Az itteni kód saját. Az Ep128web magjával mindkét egérrel
-lefutott, **valódi gépen még nem próbáltuk**.
+lefutott, a példaprogramot magát valódi gépen még nem próbáltuk.
+
+**Valódi kártyán kipróbálva** (2026. december, a *Night Lightning* játékban, ugyanezekkel a
+regiszterekkel): az USB-egér mozgása és gombjai, a pendrive–egér csere, és kilépéskor a visszadugott
+pendrive-ra mentés. A GameCard egere (Amiga-egér) valódi gépen még nincs kipróbálva.
 
 ## Röviden
 
@@ -231,8 +235,10 @@ Mentéshez ugyanígy vissza: várd meg, hogy a `$D0` értéke 2 legyen, és csak
 Legyen kiút (például ESC), ha a felhasználó nem akarja visszadugni.
 
 - **Csere előtt zárj be minden fájlt**, a régi fájlazonosító a csere után nem használható.
-- Hogy valódi kártyán a bedugás után mennyi idő múlva használható az eszköz, azt még mérni kell.
-  Az első fájlművelet hibájánál ne add fel: várj egy kicsit, és próbáld újra.
+- **Valódi kártyán is működik**, mindkét irányban. A *Night Lightning* így csinálja: az egeret azonnal
+  használja, amint a `$D0` értéke 1. Mentésnél, miután a `$D0` értéke 2 lett, vár 1 másodpercet, és csak
+  utána nyitja meg a fájlt; hiba esetén 1 másodpercenként újra próbálja, összesen háromszor, aztán
+  megkérdezi a felhasználót. Hogy ennél rövidebb várakozás is elég-e, azt nem mértük ki.
 - A *Lemmings*ben nem találtunk ilyen cserét. A `$C5` regiszterből megnézi, melyik meghajtó van
   kiválasztva, és van benne egy üzenet arra, hogy az egér foglalja a portot: húzd ki, és indítsd újra a gépet.
 
