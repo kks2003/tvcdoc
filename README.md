@@ -13,6 +13,7 @@ A Videoton TV-Computer (TVC) dokumentációi, forráskódjai és programozási s
 | BASIC programozás összefoglalva | [ai_tananyag/TVC_BASIC_Programozas_AI_tananyag.md](ai_tananyag/TVC_BASIC_Programozas_AI_tananyag.md) |
 | TRSE (Turbo Rascal) programozás | [ai_tananyag/TVC_TRSE_Pascal_AI_tananyag.md](ai_tananyag/TVC_TRSE_Pascal_AI_tananyag.md), [TRSE/](TRSE/) |
 | TVC256k++ kártya: miért kell megvárni a függvényhívások végét, és hogyan | [TVC256k_fuggvenyhivas_varakozas.md](TVC256k_fuggvenyhivas_varakozas.md) |
+| Egér kezelése: USB-egér a TVC256k++-on, Amiga-egér a GameCardon, pendrive és egér cseréje | [TVC_eger_kezeles.md](TVC_eger_kezeles.md) |
 
 ## Mappák
 
@@ -69,6 +70,7 @@ felismerési hibák lehetnek.
 - [TVC256k-kártya-20261101.pdf](TVC256k-kártya-20261101.pdf): a kártya használata és programozása
 - [TVC256K_Help.html](TVC256K_Help.html): a TRSE unit kézikönyve
 - [TVC256k_fuggvenyhivas_varakozas.md](TVC256k_fuggvenyhivas_varakozas.md): függvényhívások helyes megvárása
+- [TVC_eger_kezeles.md](TVC_eger_kezeles.md): egér (USB és GameCard), kipróbált assembly példával
 
 ### Használat, ismeretterjesztés
 
