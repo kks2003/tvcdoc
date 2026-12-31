@@ -558,6 +558,10 @@ The interrupt can be disabled in hardware by setting R10 b6,b5 = `01`. [OS 3.1]
 
 Refresh rate: 20.096 ms (314 lines × 64 µs); `R5 = 0` sets 312 lines, R5 = 0 and R8 = 1 (interlace) sets the standard 312.5 lines (50 Hz) – at the cost of picture quality. [OS 8.2.1]
 
+> **Several interrupts per frame, palette splits:** if the handler always writes the next R14/R15 position, the palette can be
+> changed every 8 scanlines (this is how Monty on the Run works). Description (in Hungarian) and examples:
+> [TVC_palettacsere_megszakitasban.md](../../TVC_palettacsere_megszakitasban.md).
+
 #### 4.7.2 Vertical hardware scroll (display start address)
 
 ```z80-asm

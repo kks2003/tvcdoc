@@ -557,6 +557,9 @@ A megszakítás hardveresen letiltható R10 b6,b5 = `01` beállításával. [OS 
 
 Képfrissítési ütem: 20,096 ms (314 sor × 64 µs); az `R5 = 0` 312 sorra, R5 = 0 és R8 = 1 (interlace) szabványos 312,5 sorra állítja (50 Hz) – a képminőség romlásával. [OS 8.2.1]
 
+> **Több megszakítás képenként, palettacsere:** ha a kezelő mindig beírja a következő R14/R15 helyet, 8 képsoronként új paletta
+> adható (így dolgozik a Monty on the Run). Leírás és példák: [TVC_palettacsere_megszakitasban.md](../TVC_palettacsere_megszakitasban.md).
+
 #### 4.7.2 Függőleges hardveres scroll (képkezdő cím)
 
 ```z80-asm

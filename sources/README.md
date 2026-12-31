@@ -81,6 +81,7 @@ a fenti kereső ad további mintákat.
 | Vízszintes görgetés | `Fuss!-source-2020-jan-29/Fuss.tvcasm` (`SCROLL`) | lépés: 1 byte (16 színű módban 2 képpont); minden lépésnél új oszlopot kell rajzolni; a sorvégi átlógást kezelni kell |
 | Görgetés 8 irányba | `PrisonBreed_ScrollSprite` (`src/alap/`) | 16 színű mód; önálló programként nem fordul, a rutinok közti sorrend és időzítés is lényeges |
 | Osztott kép | TRSE: `OsztottKep/osztottkep.ras` | a kurzor-megszakítás ne kerüljön a kép látható részén kívülre, mert akkor a várakozás nem ér véget |
+| Palettacsere soronként (4 színű mód) | `PalettaMegszakitasban/1_ket_szin.asm`, 3 színhez `2_harom_szin_outi.asm` | hang-megszakítás tiltva; a `HALT` képenként többször ébred; hosszú `DI` elcsúsztatja a sávokat |
 | Dupla képpuffer 64K+ nélkül | `TVC-DoubleBuffer/dbuffer.tvcasm` | csak 128 képsor magas képpel; bármelyik grafikus módban |
 | Zene játék közben, effektekkel | `3 csatornás asm lejátszó/2ch-fx-crtc.dt80asm` | legfeljebb 29% gépidő; foglalt: AF', BC', DE', HL'; a zenét a főciklus lépteti (`MUSIC_PROCESSOR`) |
 | Zene főcímhez | ugyanott `3ch_adsr.dt80asm` | ~77% gépidő; foglalt: IX, IY, AF', BC', DE', HL'; a frekvenciatábla 256-tal osztható címen legyen |
@@ -151,6 +152,12 @@ képtörléssel (a veremmutatóval ír) és szorzótáblával.
 - `tvcconst.asm`: jól átvehető makrók (`SYSCALL`, `SET_BORDER`, `SET_PALETTE`) és lapozási konstansok.
 
 ---
+
+### PalettaMegszakitasban
+
+Három rövid példa (sjasmplus, `python3 build.py`, kész `.CAS`-szal): palettacsere láncolt kurzor-megszakításból,
+4 színű módban. Leírás: [../TVC_palettacsere_megszakitasban.md](../TVC_palettacsere_megszakitasban.md).
+Emulátorban kipróbálva, valódi gépen még nem.
 
 ## Játékok assemblyben
 
