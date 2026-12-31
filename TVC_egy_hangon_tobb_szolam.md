@@ -32,11 +32,11 @@ A megszakított szólam közben is „öregszik”: a dallam nem kezdődik újra
 különben teljesen elveszne.
 
 ```
-képkocka   0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 ...
-dob        L  L  L  L  .  .  .  .  .  .  .  .  C  .  .  .  .  .  .
-basszus    .  .  .  .  B  B  .  .  .  .  .  .  .  B  B  .  .  .  .
-dallam     -  -  -  -  -  -  D  D  D  D  D  D  -  -  -  D  D  D  D
-                                        L = lábdob, C = cin, - = a dallam ilyenkor nem hallatszik
+képkocka   0  1  2  3  4  5  6  7  8  9 10 ... 36 37 38 39 ...
+dob        L  L  L  L  .  .  .  .  .  .  .      .  .  .  .
+basszus    .  .  .  .  B  B  .  .  .  .  .      B  B  .  .
+dallam     -  -  -  -  -  -  D  D  D  D  D      -  -  D  D
+                       L = lábdob, B = basszus, - = a dallam ilyenkor nem hallatszik
 ```
 
 ## 3. Az Axis 2-ben mért értékek
@@ -46,18 +46,19 @@ Emulátorban, az intro alatt, képkockánként kiolvasva a kiírt hangmagasságo
 | | Magasság képkockánként | Hangerő |
 |---|---|---|
 | Lábdob | 178, 93, 57, 51 Hz | 15 |
+| Pergő | kb. 270 és 430 Hz között ugrál, 5-6 képkockán át | halkul |
 | Basszus | 87, 87 Hz (két képkocka) | 15 |
-| Dallam | pl. végig 175 Hz | 15-ről lassan halkul, 9-ig és lejjebb |
+| Dallam | pl. végig 175 Hz; jellemzően 100–220 Hz | 15-ről lassan halkul, 9-ig és lejjebb |
 
-A dallam tehát halkabb a doboknál, és a dob előtt-után ugyanazon a hangon van. A megszakításkezelő közben csak nyugtáz: nincs
-mintakeverés, nincs hang-megszakítás.
+**500 Hz fölött szinte semmi nem szól**, cin sincs. A dallam halkabb a doboknál, és a dob előtt-után ugyanazon a
+hangon van. A megszakításkezelő közben csak nyugtáz: nincs mintakeverés, nincs hang-megszakítás.
 
 ## 4. Hogyan lesz ebből dob?
 
 - **Lábdob:** gyorsan zuhanó hangmagasság, 4 képkocka alatt kb. 180 Hz-ről 50 Hz-re, teljes hangerővel.
-- **Pergő:** egy képkocka közepes hang (kb. 200 Hz), utána 3 képkocka „zaj”, halkulva. Zajgenerátor nincs, ezért képkockánként
-  véletlen, magas (1000 Hz fölötti) hangot írunk ki.
-- **Cin:** egyetlen halk zaj-képkocka. Ennél hosszabb már csipog.
+- **Pergő:** 4 képkocka, képkockánként véletlen magasság **270 és 420 Hz között**, halkulva.
+- **Cin ne legyen.** A gépben nincs zajgenerátor, és egy képkockányi (20 ms) magas hang nem zajnak, hanem magas csipogásnak
+  hallatszik. Ugyanezért ne menjen a pergő véletlen hangja 500 Hz fölé.
 
 A legmélyebb hang 47,7 Hz (`PITCH` = 0), ennél mélyebbre a lábdob sem mehet.
 
@@ -100,10 +101,11 @@ Ez kivonat, a teljes, fordítható változat a példa forrásában van. `PITCH =
 ## 6. Hogyan írj rá zenét?
 
 - **A basszus a dobok közé kerüljön**, ne ugyanarra az ütésre. A példában a lábdob és a pergő a 0., 4., 8., 12. tizenhatodon van, a
-  basszus a 2., 6., 10., 14.-en. A lábdob úgyis mélyen szól, azon az ütésen pótolja a basszust.
+  basszus a 6. és a 14.-en. A lábdob úgyis mélyen szól, azon az ütésen pótolja a basszust.
 - **A dallam hangja legyen hosszabb** a megszakításoknál: legalább 6 képkocka, különben a dob elnyeli.
-- **Ne sűrítsd a basszust.** 10-11 képkockánál gyakoribb megszakítástól a dallam zúgni kezd.
-- **A dallam ne legyen túl magas.** Négyszögjelnél a középső fekvés (kb. 200–600 Hz) kellemes, efölött éles.
+- **Ritkán szakítsd meg a dallamot.** Két basszuspengetés között legyen legalább 24 képkocka, két dob között legalább 11. A sűrű
+  váltogatás és a gyors akkordbontás csilingel.
+- **A dallam legyen mély:** kb. 100–260 Hz. Négyszögjelnél ez még telt, efölött egyre élesebb.
 - **Hangerő:** dob 15, friss basszus 13-15, dallam 14-ről 9-re halkulva.
 - **A dallam szüneteiben** hallatszik igazán a basszus, ezért érdemes szünetet írni a dallamba.
 
@@ -120,6 +122,6 @@ Induláskor tiltsd le a hang-megszakítást (`$05` port, b5 = 0), és hívd kép
 ## 8. Mi van ellenőrizve?
 
 A példa lefordult, és emulátorban (TVC 64k és 64k+) futott. A felvételből képkockánként visszamérve a lábdob, a basszus és a
-dallam a várt magasságon szól, és a három kapcsoló is működik. A `zene` rutin gépidejét is ott mértük:
-átlag 750, legfeljebb 1136 órajel képkockánként, vagyis a gépidő 1,2, legfeljebb 1,8%-a.
+dallam a várt magasságon szól, 500 Hz fölött nincs semmi, és a három kapcsoló is működik. A `zene` rutin gépidejét is ott mértük:
+átlag 753, legfeljebb 1136 órajel képkockánként, vagyis a gépidő 1,2, legfeljebb 1,8%-a.
 **Valódi gépen még nem próbáltuk.**

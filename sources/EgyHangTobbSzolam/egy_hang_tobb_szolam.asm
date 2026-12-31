@@ -75,10 +75,12 @@ zene:   ld hl,szamlalo
         bit 7,d                 ; zaj: képkockánként véletlen magasság
         jr z,.szol
         call veletlen
-        and 7Fh
+        and 0FFh
         add a,e
         ld e,a
-        ld a,3
+        jr nc,.zaj
+        inc d
+.zaj:   ld a,3
         jr .szol
 .nincs_dob:
         call oregit
@@ -338,12 +340,12 @@ kapcsolo: db 7
 elozo:    db 0
 vel:      dw 1234h
 
-; Dobok: képkockánként PITCH, hangerő. ZAJ: a magassághoz véletlen szám adódik.
+; Dobok: képkockánként PITCH, hangerő. ZAJ: a magassághoz véletlen szám (0..255) adódik.
+; Zajgenerátor nincs, egy-egy képkocka magas hang nem zaj, hanem SÍPOLÁS: ezért nincs cin, és a pergő is mélyen marad.
 ZAJ     equ 8000h
 LAB     equ 1
 PERGO   equ 2
-CIN     equ 3
-dobok:  dw lab,pergo,cin
+dobok:  dw lab,pergo
         MACRO UTES pitch,ero
         dw pitch
         db ero
@@ -353,12 +355,10 @@ lab:    UTES 3000,15            ; 178 Hz-ről
         UTES 800,15             ; 59
         UTES 400,14             ; 53 Hz-re esik
         db 0,0,0FFh
-pergo:  UTES 3150,15            ; egy test-hang, utána zaj
-        UTES ZAJ+3940,14
-        UTES ZAJ+3900,12
-        UTES ZAJ+3940,9
-        db 0,0,0FFh
-cin:    UTES ZAJ+3960,8         ; egyetlen képkocka
+pergo:  UTES 3500,15            ; 328 Hz, utána véletlenül 270 és 420 Hz között ugrál
+        UTES ZAJ+3373,14
+        UTES ZAJ+3373,12
+        UTES ZAJ+3373,10
         db 0,0,0FFh
 
 ; Hangsorszámok A1-től A5-ig (B = b, H = h)
@@ -419,143 +419,143 @@ hangok:                         ; PITCH = 4096 - 195312,5 / f
         dw 3874
 
 ; A kotta: soronként egy tizenhatod: dallam, basszus, dob.
-; A basszus a lábdob és a pergő KÖZÉ esik (2., 6., 10., 14. sor), különben a dob mögé szorulna.
+; A basszus a dobok KÖZÉ esik (6. és 14. sor), és ritkán: a sűrű váltogatás csilingel.
 SZ      equ 0FFh                ; elhallgat
 kotta:
 ; 1. ütem
-        db A3,A1,LAB
+        db A2,A1,LAB
         db 0,0,0
-        db 0,A1,CIN
-        db C4,0,0
+        db 0,0,0
+        db C3,0,0
         db 0,0,PERGO
         db 0,0,0
-        db E4,A2,CIN
-        db 0,0,0
-        db A4,0,LAB
-        db 0,0,0
-        db G4,A1,0
-        db 0,0,LAB
-        db E4,0,PERGO
-        db 0,0,0
-        db C4,A2,CIN
-        db 0,0,0
-; 2. ütem
-        db D4,D2,LAB
-        db 0,0,0
-        db 0,D2,CIN
-        db E4,0,0
-        db 0,0,PERGO
-        db 0,0,0
-        db F4,D3,CIN
-        db 0,0,0
-        db E4,0,LAB
-        db 0,0,0
-        db D4,D2,0
-        db 0,0,LAB
-        db C4,0,PERGO
-        db 0,0,0
-        db D4,D3,CIN
-        db 0,0,0
-; 3. ütem
-        db E4,C2,LAB
-        db 0,0,0
-        db 0,C2,CIN
-        db G4,0,0
-        db 0,0,PERGO
-        db 0,0,0
-        db C5,C3,CIN
-        db 0,0,0
-        db H4,0,LAB
-        db 0,0,0
-        db G4,C2,0
-        db 0,0,LAB
-        db E4,0,PERGO
-        db 0,0,0
-        db G4,C3,CIN
-        db 0,0,0
-; 4. ütem
-        db A4,A1,LAB
-        db 0,0,0
-        db 0,A1,CIN
-        db 0,0,0
-        db 0,0,PERGO
-        db 0,0,0
-        db 0,A2,CIN
-        db 0,0,0
-        db SZ,0,LAB
-        db 0,0,0
-        db E4,A1,0
-        db 0,0,LAB
-        db G4,0,PERGO
-        db 0,0,0
-        db E4,A2,CIN
-        db 0,0,0
-; 5. ütem
-        db F4,F2,LAB
-        db 0,0,0
-        db 0,F2,CIN
-        db A4,0,0
-        db 0,0,PERGO
-        db 0,0,0
-        db C5,F3,CIN
-        db 0,0,0
-        db A4,0,LAB
-        db 0,0,0
-        db F4,F2,0
-        db 0,0,LAB
-        db C4,0,PERGO
-        db 0,0,0
-        db F4,F3,CIN
-        db 0,0,0
-; 6. ütem
-        db E4,C2,LAB
-        db 0,0,0
-        db 0,C2,CIN
-        db G4,0,0
-        db 0,0,PERGO
-        db 0,0,0
-        db C5,C3,CIN
-        db 0,0,0
-        db G4,0,LAB
-        db 0,0,0
-        db E4,C2,0
-        db 0,0,LAB
-        db D4,0,PERGO
-        db 0,0,0
-        db C4,C3,CIN
-        db 0,0,0
-; 7. ütem
-        db D4,D2,LAB
-        db 0,0,0
-        db 0,D2,CIN
-        db F4,0,0
-        db 0,0,PERGO
-        db 0,0,0
-        db A4,E2,CIN
-        db 0,0,0
-        db GISZ4,0,LAB
-        db 0,0,0
-        db H4,E2,0
-        db 0,0,LAB
-        db E4,0,PERGO
-        db 0,0,0
-        db GISZ4,E2,CIN
-        db 0,0,0
-; 8. ütem
-        db A4,A1,LAB
-        db 0,0,0
-        db 0,A1,CIN
-        db 0,0,0
-        db 0,0,PERGO
-        db 0,0,0
-        db E4,A2,CIN
+        db E3,A1,0
         db 0,0,0
         db A3,0,LAB
         db 0,0,0
+        db G3,0,0
+        db 0,0,0
+        db E3,0,PERGO
+        db 0,0,0
+        db C3,A1,0
+        db 0,0,0
+; 2. ütem
+        db D3,D2,LAB
+        db 0,0,0
+        db 0,0,0
+        db E3,0,0
+        db 0,0,PERGO
+        db 0,0,0
+        db F3,D2,0
+        db 0,0,0
+        db E3,0,LAB
+        db 0,0,0
+        db D3,0,0
+        db 0,0,0
+        db C3,0,PERGO
+        db 0,0,0
+        db D3,D2,0
+        db 0,0,0
+; 3. ütem
+        db E3,C2,LAB
+        db 0,0,0
+        db 0,0,0
+        db G3,0,0
+        db 0,0,PERGO
+        db 0,0,0
+        db C4,C2,0
+        db 0,0,0
+        db H3,0,LAB
+        db 0,0,0
+        db G3,0,0
+        db 0,0,0
+        db E3,0,PERGO
+        db 0,0,0
+        db G3,C2,0
+        db 0,0,0
+; 4. ütem
+        db A3,A1,LAB
+        db 0,0,0
+        db 0,0,0
+        db 0,0,0
+        db 0,0,PERGO
+        db 0,0,0
         db 0,A1,0
+        db 0,0,0
+        db SZ,0,LAB
+        db 0,0,0
+        db E3,0,0
+        db 0,0,0
+        db G3,0,PERGO
+        db 0,0,0
+        db E3,A1,0
+        db 0,0,0
+; 5. ütem
+        db F3,F2,LAB
+        db 0,0,0
+        db 0,0,0
+        db A3,0,0
+        db 0,0,PERGO
+        db 0,0,0
+        db C4,F2,0
+        db 0,0,0
+        db A3,0,LAB
+        db 0,0,0
+        db F3,0,0
+        db 0,0,0
+        db C3,0,PERGO
+        db 0,0,0
+        db F3,F2,0
+        db 0,0,0
+; 6. ütem
+        db E3,C2,LAB
+        db 0,0,0
+        db 0,0,0
+        db G3,0,0
+        db 0,0,PERGO
+        db 0,0,0
+        db C4,C2,0
+        db 0,0,0
+        db G3,0,LAB
+        db 0,0,0
+        db E3,0,0
+        db 0,0,0
+        db D3,0,PERGO
+        db 0,0,0
+        db C3,C2,0
+        db 0,0,0
+; 7. ütem
+        db D3,D2,LAB
+        db 0,0,0
+        db 0,0,0
+        db F3,0,0
+        db 0,0,PERGO
+        db 0,0,0
+        db A3,D2,0
+        db 0,0,0
+        db GISZ3,0,LAB
+        db 0,0,0
+        db H3,0,0
+        db 0,0,0
+        db E3,0,PERGO
+        db 0,0,0
+        db GISZ3,E2,0
+        db 0,0,0
+; 8. ütem
+        db A3,A1,LAB
+        db 0,0,0
+        db 0,0,0
+        db 0,0,0
+        db 0,0,PERGO
+        db 0,0,0
+        db E3,A1,0
+        db 0,0,0
+        db A2,0,LAB
+        db 0,0,0
         db 0,0,LAB
+        db 0,0,0
         db SZ,0,PERGO
+        db 0,0,0
         db 0,0,PERGO
-        db 0,A2,PERGO
-        db 0,0,PERGO
+        db 0,0,0
         db 0FEh
