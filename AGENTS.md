@@ -15,7 +15,7 @@ hanem keress bennük.
 | TRSE (Turbo Rascal) program | [TRSE tananyag](ai_tananyag/TVC_TRSE_Pascal_AI_tananyag.md): 4., 6., 10. fejezet | [ismert fordítási hibák](TRSE/TRSE_Forditasi_Hibak_es_Buktatók.md), unitok: [TRSE/](TRSE/) |
 | TVC256k++ kártya | [függvényhívások megvárása](TVC256k_fuggvenyhivas_varakozas.md) | [a kártya leírása](TVC256k-kártya-20261101.pdf) (PDF) |
 | Több szín 4 színű módban | [palettacsere megszakításban](TVC_palettacsere_megszakitasban.md) | példák: [sources/PalettaMegszakitasban/](sources/PalettaMegszakitasban/) |
-| Zene a beépített hangon, kevés gépidővel | [egy hangon több szólam](TVC_egy_hangon_tobb_szolam.md) | példa: [sources/EgyHangTobbSzolam/](sources/EgyHangTobbSzolam/) |
+| Többszólamú zene kártya nélkül | [három szólam osztott képpel](TVC_harom_szolam_kartya_nelkul.md) | példa: [sources/HaromSzolamHang/](sources/HaromSzolamHang/) |
 | Egér | [USB-egér és GameCard](TVC_eger_kezeles.md) | kipróbált assembly példa, pendrive–egér csere |
 | ROM-rutin, rendszerváltozó | Assembly tananyag 3., 5., 8. fejezet | [tvcrom.md](tvcrom.md), [operaciosrendszer.md](operaciosrendszer.md) |
 | Lemezkezelés, VT-DOS | Assembly tananyag 13. fejezet | [vtdos/](vtdos/), [hbf/](hbf/) |
