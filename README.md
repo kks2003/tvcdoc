@@ -41,6 +41,7 @@ felismerési hibák lehetnek.
 ### Grafika, hang és hardver
 
 - [TVC_palettacsere_megszakitasban.md](TVC_palettacsere_megszakitasban.md): 16 szín a képen 4 színű módban, palettacsere megszakításból (a Monty on the Run módszere), három futtatható példával
+- [TVC_egy_hangon_tobb_szolam.md](TVC_egy_hangon_tobb_szolam.md): dob, basszus és dallam a beépített egyetlen hangon, kártya nélkül (az Axis 2 introjának módszere), futtatható példával
 - [TVC_Grafika_Gepi_kodban_2023.februar_23.md](TVC_Grafika_Gepi_kodban_2023.februar_23.md): grafika és hang gépi kódban (Bertók Zsolt); van [2019-es változata](TVC_Grafika_Gepi_kodban_2019.marc.11.md) is
 - [TV-Computer Programming Guide](<TV-Computer Programming Guide - Feb 9 2023.md>): angol nyelvű programozási útmutató
 - [tvchardver.md](tvchardver.md): TVC hardver (Benedek Antal)

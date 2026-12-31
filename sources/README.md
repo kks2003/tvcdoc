@@ -43,6 +43,7 @@ A leírás a fájlok átnézésével készült (2026. december), a programokat e
 | Téma | Hol található |
 |---|---|
 | Egyszerű egycsatornás zene, két váltogatott szólammal | `TVCAsmStarterKit`, `Fuss!` (`PLAY_MUSIC`) |
+| Dob, basszus és dallam egyetlen hangon, képkockánkénti váltással | `EgyHangTobbSzolam` |
 | Trackeres lejátszó megszakításból (track, pattern, burkológörbe) | `Doberdo_Brothers_DevTool220/DTMusicPlayer2` |
 | Valódi 2 csatornás hang | `two_channel_release` (leköti a gépet), `two_channel_irq_release` (megszakításból) |
 | Valódi 3 csatornás hang | `3 csatornás asm lejátszó`, `orgona3_forrás`; TRSE-ben a `santa/music.tru` |
@@ -84,7 +85,8 @@ a fenti kereső ad további mintákat.
 | Palettacsere soronként (4 színű mód) | `PalettaMegszakitasban/1_ket_szin.asm`, 3 színhez `2_harom_szin_outi.asm` | hang-megszakítás tiltva; a `HALT` képenként többször ébred; hosszú `DI` elcsúsztatja a sávokat |
 | Dupla képpuffer 64K+ nélkül | `TVC-DoubleBuffer/dbuffer.tvcasm` | csak 128 képsor magas képpel; bármelyik grafikus módban |
 | Zene játék közben, effektekkel | `3 csatornás asm lejátszó/2ch-fx-crtc.dt80asm` | legfeljebb 29% gépidő; foglalt: AF', BC', DE', HL'; a zenét a főciklus lépteti (`MUSIC_PROCESSOR`) |
-| Zene főcímhez | ugyanott `3ch_adsr.dt80asm` | ~77% gépidő; foglalt: IX, IY, AF', BC', DE', HL'; a frekvenciatábla 256-tal osztható címen legyen |
+| Zene játék közben, alig valami gépidővel | `EgyHangTobbSzolam/egy_hang_tobb_szolam.asm` (`zene`) | képkockánként egyszer kell hívni; hang-megszakítás tiltva; egyszerre valójában egy hang szól |
+| Zene főcímhez | `3 csatornás asm lejátszó/3ch_adsr.dt80asm` | ~77% gépidő; foglalt: IX, IY, AF', BC', DE', HL'; a frekvenciatábla 256-tal osztható címen legyen |
 | Digitális hang, közben áll a program | `TVC-digi-hang/DigiHang.dt80asm` | a sebesség várakozó ciklustól függ (`DIGI_DELAY`) |
 | Digitális hang játék közben | TRSE: `../TRSE/GE.tru` (`DigiSoundOn`, `PlayDigiSound`) | 4 kHz-en a unit szerint a gépidő 12,6–20%-a; letiltja a raszter-megszakítást, várakozni a `WaitForDigiSoundSync`-kel kell |
 | Kitömörítés | `TVCAsmStarterKit` (`ZX7_DECOMPRESS`) | HL = tömörített adat, DE = cél; ZX7-hez való, ZX0-hoz nem |
@@ -305,6 +307,12 @@ Fast&Force, 2024. Karácsonyi demó zenével és havazással a kép felett.
 ---
 
 ## Zene és hang
+
+### EgyHangTobbSzolam
+
+Rövid példa (sjasmplus, `python3 build.py`, kész `.CAS`-szal és `.mp3`-mal): dob, basszus és dallam a beépített egyetlen hangon,
+képkockánkénti váltással. Az 1, 2, 3 billentyű a szólamokat kapcsolja. Leírás:
+[../TVC_egy_hangon_tobb_szolam.md](../TVC_egy_hangon_tobb_szolam.md). Emulátorban kipróbálva, valódi gépen még nem.
 
 ### 3 csatornás asm lejátszó
 
